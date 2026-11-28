@@ -428,10 +428,97 @@ begin
 end;
 $$;
 
-drop function public.submit_independent_partner_proof(
-  uuid, text, text, text, text, text, text, double precision, double precision,
-  double precision, timestamptz, text
-);
+create or replace function public.submit_independent_partner_proof(
+  p_partner_profile_id uuid,
+  p_photo_path text,
+  p_business_name text,
+  p_business_category text,
+  p_delivery_address text,
+  p_address_detail text,
+  p_note text,
+  p_latitude double precision,
+  p_longitude double precision,
+  p_accuracy_meters double precision,
+  p_captured_at timestamptz,
+  p_address_source text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  proof_id uuid;
+  current_balance bigint;
+  reserved_count bigint;
+begin
+  perform 1 from public.partner_profiles
+  where id = p_partner_profile_id and status = 'active' for update;
+  if not found then raise exception 'Active partner profile not found'; end if;
+
+  if p_photo_path is null or p_photo_path not like p_partner_profile_id::text || '/%' then
+    raise exception 'The proof photo is not owned by this partner';
+  end if;
+  if char_length(coalesce(p_business_name, '')) > 120 or
+    (p_business_name is not null and p_business_name <> btrim(p_business_name)) then
+    raise exception 'The business name is invalid';
+  end if;
+  if char_length(coalesce(p_business_category, '')) > 80 or
+    (p_business_category is not null and p_business_category <> btrim(p_business_category)) then
+    raise exception 'The business category is invalid';
+  end if;
+  if p_delivery_address is null or p_delivery_address <> btrim(p_delivery_address) or
+    char_length(p_delivery_address) not between 3 and 500 or
+    char_length(coalesce(p_address_detail, '')) > 240 or
+    (p_address_detail is not null and p_address_detail <> btrim(p_address_detail)) then
+    raise exception 'Enter a valid delivery address';
+  end if;
+  if char_length(coalesce(p_note, '')) > 200 then raise exception 'The proof note is too long'; end if;
+  if (p_latitude is null) <> (p_longitude is null) or
+    (p_latitude is not null and
+      (p_latitude not between -90 and 90 or p_longitude not between -180 and 180)) then
+    raise exception 'The captured location is invalid';
+  end if;
+  if p_latitude is null then
+    if p_accuracy_meters is not null or p_captured_at is not null or
+      p_address_source is distinct from 'manual_no_gps' then
+      raise exception 'Manual address submissions cannot include fabricated GPS evidence';
+    end if;
+  elsif p_accuracy_meters is null or p_accuracy_meters <= 0 or p_accuracy_meters > 50000 or
+    p_captured_at is null or p_captured_at < now() - interval '30 minutes' or
+    p_captured_at > now() + interval '1 minute' or
+    p_address_source is null or p_address_source not in ('gps_reverse_geocoded', 'gps_manual') then
+    raise exception 'The GPS evidence is invalid or too old';
+  end if;
+
+  select coalesce(sum(quantity), 0) into current_balance
+  from public.partner_stock_movements where partner_profile_id = p_partner_profile_id;
+  reserved_count := public.delivery_team_reserved_proof_count(p_partner_profile_id);
+  if current_balance - reserved_count < 1 then
+    raise exception 'No unreserved WildCard stock is available';
+  end if;
+
+  insert into public.partner_proofs (
+    assignment_id, campaign_id, site_id, partner_profile_id, photo_path, note,
+    latitude, longitude, coins, business_name, business_category, delivery_address,
+    address_detail, location_accuracy_meters, location_captured_at, location_address_source
+  ) values (
+    null, null, null, p_partner_profile_id, p_photo_path, coalesce(p_note, ''),
+    p_latitude, p_longitude, 1000, coalesce(p_business_name, ''), coalesce(p_business_category, ''),
+    p_delivery_address, coalesce(p_address_detail, ''), p_accuracy_meters, p_captured_at,
+    p_address_source
+  ) returning id into proof_id;
+
+  insert into public.partner_coin_ledger (
+    partner_profile_id, campaign_id, proof_id, entry_type, amount, status, reference, notes
+  ) values (
+    p_partner_profile_id, null, proof_id, 'earning', 1000, 'pending',
+    coalesce(nullif(p_business_name, ''), 'Independent delivery'),
+    'Independent WildCard delivery proof submitted; one card reserved pending review'
+  );
+  return proof_id;
+end;
+$$;
 
 create function public.submit_independent_partner_proof(
   p_partner_profile_id uuid,

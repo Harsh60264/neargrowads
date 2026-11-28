@@ -10,6 +10,7 @@ DECLARE
   v_proof_id uuid;
   v_rejected_proof_id uuid;
   v_insufficient_proof_id uuid;
+  v_legacy_proof_id uuid;
   v_retry_proof_id uuid;
   v_retry_revision_id uuid;
   v_available bigint;
@@ -35,6 +36,20 @@ BEGIN
        'EXECUTE'
      ) THEN
     RAISE EXCEPTION 'Proof audit storage or mutation RPC privileges are not restricted to the service role';
+  END IF;
+  IF to_regprocedure(
+       'public.submit_independent_partner_proof(uuid,text,text,text,text,text,text,double precision,double precision,double precision,timestamptz,text)'
+     ) IS NULL OR
+     has_function_privilege(
+       'authenticated',
+       'public.submit_independent_partner_proof(uuid,text,text,text,text,text,text,double precision,double precision,double precision,timestamptz,text)',
+       'EXECUTE'
+     ) OR NOT has_function_privilege(
+       'service_role',
+       'public.submit_independent_partner_proof(uuid,text,text,text,text,text,text,double precision,double precision,double precision,timestamptz,text)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'The legacy proof submission RPC must remain available only to the service role during deployment';
   END IF;
 
   INSERT INTO auth.users (id, email) VALUES
@@ -230,6 +245,41 @@ BEGIN
      (v_overview->>'pendingProofs')::bigint <>
        (SELECT count(*) FROM public.partner_proofs WHERE status IN ('pending', 'correction_requested')) THEN
     RAISE EXCEPTION 'Delivery Team overview cards do not match authoritative global records';
+  END IF;
+
+  PERFORM public.admin_manage_partner_stock(
+    v_admin_id, v_partner_id, NULL, 'issued', 1, 'Legacy RPC compatibility fixture',
+    'a3000000-0000-4000-8000-000000000203'
+  );
+  v_legacy_proof_id := public.submit_independent_partner_proof(
+    v_partner_id, v_partner_id::text || '/legacy-compat.webp', '',
+    'Retail', '18 Test Road, Noida', '', 'Legacy client payload', NULL, NULL,
+    NULL, NULL, 'manual_no_gps'
+  );
+  IF (SELECT status FROM public.partner_proofs WHERE id = v_legacy_proof_id) <> 'pending' OR
+     (SELECT business_name FROM public.partner_proofs WHERE id = v_legacy_proof_id) IS DISTINCT FROM '' OR
+     (SELECT current_revision_id IS NULL FROM public.partner_proofs WHERE id = v_legacy_proof_id) OR
+     (SELECT count(*) FROM public.partner_proof_revisions
+      WHERE proof_id = v_legacy_proof_id AND revision_number = 1) <> 1 OR
+     (SELECT count(*) FROM public.partner_proof_events
+      WHERE proof_id = v_legacy_proof_id AND event_type = 'submitted') <> 1 OR
+     (SELECT count(*) FROM public.partner_coin_ledger
+      WHERE proof_id = v_legacy_proof_id AND entry_type = 'earning'
+        AND status = 'pending' AND proof_revision_id IS NULL
+        AND reference = 'Independent delivery') <> 1 OR
+     (public.get_partner_inventory_summary(v_partner_id)->>'reserved')::bigint <> 1 THEN
+    RAISE EXCEPTION 'The legacy proof submission RPC did not remain compatible with revision and reservation triggers';
+  END IF;
+
+  PERFORM public.review_partner_proof(
+    v_legacy_proof_id, v_admin_id, 'approved', 'Legacy client compatibility approval'
+  );
+  IF (SELECT status FROM public.partner_proofs WHERE id = v_legacy_proof_id) <> 'approved' OR
+     (SELECT count(*) FROM public.partner_coin_ledger
+      WHERE proof_id = v_legacy_proof_id AND entry_type = 'earning' AND status = 'approved') <> 1 OR
+     (SELECT count(*) FROM public.partner_stock_movements
+      WHERE proof_id = v_legacy_proof_id AND movement_type = 'distributed') <> 1 THEN
+    RAISE EXCEPTION 'The legacy review flow did not remain compatible with the new proof ledger and stock rules';
   END IF;
 
 END;
