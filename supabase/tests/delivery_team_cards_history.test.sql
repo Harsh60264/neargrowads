@@ -281,4 +281,59 @@ BEGIN
 END;
 $tests$;
 
+DO $ip_cleanup_tests$
+DECLARE
+  expired_proof_id uuid;
+  expired_revision_id uuid;
+  recent_proof_id uuid;
+  recent_revision_id uuid;
+  expired_proof_photo text;
+  expired_revision_photo text;
+  expired_count integer;
+BEGIN
+  SELECT proof.id, proof.current_revision_id, proof.photo_path, revision.photo_path
+  INTO expired_proof_id, expired_revision_id, expired_proof_photo, expired_revision_photo
+  FROM public.partner_proofs proof
+  JOIN public.partner_proof_revisions revision ON revision.id = proof.current_revision_id
+  ORDER BY proof.id
+  LIMIT 1;
+  SELECT proof.id, proof.current_revision_id
+  INTO recent_proof_id, recent_revision_id
+  FROM public.partner_proofs proof
+  WHERE proof.id <> expired_proof_id AND proof.current_revision_id IS NOT NULL
+  ORDER BY proof.id
+  LIMIT 1;
+  IF expired_proof_id IS NULL OR recent_proof_id IS NULL THEN
+    RAISE EXCEPTION 'The isolated database needs two proof revisions for IP retention checks';
+  END IF;
+
+  UPDATE public.partner_proofs
+  SET submission_ip = '192.0.2.10'::inet, submitted_at = now() - interval '91 days'
+  WHERE id = expired_proof_id;
+  UPDATE public.partner_proof_revisions
+  SET submission_ip = '192.0.2.10'::inet, submitted_at = now() - interval '91 days'
+  WHERE id = expired_revision_id;
+  UPDATE public.partner_proofs
+  SET submission_ip = '192.0.2.20'::inet, submitted_at = now() - interval '89 days'
+  WHERE id = recent_proof_id;
+  UPDATE public.partner_proof_revisions
+  SET submission_ip = '192.0.2.20'::inet, submitted_at = now() - interval '89 days'
+  WHERE id = recent_revision_id;
+
+  SELECT public.expire_delivery_submission_ips() INTO expired_count;
+  IF expired_count <> 2 OR
+     EXISTS (SELECT 1 FROM public.partner_proofs WHERE id = expired_proof_id AND submission_ip IS NOT NULL) OR
+     EXISTS (SELECT 1 FROM public.partner_proof_revisions WHERE id = expired_revision_id AND submission_ip IS NOT NULL) OR
+     NOT EXISTS (SELECT 1 FROM public.partner_proofs WHERE id = recent_proof_id AND submission_ip = '192.0.2.20'::inet) OR
+     NOT EXISTS (SELECT 1 FROM public.partner_proof_revisions WHERE id = recent_revision_id AND submission_ip = '192.0.2.20'::inet) OR
+     (SELECT photo_path FROM public.partner_proofs WHERE id = expired_proof_id) IS DISTINCT FROM expired_proof_photo OR
+     (SELECT photo_path FROM public.partner_proof_revisions WHERE id = expired_revision_id) IS DISTINCT FROM expired_revision_photo THEN
+    RAISE EXCEPTION 'The 90-day cleanup did not clear only expired IP values while preserving evidence';
+  END IF;
+  IF public.expire_delivery_submission_ips() <> 0 THEN
+    RAISE EXCEPTION 'The 90-day cleanup was not idempotent';
+  END IF;
+END;
+$ip_cleanup_tests$;
+
 ROLLBACK;
