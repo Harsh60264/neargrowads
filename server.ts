@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { createServer as createNetServer } from 'node:net';
+import { createServer as createNetServer, isIP } from 'node:net';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   createCashfreeAdminReadinessHandler,
@@ -4179,6 +4179,7 @@ async function persistPartnerProofSubmission(
   value: ValidatedPartnerProofSubmission,
   submissionKey: string,
   proofId?: string,
+  requestIp?: string | null,
 ): Promise<{ proofId: string; replayed: boolean }> {
   const reference = randomUUID();
   let photoPath: string | undefined;
@@ -4209,6 +4210,7 @@ async function persistPartnerProofSubmission(
         p_address_source: value.locationAddressSource,
         p_submission_key: submissionKey,
         p_submission_fingerprint: fingerprintPartnerProofSubmission(value),
+        p_submission_ip: requestIp && isIP(requestIp) ? requestIp : null,
       }),
     }));
     if (!result || typeof result.proofId !== 'string' || typeof result.replayed !== 'boolean') {
@@ -4384,7 +4386,7 @@ async function loadPartnerProofAudit(
 
 async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<string, unknown>> {
   const partnerId = profile.id;
-  const [assignments, proofs, movements, requests, damageReports, ledger, withdrawals, coinSummary, inventory] = await Promise.all([
+  const [assignments, proofs, movements, requests, damageReports, ledger, withdrawals, coinSummary, inventory, handovers] = await Promise.all([
     readPartnerWorkspaceTable<{
       id: string; campaign_id: string; daily_target: number; active: boolean; created_at: string;
     }>('partner_campaign_assignments', {
@@ -4477,6 +4479,18 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       method: 'POST',
       body: JSON.stringify({ p_partner_profile_id: partnerId }),
     })),
+    readPartnerWorkspaceTable<{
+      id: string;
+      quantity: number;
+      handed_over_at: string;
+      note: string;
+      acknowledged_at: string | null;
+    }>('partner_stock_handovers', {
+      partner_profile_id: `eq.${partnerId}`,
+      select: 'id,quantity,handed_over_at,note,acknowledged_at',
+      order: 'handed_over_at.desc',
+      limit: '100',
+    }),
   ]);
   const proofAudit = await loadPartnerProofAudit(
     partnerId,
@@ -4575,6 +4589,7 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
     campaigns: campaignViews,
     proofs: proofViews,
     stockHistory: movements,
+    handovers,
     requests,
     inventory,
     damageReports,
@@ -4959,6 +4974,22 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
   if (pathName === '/delivery-team/overview' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (pathName === '/delivery-team/partners' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (/^\/delivery-team\/partners\/[0-9a-f-]+$/i.test(pathName) && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
+  if (pathName === '/delivery-team/cards' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
+  if (['/delivery-team/cards/receive', '/delivery-team/cards/allocate', '/delivery-team/cards/handover',
+    '/delivery-team/cards/adjust', '/delivery-team/cards/central-adjust'].includes(pathName) && req.method === 'POST') {
+    return { section: 'deliveryTeam', action: 'edit' };
+  }
+  if (/^\/delivery-team\/cards\/allocations\/[0-9a-f-]+\/reverse$/i.test(pathName) && req.method === 'POST') {
+    return { section: 'deliveryTeam', action: 'edit' };
+  }
+  if (/^\/delivery-team\/cards\/returns\/[0-9a-f-]+\/reverse$/i.test(pathName) && req.method === 'POST') {
+    return { section: 'deliveryTeam', action: 'edit' };
+  }
+  if (pathName === '/delivery-team/history' && req.method === 'GET' ||
+    pathName === '/delivery-team/history/options' && req.method === 'GET' ||
+    /^\/delivery-team\/history\/[0-9a-f-]+$/i.test(pathName) && req.method === 'GET') {
+    return { section: 'deliveryTeam', action: 'view' };
+  }
   if (pathName === '/delivery-team/business-orders' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (/^\/delivery-team\/business-orders\/[0-9a-f-]+\/fulfillment$/i.test(pathName) && req.method === 'PATCH') return { section: 'deliveryTeam', action: 'edit' };
   if (/^\/delivery-team\/partners\/[0-9a-f-]+\/coins$/i.test(pathName) && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
@@ -6178,6 +6209,36 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     });
   });
 
+  app.get('/api/cron/expire-delivery-submission-ips', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = process.env.CRON_SECRET;
+    if (!secret) {
+      res.status(503).json({ message: 'The scheduled cleanup job is not configured.' });
+      return;
+    }
+    const expected = Buffer.from(`Bearer ${secret}`, 'utf8');
+    const received = Buffer.from(req.get('authorization') || '', 'utf8');
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
+      res.status(401).json({ message: 'The scheduled cleanup request is not authorized.' });
+      return;
+    }
+    try {
+      const expiredRows = await readSupabaseJson<number>(await supabaseAdminRequest(
+        'rest/v1/rpc/expire_delivery_submission_ips',
+        { method: 'POST', body: JSON.stringify({}) },
+      ));
+      if (!Number.isSafeInteger(expiredRows) || expiredRows < 0) {
+        throw new Error('The IP cleanup function returned an invalid row count.');
+      }
+      res.json({ expiredRows });
+    } catch (error) {
+      console.error('[NearGrow Ads] Delivery proof IP cleanup job failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({ message: 'Submission IP retention cleanup could not be completed.' });
+    }
+  });
+
   app.get('/api/gtm-noscript', (req: Request, res: Response): void => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -6952,7 +7013,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       return;
     }
     try {
-      const saved = await persistPartnerProofSubmission(profile.id, parsed.value, submissionKey, proofId);
+      const requestIp = req.ip && isIP(req.ip) ? req.ip : null;
+      const saved = await persistPartnerProofSubmission(profile.id, parsed.value, submissionKey, proofId, requestIp);
       res.status(saved.replayed ? 200 : 201).json({
         submitted: true,
         proofId: saved.proofId,
@@ -6971,6 +7033,41 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       });
     }
   };
+
+  app.post('/api/partners/stock-handovers/:handoverId/acknowledge', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Receipt acknowledgements must be submitted from this website.' });
+      return;
+    }
+    const profile = await requirePartnerSession(req, res);
+    if (!profile) return;
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.handoverId)) {
+      res.status(400).json({ message: 'The stock handover ID is invalid.' });
+      return;
+    }
+    try {
+      const status = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/partner_acknowledge_stock_handover',
+        { method: 'POST', body: JSON.stringify({
+          p_partner_profile_id: profile.id,
+          p_handover_id: req.params.handoverId,
+        }) },
+      ));
+      res.json({ acknowledged: status === 'acknowledged', status });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner stock acknowledgement failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+        providerStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+      });
+      res.status(/not found|active delivery partner/i.test(providerMessage) ? 404 : 503).json({
+        message: /not found|active delivery partner/i.test(providerMessage)
+          ? 'This handover is not available for your account.'
+          : 'The card receipt could not be acknowledged. Refresh and retry.',
+      });
+    }
+  });
 
   app.post('/api/partners/proofs', async (req: Request, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
@@ -7438,7 +7535,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
       (assignmentId !== null && assignmentId !== undefined &&
         (typeof assignmentId !== 'string' || !/^[0-9a-f-]{36}$/i.test(assignmentId))) ||
-      !['issued', 'restocked', 'returned', 'adjusted', 'damaged'].includes(movementType) ||
+      !['returned', 'damaged'].includes(movementType) ||
       !Number.isSafeInteger(quantity) || quantity === 0 || Math.abs(quantity) > 1_000_000 ||
       (['issued', 'restocked'].includes(movementType) && (quantity < 1 || quantity > 100)) ||
       (['returned', 'damaged'].includes(movementType) && quantity > -1) ||
@@ -7449,8 +7546,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       return;
     }
     try {
-      const result = await readSupabaseJson<Record<string, unknown>>(await supabaseAdminRequest(
-        'rest/v1/rpc/admin_manage_partner_stock',
+      const result = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_record_partner_stock_movement',
         {
           method: 'POST',
           body: JSON.stringify({
@@ -7464,7 +7561,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           }),
         },
       ));
-      res.json({ recorded: true, ...result });
+      res.status(201).json({ recorded: true, movementId: result });
     } catch (error) {
       const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
       console.error('[NearGrow Ads] Delivery Team stock movement failed:', error);
@@ -7476,6 +7573,468 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           : /Idempotency key/i.test(providerMessage)
             ? 'This stock request key has already been used with different details.'
             : 'The WildCard stock movement could not be recorded.',
+      });
+    }
+  });
+
+  app.get('/api/admin/delivery-team/cards', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const filters = parseDeliveryTeamPagination(new URLSearchParams({
+      search: typeof req.query.search === 'string' ? req.query.search : '',
+      page: typeof req.query.page === 'string' ? req.query.page : '1',
+      pageSize: typeof req.query.pageSize === 'string' ? req.query.pageSize : '25',
+    }));
+    try {
+      const operations = await readSupabaseJson<Record<string, unknown> & {
+        allocations?: Array<Record<string, unknown>>;
+      }>(await supabaseAdminRequest(
+        'rest/v1/rpc/get_delivery_team_cards_operations',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_search: filters.search,
+          p_page: filters.page,
+          p_page_size: Math.min(100, Math.max(1, filters.pageSize)),
+        }) },
+      ));
+      res.json({
+        ...operations,
+        allocations: (operations.allocations || []).map((allocation) => ({
+          id: allocation.id,
+          partnerProfileId: allocation.partner_profile_id,
+          partnerName: allocation.partner_name,
+          allocated: allocation.allocated,
+          handedOver: allocation.handed_over,
+          remaining: allocation.remaining,
+          createdAt: allocation.created_at,
+        })),
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Cards and handovers failed:', error);
+      res.status(503).json({ message: 'Cards and handover records could not be loaded.' });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/receive', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Stock receipts must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { quantity, reason, idempotencyKey } = req.body || {};
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000 ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter an incoming card quantity, source note and unique request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_record_central_stock',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id, p_quantity: quantity, p_reason: reason.trim(),
+          p_idempotency_key: idempotencyKey, p_related_movement_id: null,
+        }) },
+      ));
+      res.status(201).json({ recorded: true, movementId });
+    } catch (error) {
+      console.error('[NearGrow Ads] Central stock receipt failed.');
+      res.status(503).json({ message: 'The incoming stock receipt could not be recorded.' });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/allocate', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Stock allocations must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { partnerProfileId, quantity, reason, idempotencyKey } = req.body || {};
+    if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
+      !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Select a partner and enter a valid allocation, reason and request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_allocate_partner_stock',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id, p_partner_profile_id: partnerProfileId,
+          p_quantity: quantity, p_reason: reason.trim(), p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(201).json({ allocated: true, movementId });
+    } catch (error) {
+      const message = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner stock allocation failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/insufficient central stock|active delivery partner/i.test(message) ? 409 : 503).json({
+        message: /insufficient central stock/i.test(message)
+          ? 'Central stock is insufficient for this allocation.'
+          : /active delivery partner/i.test(message)
+            ? 'The selected partner is not active.'
+            : 'The stock allocation could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/allocations/:allocationId/reverse', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Allocation corrections must be submitted from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { reason, idempotencyKey } = req.body || {};
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.allocationId) ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter an allocation ID, correction reason and unique request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_reverse_partner_stock_allocation',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_allocation_movement_id: req.params.allocationId,
+          p_reason: reason.trim(),
+          p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(201).json({ reversed: true, movementId });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner stock allocation reversal failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/allocation|unhanded|idempotency/i.test(providerMessage) ? 409 : 503).json({
+        message: /unhanded/i.test(providerMessage)
+          ? 'No unhanded quantity remains to reverse.'
+          : /already been reversed/i.test(providerMessage)
+            ? 'This allocation has already been corrected.'
+            : 'The allocation correction could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/handover', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Physical handovers must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { allocationMovementId, quantity, handedOverAt, note, idempotencyKey } = req.body || {};
+    const handoverTime = typeof handedOverAt === 'string' ? Date.parse(handedOverAt) : NaN;
+    if (typeof allocationMovementId !== 'string' || !/^[0-9a-f-]{36}$/i.test(allocationMovementId) ||
+      !Number.isSafeInteger(quantity) || quantity < 1 || typeof handedOverAt !== 'string' ||
+      Number.isNaN(handoverTime) || new Date(handoverTime).toISOString() !== handedOverAt ||
+      typeof note !== 'string' || note.trim().length < 3 || note.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter a valid allocation, quantity, handover time, note and request key.' });
+      return;
+    }
+    try {
+      const handoverId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_record_partner_stock_handover',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id, p_allocation_movement_id: allocationMovementId,
+          p_quantity: quantity, p_handed_over_at: handedOverAt,
+          p_note: note.trim(), p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(201).json({ recorded: true, handoverId });
+    } catch (error) {
+      const message = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner card handover failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/exceeds|not found|already recorded/i.test(message) ? 409 : 503).json({
+        message: /exceeds/i.test(message)
+          ? 'Handover quantity exceeds the remaining allocation.'
+          : /not found/i.test(message)
+            ? 'This allocation is not available for handover.'
+            : 'The physical handover could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/adjust', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Stock adjustments must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { partnerProfileId, relatedMovementId, quantity, reason, idempotencyKey } = req.body || {};
+    if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
+      typeof relatedMovementId !== 'string' || !/^[0-9a-f-]{36}$/i.test(relatedMovementId) ||
+      !Number.isSafeInteger(quantity) || quantity === 0 || Math.abs(quantity) > 10000 ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter a linked stock correction, signed quantity, reason and request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_adjust_partner_stock',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id, p_partner_profile_id: partnerProfileId,
+          p_quantity: quantity, p_reason: reason.trim(),
+          p_related_movement_id: relatedMovementId, p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(201).json({ adjusted: true, movementId });
+    } catch (error) {
+      const message = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner stock correction failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/reserved|not found/i.test(message) ? 409 : 503).json({
+        message: /reserved/i.test(message)
+          ? 'This correction would remove cards reserved for pending proofs.'
+          : 'The linked stock correction could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/returns/:returnMovementId/reverse', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Return corrections must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { reason, idempotencyKey } = req.body || {};
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.returnMovementId) ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter a return movement, correction reason and unique request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_reverse_partner_stock_return',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_return_movement_id: req.params.returnMovementId,
+          p_reason: reason.trim(),
+          p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(201).json({ reversed: true, movementId });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner stock return correction failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/already been reversed|no linked central receipt|central stock/i.test(providerMessage) ? 409 : 503).json({
+        message: /already been reversed/i.test(providerMessage)
+          ? 'This partner return has already been corrected.'
+          : /no linked central receipt/i.test(providerMessage)
+            ? 'This legacy return has no linked central stock receipt and cannot be reversed automatically.'
+            : /central stock/i.test(providerMessage)
+              ? 'Central stock no longer contains enough returned cards to reverse this return.'
+              : 'The linked partner return correction could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/central-adjust', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Central stock adjustments must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { relatedMovementId, quantity, reason, idempotencyKey } = req.body || {};
+    if (typeof relatedMovementId !== 'string' || !/^[0-9a-f-]{36}$/i.test(relatedMovementId) ||
+      !Number.isSafeInteger(quantity) || quantity === 0 || Math.abs(quantity) > 10000 ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter a linked central ledger movement, signed quantity, reason and request key.' });
+      return;
+    }
+    try {
+      const movementId = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_record_central_stock',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id, p_quantity: quantity, p_reason: reason.trim(),
+          p_idempotency_key: idempotencyKey, p_related_movement_id: relatedMovementId,
+        }) },
+      ));
+      res.status(201).json({ adjusted: true, movementId });
+    } catch (error) {
+      const message = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Central stock correction failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/central correction|central stock|negative|idempotency/i.test(message) ? 409 : 503).json({
+        message: /central correction/i.test(message)
+          ? 'The selected movement cannot be reversed with this correction.'
+          : /negative/i.test(message)
+            ? 'This correction would make central stock negative.'
+            : /idempotency/i.test(message)
+              ? 'This request key has already been used with different details.'
+              : 'The linked central stock correction could not be recorded.',
+      });
+    }
+  });
+
+  app.get('/api/admin/delivery-team/history/options', async (_req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    try {
+      await readSupabaseJson<DeliveryTeamOverviewItem>(await supabaseAdminRequest(
+        'rest/v1/rpc/get_delivery_team_overview',
+        { method: 'POST', body: JSON.stringify({ p_admin_id: identity.id }) },
+      ));
+      const [partners, campaigns] = await Promise.all([
+        readPartnerWorkspaceTable<{ id: string; full_name: string }>('partner_profiles', {
+          select: 'id,full_name', order: 'full_name.asc,id.asc', limit: '1000',
+        }),
+        readPartnerWorkspaceTable<{ id: string; name: string }>('partner_campaigns', {
+          select: 'id,name', order: 'name.asc,id.asc', limit: '1000',
+        }),
+      ]);
+      res.json({
+        partners: partners.map((partner) => ({ id: partner.id, name: partner.full_name })),
+        campaigns,
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Delivery history filter options failed:', error);
+      res.status(503).json({ message: 'Delivery history filters could not be loaded.' });
+    }
+  });
+
+  app.get('/api/admin/delivery-team/history', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const status = typeof req.query.status === 'string' ? req.query.status : 'approved';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const partnerId = typeof req.query.partnerId === 'string' && req.query.partnerId
+      ? req.query.partnerId : null;
+    const campaignId = typeof req.query.campaignId === 'string' && req.query.campaignId
+      ? req.query.campaignId : null;
+    const fromDate = typeof req.query.fromDate === 'string' && req.query.fromDate ? req.query.fromDate : null;
+    const toDate = typeof req.query.toDate === 'string' && req.query.toDate ? req.query.toDate : null;
+    const page = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
+    const pageSize = typeof req.query.pageSize === 'string' ? Number(req.query.pageSize) : 25;
+    const isIsoDate = (value: string | null) => value === null ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+        new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
+    if (!['approved', 'pending', 'rejected', 'correction_requested', 'all'].includes(status) ||
+      search.length > 120 || !Number.isSafeInteger(page) || page < 1 ||
+      !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+      (partnerId !== null && !/^[0-9a-f-]{36}$/i.test(partnerId)) ||
+      (campaignId !== null && !/^[0-9a-f-]{36}$/i.test(campaignId)) ||
+      !isIsoDate(fromDate) || !isIsoDate(toDate) ||
+      (fromDate !== null && toDate !== null && fromDate > toDate)) {
+      res.status(400).json({ message: 'One or more delivery history filters are invalid.' });
+      return;
+    }
+    try {
+      const result = await readSupabaseJson<{
+        proofs: Array<Record<string, unknown> & { photo_path: string }>;
+        total: number;
+        totals: Record<string, number>;
+      }>(await supabaseAdminRequest('rest/v1/rpc/get_delivery_team_delivery_history', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_status: status,
+          p_search: search,
+          p_partner_profile_id: partnerId,
+          p_campaign_id: campaignId,
+          p_from_date: fromDate,
+          p_to_date: toDate,
+          p_page: page,
+          p_page_size: pageSize,
+        }),
+      }));
+      const proofs = await Promise.all(result.proofs.map(async (proof) => ({
+        ...proof,
+        photoUrl: await getPartnerProofPhotoUrl(proof.photo_path),
+      })));
+      res.json({ ...result, proofs });
+    } catch (error) {
+      console.error('[NearGrow Ads] Delivery history query failed:', error);
+      res.status(503).json({ message: 'Delivery history could not be loaded.' });
+    }
+  });
+
+  app.get('/api/admin/delivery-team/history/:proofId', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.proofId)) {
+      res.status(400).json({ message: 'The delivery proof ID is invalid.' });
+      return;
+    }
+    try {
+      const detail = await readSupabaseJson<{
+        revisions: Array<Record<string, unknown> & { photo_path: string }>;
+        [key: string]: unknown;
+      }>(await supabaseAdminRequest('rest/v1/rpc/get_delivery_team_delivery_detail', {
+        method: 'POST',
+        body: JSON.stringify({ p_admin_id: identity.id, p_proof_id: req.params.proofId }),
+      }));
+      const revisions = await Promise.all(detail.revisions.map(async (revision) => ({
+        ...revision,
+        photoUrl: await getPartnerProofPhotoUrl(revision.photo_path),
+      })));
+      res.json({ detail: { ...detail, revisions } });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Delivery proof detail failed:', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/not found/i.test(providerMessage) ? 404 : 503).json({
+        message: /not found/i.test(providerMessage)
+          ? 'This delivery proof is not available.'
+          : 'Delivery evidence could not be loaded.',
       });
     }
   });

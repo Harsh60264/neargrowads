@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   Activity, ArrowDown, BadgeCheck, Bell, Boxes, BriefcaseBusiness, Check, ChevronLeft,
   ChevronRight, CircleAlert, Coins, ExternalLink, LoaderCircle, MapPin, Minus, PackageCheck, Plus, RefreshCw, Search, ShoppingBag,
-  Settings2, ShieldCheck, UsersRound, X,
+  Settings2, ShieldCheck, UsersRound, X, FileCheck2,
 } from 'lucide-react';
 import './adminDeliveryTeam.css';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
+import { requestDeliveryTeamJson as requestJson } from './deliveryTeamApi';
+import { CardsAndHandover, DeliveryHistory } from './DeliveryTeamOperations';
 
 export interface DeliveryTeamActivity {
   id: string;
@@ -254,31 +256,10 @@ interface DeliveryTeamQueues {
   }>;
 }
 
-type TeamTab = 'deliveryBoys' | 'activity' | 'requests' | 'campaigns' | 'businessOrders' | 'settings';
+type TeamTab = 'deliveryBoys' | 'activity' | 'requests' | 'campaigns' | 'businessOrders' | 'settings' | 'cards' | 'history';
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    ...init,
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  });
-  if (!response.ok) {
-    let message = `Delivery Team request failed (${response.status}).`;
-    try {
-      const body = await response.json() as { message?: unknown };
-      if (typeof body.message === 'string') message = body.message;
-    } catch {
-      // The server can return an empty response for infrastructure errors.
-    }
-    throw new Error(message);
-  }
-  return response.json() as Promise<T>;
-}
-
-function formatNumber(value: number): string {
+function formatNumber(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'Unavailable';
   return new Intl.NumberFormat('en-IN').format(value);
 }
 
@@ -489,7 +470,7 @@ export function AdminDeliveryTeam({
   const [coinAmount, setCoinAmount] = useState('');
   const [coinReason, setCoinReason] = useState('');
   const [stockAssignmentId, setStockAssignmentId] = useState('');
-  const [stockMovement, setStockMovement] = useState<'issued' | 'restocked' | 'returned' | 'adjusted' | 'damaged'>('issued');
+  const [stockMovement, setStockMovement] = useState<'issued' | 'restocked' | 'returned' | 'adjusted' | 'damaged'>('damaged');
   const [stockDirection, setStockDirection] = useState<'increase' | 'decrease'>('increase');
   const [stockQuantity, setStockQuantity] = useState('');
   const [stockReason, setStockReason] = useState('');
@@ -650,7 +631,7 @@ export function AdminDeliveryTeam({
     setPage(1);
   }, [search, statusFilter]);
 
-  const openPartner = useCallback(async (partner: DeliveryTeamPartner) => {
+  const openPartner = useCallback(async (partner: Pick<DeliveryTeamPartner, 'id'>) => {
     const requestId = ++partnerDetailRequest.current;
     setError('');
     setNotice('');
@@ -961,6 +942,8 @@ export function AdminDeliveryTeam({
     { key: 'deliveryBoys', label: 'Delivery Boys', icon: <UsersRound size={16} /> },
     { key: 'activity', label: 'Activity Feed', icon: <Activity size={16} /> },
     { key: 'requests', label: 'Requests & Proofs', icon: <Bell size={16} /> },
+    { key: 'cards', label: 'Cards & Handover', icon: <PackageCheck size={16} /> },
+    { key: 'history', label: 'Delivery History', icon: <FileCheck2 size={16} /> },
     { key: 'campaigns', label: 'Campaigns & Stock', icon: <Boxes size={16} /> },
     { key: 'businessOrders', label: 'Business Orders', icon: <ShoppingBag size={16} /> },
     { key: 'settings', label: 'Settings', icon: <Settings2 size={16} /> },
@@ -1020,8 +1003,9 @@ export function AdminDeliveryTeam({
               <thead><tr><th>#</th><th>Delivery partner</th><th>Status</th><th>NGA Coins</th><th>WildCard stock</th><th><span className="dt-sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {partners.map((partner, index) => {
-                  const isOutOfStock = partner.remaining_stock <= 0;
-                  const isLowStock = !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
+                  const hasStockValue = typeof partner.remaining_stock === 'number' && Number.isFinite(partner.remaining_stock);
+                  const isOutOfStock = hasStockValue && partner.remaining_stock <= 0;
+                  const isLowStock = hasStockValue && !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
                   return <tr key={partner.id} className={selectedPartner?.partner.id === partner.id ? 'is-selected' : undefined}>
                     <td className="dt-row-number">{(page - 1) * pageSize + index + 1}</td>
                     <td>
@@ -1045,7 +1029,7 @@ export function AdminDeliveryTeam({
                     <td><span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span></td>
                     <td><span className="dt-coin-value"><Coins size={14} aria-hidden="true" />{formatNumber(partner.available_coins)}</span></td>
                     <td><span className={`dt-stock-badge ${isOutOfStock ? 'is-empty' : isLowStock ? 'is-low' : ''}`}>
-                      {isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
+                      {!hasStockValue ? 'Unavailable' : isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
                     </span></td>
                     <td><button type="button" className="dt-button dt-button--small" disabled={actionBusy} aria-pressed={selectedPartner?.partner.id === partner.id} onClick={() => void openPartner(partner)}>Manage</button></td>
                   </tr>;
@@ -1056,8 +1040,9 @@ export function AdminDeliveryTeam({
           </div>
           <div className="dt-partner-card-list" aria-label="Delivery partners">
             {partners.map((partner, index) => {
-              const isOutOfStock = partner.remaining_stock <= 0;
-              const isLowStock = !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
+              const hasStockValue = typeof partner.remaining_stock === 'number' && Number.isFinite(partner.remaining_stock);
+              const isOutOfStock = hasStockValue && partner.remaining_stock <= 0;
+              const isLowStock = hasStockValue && !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
               const isSelected = selectedPartner?.partner.id === partner.id;
               return <article className={`dt-partner-card${isSelected ? ' is-selected' : ''}`} key={partner.id}>
                 <div className="dt-partner-card-header">
@@ -1089,7 +1074,7 @@ export function AdminDeliveryTeam({
                   <span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span>
                   <span className="dt-coin-value"><Coins size={14} aria-hidden="true" />{formatNumber(partner.available_coins)}</span>
                   <span className={`dt-stock-badge ${isOutOfStock ? 'is-empty' : isLowStock ? 'is-low' : ''}`}>
-                    {isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
+                    {!hasStockValue ? 'Unavailable' : isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
                   </span>
                 </div>
               </article>;
@@ -1176,26 +1161,19 @@ export function AdminDeliveryTeam({
                 </label>
                 <div className="dt-two-fields">
                   <label className="dt-field"><span>Stock action</span><select value={stockMovement} onChange={(event) => setStockMovement(event.target.value as typeof stockMovement)}>
-                    <option value="issued">Issue new stock</option><option value="restocked">Restock cards</option>
-                    <option value="adjusted">Increase or decrease stock</option><option value="returned">Record returned cards</option>
-                    <option value="damaged">Mark damaged or lost</option>
+                    <option value="returned">Record returned cards</option><option value="damaged">Mark damaged or lost</option>
                   </select></label>
                   <label className="dt-field"><span>Quantity {['issued', 'restocked'].includes(stockMovement) ? '(max 100)' : ''}</span>
                     <input type="number" required min="1" max={['issued', 'restocked'].includes(stockMovement) ? '100' : '1000000'}
                       step="1" value={stockQuantity} onChange={(event) => setStockQuantity(event.target.value)} />
                   </label>
                 </div>
-                {stockMovement === 'adjusted' && <label className="dt-field"><span>Adjustment direction</span>
-                  <select value={stockDirection} onChange={(event) => setStockDirection(event.target.value as typeof stockDirection)}>
-                    <option value="increase">Increase stock</option><option value="decrease">Decrease stock</option>
-                  </select>
-                </label>}
                 <div className="dt-stock-quick-quantities" aria-label="Quick stock quantity">
                   {[10, 25, 50, 100].map((amount) => <button key={amount} type="button" disabled={actionBusy}
                     onClick={() => setStockQuantity(String(amount))}>{amount}</button>)}
                 </div>
                 <label className="dt-field"><span>Reason (required)</span><input required minLength={3} maxLength={500} value={stockReason} onChange={(event) => setStockReason(event.target.value)} /></label>
-                <p className="dt-stock-safety">Issue and restock transactions are capped at 100 cards. Decreases cannot consume cards reserved for pending proofs.</p>
+                <p className="dt-stock-safety">Use Cards &amp; Handover for issuance and linked corrections. Decreases cannot consume cards reserved for pending proofs.</p>
                 <button className="dt-button dt-button--primary dt-stock-submit" type="submit" disabled={actionBusy}><Boxes size={14} /> Record stock transaction</button>
               </form> : <p className="dt-view-only"><ShieldCheck size={15} /> Your role has view-only access to stock management.</p>}
             </section>
@@ -1295,6 +1273,13 @@ export function AdminDeliveryTeam({
       </div>
       <ActivityRows items={visibleActivity} />
     </section>}
+
+    {tab === 'cards' && <CardsAndHandover
+      canEdit={canEdit}
+      onRefresh={refresh}
+      onOpenPartner={async (partnerId) => openPartner({ id: partnerId })}
+    />}
+    {tab === 'history' && <DeliveryHistory />}
 
     {tab === 'requests' && <section className="dt-panel dt-queues">
       <div className="dt-panel-heading"><div><h3>Requests & proof review</h3><p>Review partner submissions and outstanding requests. Proof photos use expiring private signed URLs.</p></div></div>
