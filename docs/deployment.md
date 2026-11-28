@@ -211,6 +211,16 @@ pwsh -NoProfile -File .\scripts\verify-production-partner-workspace-post-migrati
 
 ## 6. Hosting and deployment
 
+### Delivery Team overview metrics correction
+
+The function-only `supabase/migrations/20261207120000_fix_delivery_team_overview_metrics.sql` corrects the global issuance and daily-activity aggregates without changing tables or partner records. Review and apply this migration through the normal staged migration process, verify it is applied in the target project's migration history, and only then deploy the matching application. Do not bulk-apply unrelated outstanding migrations. To roll back, reapply the prior function definition and service-role grants from `supabase/migrations/20261127120000_admin_delivery_team_management.sql`, then roll back the matching application release. No partner balance, stock movement, or activity data should be edited as part of this release.
+
+### Delivery proof correction workflow
+
+Apply `supabase/migrations/20261208120000_partner_proof_correction_workflow.sql` only after reviewing the target project's existing proof, coin-ledger, stock-movement, and status-constraint state. Take and verify a restorable Production backup before applying it. The additive migration backfills one evidence revision and audit events for existing proofs, then adds idempotency, correction history, and linked reward-compensation records. It does not update partner balances or stock movements during the backfill. Apply it after the overview metrics migration and deploy the matching application immediately afterward; the application calls the new RPC signatures and reads the new history tables.
+
+Verify the migration version, new table/column constraints, service-role-only grants, RPC signatures, and a read-only overview query before enabling the release. Do not run mutation RPCs against real partner records as a deployment check. Before any new workflow data is written, rollback requires restoring the verified pre-migration database backup and rolling back the application together. After proof revisions, events, or compensating ledger entries have been created, do not drop the new tables, columns, or history; restore the application only with a compatible hotfix or roll forward so audit and accounting records remain intact.
+
 ### Production permanent-delete release preparation
 
 The verified Staging release commit is `db86fb85961c670497cffcac54ee7803547e6982`; it is based on the Staging-specific `6f83b04` history, not Production `main` commit `74fd6ccc6a8b6daa953035cf6c8f64d454e2cda0`. Do not promote the Staging commit wholesale: its changes include Staging migration-runner work. Prepare the Production release on `74fd6cc` with only the Admin permanent-delete UI/API, schema-compatible Admin history lookups, callback analytics privacy change, Production preflight/post-check scripts, relevant tests/docs, and `supabase/migrations/20261102100000_secure_archived_admin_permanent_deletion.sql`. Keep unrelated Admin or website changes out of the release. The local Supabase CLI configuration, recovery template, and `supabase/.branches/` state are not Production settings or deployment inputs. SQL regression tests are test-only; do not run them against a hosted project.

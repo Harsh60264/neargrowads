@@ -986,6 +986,22 @@
   padding: 3px;
 }
 
+.dt-error > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.dt-error .dt-error-retry {
+  font-weight: 700;
+  margin-left: auto;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.dt-error button:not(.dt-error-retry) {
+  margin-left: 0;
+}
+
 .dt-resulting-balance {
   color: var(--dt-accent) !important;
   font-weight: 750;
@@ -2381,6 +2397,43 @@
 .dt-delivery-history .dt-link-button {
   min-height: 28px;
   font-size: 0.63rem;
+}
+
+.dt-proof-audit-details {
+  width: 100%;
+  border-top: 1px solid var(--dt-border);
+  padding-top: 6px;
+  color: var(--dt-text);
+  font-size: 0.65rem;
+}
+
+.dt-proof-audit-details > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.dt-proof-audit-details > div,
+.dt-proof-audit-details li {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--dt-muted);
+  overflow-wrap: anywhere;
+}
+
+.dt-proof-audit-details img {
+  width: min(100%, 220px) !important;
+  height: auto;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+
+.dt-proof-audit-details time,
+.dt-proof-audit-details small,
+.dt-proof-audit-details p {
+  color: var(--dt-muted);
+  font-size: 0.62rem;
+  line-height: 1.45;
 }
 
 @media (max-width: 400px) {

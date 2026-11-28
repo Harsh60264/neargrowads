@@ -123,6 +123,29 @@ interface DeliveryTeamPartnerDetail {
     review_note: string;
     submitted_at: string;
     reviewed_at: string | null;
+    revisions: Array<{
+      revision: number;
+      photoUrl: string;
+      note: string;
+      business_name: string;
+      business_category: string;
+      delivery_address: string;
+      address_detail: string;
+      latitude: number | null;
+      longitude: number | null;
+      location_accuracy_meters: number | null;
+      location_captured_at: string | null;
+      submitted_at: string;
+      operation_type: 'initial' | 'resubmission';
+    }>;
+    reviewHistory: Array<{
+      action: string;
+      actorId: string | null;
+      reason: string;
+      revision: number | null;
+      details: Record<string, unknown>;
+      occurredAt: string;
+    }>;
   }>;
 }
 
@@ -174,6 +197,8 @@ interface WildcardBusinessOrder {
 interface DeliveryTeamQueues {
   proofs: Array<{
     id: string;
+    status: 'pending' | 'correction_requested';
+    revision: number;
     partnerName: string;
     campaignName: string;
     siteName: string;
@@ -190,6 +215,7 @@ interface DeliveryTeamQueues {
     longitude: number | null;
     coins: number;
     submittedAt: string;
+    correctionRequestReason: string;
   }>;
   campaignRequests: Array<{
     id: string;
@@ -445,10 +471,16 @@ export function AdminDeliveryTeam({
   const [businessOrdersLoading, setBusinessOrdersLoading] = useState(false);
   const [businessOrderError, setBusinessOrderError] = useState('');
   const [businessOrderBusyId, setBusinessOrderBusyId] = useState('');
+  const businessOrdersRequest = useRef(0);
+  const campaignPartnersRequest = useRef(0);
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const thresholdInitialized = useRef(false);
   const [loading, setLoading] = useState(true);
-  const refreshPending = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshRequested = useRef(0);
+  const refreshCompleted = useRef(0);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
+  const partnerDetailRequest = useRef(0);
   const coinIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
   const stockIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -515,6 +547,7 @@ export function AdminDeliveryTeam({
   }, []);
 
   const fetchBusinessOrders = useCallback(async () => {
+    const requestId = ++businessOrdersRequest.current;
     setBusinessOrdersLoading(true);
     setBusinessOrderError('');
     try {
@@ -525,29 +558,71 @@ export function AdminDeliveryTeam({
       const response = await requestJson<{ orders: WildcardBusinessOrder[] }>(
         `/api/admin/delivery-team/business-orders?${params.toString()}`,
       );
-      setBusinessOrders(response.orders);
+      if (requestId === businessOrdersRequest.current) setBusinessOrders(response.orders);
     } catch (requestError) {
-      setBusinessOrderError(requestError instanceof Error
-        ? requestError.message
-        : 'WildCard Business Orders could not be loaded.');
+      if (requestId === businessOrdersRequest.current) {
+        setBusinessOrderError(requestError instanceof Error
+          ? requestError.message
+          : 'WildCard Business Orders could not be loaded.');
+      }
     } finally {
-      setBusinessOrdersLoading(false);
+      if (requestId === businessOrdersRequest.current) setBusinessOrdersLoading(false);
     }
   }, [businessOrderPaymentFilter, businessOrderSearch]);
 
-  const refresh = useCallback(async () => {
-    if (refreshPending.current) return;
-    refreshPending.current = true;
-    setError('');
+  const requestCampaignPartners = useCallback(async () => {
+    const requestId = ++campaignPartnersRequest.current;
+    const params = new URLSearchParams({
+      search: campaignPartnerSearch,
+      status: 'active',
+      page: '1',
+      pageSize: '100',
+    });
     try {
-      await Promise.all([fetchOverview(), fetchPartners(), fetchCampaigns(), fetchQueues()]);
+      const response = await requestJson<{ partners: DeliveryTeamPartner[] }>(
+        `/api/admin/delivery-team/partners?${params.toString()}`,
+      );
+      if (requestId === campaignPartnersRequest.current) setCampaignPartners(response.partners);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Delivery Team data could not be loaded.');
-    } finally {
-      setLoading(false);
-      refreshPending.current = false;
+      if (requestId === campaignPartnersRequest.current) {
+        setError(requestError instanceof Error ? requestError.message : 'Active delivery partners could not be loaded.');
+      }
     }
-  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues]);
+  }, [campaignPartnerSearch]);
+
+  const refresh = useCallback(async () => {
+    const requestedGeneration = ++refreshRequested.current;
+    while (refreshCompleted.current < requestedGeneration) {
+      if (refreshInFlight.current) {
+        await refreshInFlight.current;
+        continue;
+      }
+
+      const generation = refreshRequested.current;
+      setError('');
+      setRefreshing(true);
+      const refreshPass = (async () => {
+        try {
+          await Promise.all([
+            fetchOverview(),
+            fetchPartners(),
+            fetchCampaigns(),
+            fetchQueues(),
+            ...(tab === 'campaigns' ? [requestCampaignPartners()] : []),
+          ]);
+        } catch (requestError) {
+          setError(requestError instanceof Error ? requestError.message : 'Delivery Team data could not be loaded.');
+        } finally {
+          setLoading(false);
+          setRefreshing(false);
+          refreshCompleted.current = generation;
+          refreshInFlight.current = null;
+        }
+      })();
+      refreshInFlight.current = refreshPass;
+      await refreshPass;
+    }
+  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, requestCampaignPartners, tab]);
 
   useEffect(() => {
     void refresh();
@@ -556,28 +631,13 @@ export function AdminDeliveryTeam({
   }, [refresh]);
 
   useEffect(() => {
-    refreshRef.current = () => { void refresh(); };
-    return () => { refreshRef.current = () => undefined; };
+    refreshRef.current = refresh;
+    return () => { refreshRef.current = async () => undefined; };
   }, [refresh, refreshRef]);
 
   useEffect(() => {
-    if (tab !== 'campaigns') return;
-    let active = true;
-    const params = new URLSearchParams({
-      search: campaignPartnerSearch,
-      status: 'active',
-      page: '1',
-      pageSize: '100',
-    });
-    void requestJson<{ partners: DeliveryTeamPartner[] }>(`/api/admin/delivery-team/partners?${params.toString()}`)
-      .then((response) => {
-        if (active) setCampaignPartners(response.partners);
-      })
-      .catch((requestError: unknown) => {
-        if (active) setError(requestError instanceof Error ? requestError.message : 'Active delivery partners could not be loaded.');
-      });
-    return () => { active = false; };
-  }, [campaignPartnerSearch, tab]);
+    if (tab === 'campaigns') void requestCampaignPartners();
+  }, [requestCampaignPartners, tab]);
 
   useEffect(() => {
     if (tab !== 'businessOrders') return;
@@ -591,6 +651,7 @@ export function AdminDeliveryTeam({
   }, [search, statusFilter]);
 
   const openPartner = useCallback(async (partner: DeliveryTeamPartner) => {
+    const requestId = ++partnerDetailRequest.current;
     setError('');
     setNotice('');
     setCoinAmount('');
@@ -602,9 +663,11 @@ export function AdminDeliveryTeam({
       const response = await requestJson<{ detail: DeliveryTeamPartnerDetail }>(
         `/api/admin/delivery-team/partners/${encodeURIComponent(partner.id)}`,
       );
-      setSelectedPartner(response.detail);
+      if (requestId === partnerDetailRequest.current) setSelectedPartner(response.detail);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Partner details could not be loaded.');
+      if (requestId === partnerDetailRequest.current) {
+        setError(requestError instanceof Error ? requestError.message : 'Partner details could not be loaded.');
+      }
     }
   }, []);
 
@@ -617,13 +680,16 @@ export function AdminDeliveryTeam({
       setNotice(successMessage);
       await refresh();
       if (selectedPartner) {
+        const requestId = ++partnerDetailRequest.current;
         try {
           const response = await requestJson<{ detail: DeliveryTeamPartnerDetail }>(
             `/api/admin/delivery-team/partners/${encodeURIComponent(selectedPartner.partner.id)}`,
           );
-          setSelectedPartner(response.detail);
+          if (requestId === partnerDetailRequest.current) setSelectedPartner(response.detail);
         } catch (detailError) {
-          setError(detailError instanceof Error ? detailError.message : 'The action was recorded, but partner details did not refresh.');
+          if (requestId === partnerDetailRequest.current) {
+            setError(detailError instanceof Error ? detailError.message : 'The action was recorded, but partner details did not refresh.');
+          }
         }
       }
       return true;
@@ -766,17 +832,28 @@ export function AdminDeliveryTeam({
     }
   }, [runAction, selectedPartner, stockAssignmentId, stockMovement, stockQuantity, stockReason, stockDirection]);
 
-  const reviewProof = useCallback(async (proofId: string, decision: 'approved' | 'rejected' | 'needs_correction') => {
+  const reviewProof = useCallback(async (
+    proofId: string,
+    decision: 'approved' | 'rejected' | 'needs_correction' | 'reopen_for_correction' | 'deny_correction_request',
+  ) => {
     const note = proofNotes[proofId]?.trim() || '';
     if (decision !== 'approved' && !note) {
-      setError('Enter a review note before returning or rejecting a proof.');
+      setError('Enter a review reason before changing this proof.');
       return;
     }
-    if (!window.confirm(`Confirm ${decision.replace('_', ' ')} for this proof?`)) return;
+    const confirmation = decision === 'reopen_for_correction'
+      ? 'This will reopen the approved proof and add a linked compensating ledger entry for its reward. If available coins are insufficient, nothing will change.'
+      : `Confirm ${decision.replaceAll('_', ' ')} for this proof?`;
+    if (!window.confirm(confirmation)) return;
     await runAction(`/api/admin/delivery-team/proofs/${encodeURIComponent(proofId)}/review`, {
       decision,
       reviewNote: note,
-    }, `Proof ${decision.replace('_', ' ')}.`);
+      ...(decision === 'reopen_for_correction' ? { confirmed: true } : {}),
+    }, decision === 'reopen_for_correction'
+      ? 'Proof reopened; the previous reward was reversed through the coin ledger.'
+      : decision === 'deny_correction_request'
+        ? 'Proof correction request declined.'
+        : `Proof ${decision.replaceAll('_', ' ')}.`);
   }, [proofNotes, runAction]);
 
   const reviewRequest = useCallback(async (
@@ -889,14 +966,15 @@ export function AdminDeliveryTeam({
     { key: 'settings', label: 'Settings', icon: <Settings2 size={16} /> },
   ];
 
-  return <div className="delivery-team" data-theme={theme}>
-    {error && <div className="dt-error" role="alert"><CircleAlert size={17} />{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={15} /></button></div>}
+  return <div className="delivery-team" data-theme={theme} aria-busy={loading || refreshing}>
+    {error && <div className="dt-error" role="alert"><CircleAlert size={17} /><span>{error}</span><button type="button" className="dt-error-retry" onClick={() => void refresh()}>Retry</button><button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={15} /></button></div>}
     {notice && <div className="dt-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={15} /></button></div>}
 
+    {!overview && loading && <p className="dt-loading"><LoaderCircle size={16} className="dt-spin" /> Loading Delivery Team summary…</p>}
     {overview && <div className="dt-metrics">
       <MetricCard label="Delivery partners" value={formatNumber(overview.totalPartners)} detail={`${formatNumber(overview.activePartners)} active`} icon={<UsersRound size={19} />} />
       <MetricCard label="Total NGA Coins" value={formatNumber(overview.totalAvailableCoins)} detail="Across delivery partners" icon={<Coins size={19} />} tone="navy" />
-      <MetricCard label="WildCards issued" value={formatNumber(overview.totalIssuedStock)} detail="Physical stock ledger" icon={<PackageCheck size={19} />} />
+      <MetricCard label="WildCards issued" value={formatNumber(overview.totalIssuedStock)} detail="Issued + restocked to partners" icon={<PackageCheck size={19} />} />
       <MetricCard label="Pending requests" value={formatNumber(overview.pendingRequests)} detail={`${overview.pendingProofs} proofs to review`} icon={<Bell size={19} />} tone="amber" />
       <MetricCard label="Today's activity" value={formatNumber(overview.todaysActivity)} detail="Recorded partner actions" icon={<Activity size={19} />} tone="navy" />
     </div>}
@@ -1147,6 +1225,39 @@ export function AdminDeliveryTeam({
                     {proof.address_detail && <small>{proof.address_detail}</small>}
                     {proof.review_note && <small>Owner note: {proof.review_note}</small>}
                     <b>{proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins awarded` : 'No coins awarded'}</b>
+                    {proof.revisions.length > 1 && <details className="dt-proof-audit-details">
+                      <summary>Evidence revisions ({proof.revisions.length})</summary>
+                      {proof.revisions.map((revision) => <div key={revision.revision}>
+                        <strong>Revision {revision.revision} · {formatDate(revision.submitted_at)}</strong>
+                        <a href={revision.photoUrl} target="_blank" rel="noreferrer">
+                          <img src={revision.photoUrl} alt={`Proof evidence revision ${revision.revision}`} loading="lazy" />
+                        </a>
+                        <p>{revision.delivery_address}</p>
+                        {revision.address_detail && <small>{revision.address_detail}</small>}
+                        {revision.note && <small>{revision.note}</small>}
+                      </div>)}
+                    </details>}
+                    {proof.reviewHistory.length > 0 && <details className="dt-proof-audit-details">
+                      <summary>Complete review history ({proof.reviewHistory.length})</summary>
+                      <ol>{proof.reviewHistory.map((event, index) => <li key={`${event.action}-${event.occurredAt}-${index}`}>
+                        <strong>{event.action.replaceAll('_', ' ')}{event.revision ? ` · revision ${event.revision}` : ''}</strong>
+                        <time>{formatDate(event.occurredAt)}</time>
+                        {event.reason && <p>{event.reason}</p>}
+                        {typeof event.details.compensatedAmount === 'number' &&
+                          <small>Reversed {formatNumber(event.details.compensatedAmount)} NGA Coins through a linked ledger entry.</small>}
+                      </li>)}</ol>
+                    </details>}
+                    {canEdit && proof.status === 'approved' && <>
+                      <label className="dt-field"><span>Reason to reopen this approved proof</span>
+                        <textarea rows={2} maxLength={500} value={proofNotes[proof.id] || ''}
+                          onChange={(event) => setProofNotes((current) => ({ ...current, [proof.id]: event.target.value }))}
+                          placeholder="Required; the reward will be reversed through the coin ledger." />
+                      </label>
+                      <button type="button" className="dt-button dt-button--danger" disabled={actionBusy}
+                        onClick={() => void reviewProof(proof.id, 'reopen_for_correction')}>
+                        Reopen for correction
+                      </button>
+                    </>}
                     {proof.latitude !== null && proof.longitude !== null && <>
                       <small>GPS {proof.latitude.toFixed(6)}, {proof.longitude.toFixed(6)}
                         {proof.location_accuracy_meters !== null && ` · ±${Math.round(proof.location_accuracy_meters)} m`}
@@ -1192,7 +1303,11 @@ export function AdminDeliveryTeam({
           {queues.proofs.length ? queues.proofs.map((proof) => <article className="dt-proof-card" key={proof.id}>
             <img src={proof.photoUrl} alt={`Private proof submitted by ${proof.partnerName}`} loading="lazy" />
             <div className="dt-proof-copy"><strong>{proof.partnerName} · {proof.businessName || proof.campaignName || 'Historical delivery'}</strong>
-              <span>{[proof.businessCategory, proof.campaignName, proof.siteName].filter(Boolean).join(' · ') || 'Independent distribution'} · {formatDate(proof.submittedAt)}</span>
+              <span>{[proof.businessCategory, proof.campaignName, proof.siteName].filter(Boolean).join(' · ') || 'Independent distribution'} · Revision {proof.revision} · {formatDate(proof.submittedAt)}</span>
+              {proof.status === 'correction_requested' && <>
+                <span className="dt-status dt-status--pending">Partner requested correction review</span>
+                {proof.correctionRequestReason && <p>Partner’s reason: {proof.correctionRequestReason}</p>}
+              </>}
               {proof.deliveryAddress && <p className="dt-delivery-address"><MapPin size={14} />{proof.deliveryAddress}</p>}
               {proof.addressDetail && <p className="dt-delivery-address-detail">Additional detail: {proof.addressDetail}</p>}
               <p>{proof.note || 'No partner note supplied.'}</p>
@@ -1209,11 +1324,16 @@ export function AdminDeliveryTeam({
                   target="_blank" rel="noreferrer">Open in Google Maps</a>
               </div>}
               <span className="dt-muted">Reward on approval: {formatNumber(proof.coins)} NGA Coins</span>
-              <label className="dt-field"><span>Review note</span><textarea rows={2} maxLength={500} value={proofNotes[proof.id] || ''} onChange={(event) => setProofNotes((current) => ({ ...current, [proof.id]: event.target.value }))} placeholder="Required for rejection or correction" /></label>
+              <label className="dt-field"><span>{proof.status === 'correction_requested' ? 'Admin decision reason' : 'Review note'}</span><textarea rows={2} maxLength={500} value={proofNotes[proof.id] || ''} onChange={(event) => setProofNotes((current) => ({ ...current, [proof.id]: event.target.value }))} placeholder="Required for rejection or correction" /></label>
               {canEdit && <div className="dt-actions">
-                <button type="button" className="dt-button dt-button--primary" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'approved')}><BadgeCheck size={15} /> Approve</button>
-                <button type="button" className="dt-button dt-button--quiet" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'needs_correction')}>Needs correction</button>
-                <button type="button" className="dt-button dt-button--danger" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'rejected')}>Reject</button>
+                {proof.status === 'pending' ? <>
+                  <button type="button" className="dt-button dt-button--primary" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'approved')}><BadgeCheck size={15} /> Approve</button>
+                  <button type="button" className="dt-button dt-button--quiet" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'needs_correction')}>Needs correction</button>
+                  <button type="button" className="dt-button dt-button--danger" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'rejected')}>Reject</button>
+                </> : <>
+                  <button type="button" className="dt-button dt-button--primary" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'reopen_for_correction')}>Reopen for correction</button>
+                  <button type="button" className="dt-button dt-button--quiet" disabled={actionBusy} onClick={() => void reviewProof(proof.id, 'deny_correction_request')}>Decline request</button>
+                </>}
               </div>}
             </div>
           </article>) : <p className="dt-empty">No proofs are awaiting review.</p>}
@@ -1301,9 +1421,10 @@ export function AdminDeliveryTeam({
           </select>
         </label>
       </div>
-      {businessOrderError && <p className="dt-error" role="alert">{businessOrderError}</p>}
+      {businessOrderError && <p className="dt-error" role="alert"><span>{businessOrderError}</span><button type="button" className="dt-error-retry" onClick={() => void fetchBusinessOrders()}>Retry</button></p>}
       {businessOrdersLoading && !businessOrders.length
         ? <p className="dt-loading"><LoaderCircle size={16} className="dt-spin" /> Loading business orders…</p>
+        : businessOrderError && !businessOrders.length ? null
         : businessOrders.length ? <div className="dt-business-order-list">{businessOrders.map((order) => {
           const canFulfill = order.paymentStatus === 'paid' && order.providerMode === 'live';
           const mapUrl = order.location

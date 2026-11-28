@@ -471,9 +471,22 @@ $check$;
 '@, [System.Text.UTF8Encoding]::new($false))
   Invoke-PsqlFile -Path $concurrencyCheckPath
 
+foreach ($migrationFile in @(
+    '20261207120000_fix_delivery_team_overview_metrics.sql',
+    '20261208120000_partner_proof_correction_workflow.sql'
+  )) {
+  $migrationPath = Join-Path $repoRoot "supabase\migrations\$migrationFile"
+  if (-not (Test-Path -LiteralPath $migrationPath -PathType Leaf)) {
+    throw "Required migration file not found: $migrationFile"
+  }
+  Invoke-PsqlFile -Path $migrationPath
+}
+$proofCorrectionTestPath = Join-Path $repoRoot 'supabase\tests\partner_proof_correction_workflow.test.sql'
+Invoke-PsqlFile -Path $proofCorrectionTestPath
+
   Write-Output 'Disposable migration validation: PASS'
-  Write-Output 'Transactional workflows: 100-card cap, stock adjustments, restock approval/rejection/handover, campaign-free proof reservation/reward/rejection/idempotency, campaign-free damage review, negative-stock guard, authorization, withdrawal threshold, and global geocoder request spacing.'
-  Write-Output 'Concurrency workflows: duplicate restock serialization, same-key stock idempotency, competing stock decreases, and campaign-free proof reservation.'
+Write-Output 'Transactional workflows: stock and restock controls, campaign-free proof submission and correction/review workflows, idempotency, compensation, insufficient-balance handling, and authorization.'
+Write-Output 'Concurrency workflows: duplicate restock serialization, same-key stock idempotency, competing stock decreases, and campaign-free proof reservation.'
 } catch {
   if (Test-Path -LiteralPath $logPath -PathType Leaf) {
     Write-Output 'Disposable PostgreSQL diagnostic tail:'

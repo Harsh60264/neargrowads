@@ -56,7 +56,7 @@ const sections = [
 ] as const;
 
 type SectionId = typeof sections[number]['id'];
-type ProofStatus = 'pending' | 'approved' | 'needs_correction' | 'rejected';
+type ProofStatus = 'pending' | 'approved' | 'needs_correction' | 'rejected' | 'correction_requested';
 
 interface CampaignSite {
   id: string;
@@ -107,6 +107,30 @@ interface PartnerProof {
   review_note: string;
   submitted_at: string;
   reviewed_at: string | null;
+  revisions: Array<{
+    revision: number;
+    photoUrl: string;
+    note: string;
+    business_name: string;
+    business_category: string;
+    delivery_address: string;
+    address_detail: string;
+    location_address_source: string;
+    location_accuracy_meters: number | null;
+    location_captured_at: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    submitted_at: string;
+    operation_type: 'initial' | 'resubmission';
+  }>;
+  reviewHistory: Array<{
+    action: string;
+    actorId: string | null;
+    reason: string;
+    revision: number | null;
+    details: Record<string, unknown>;
+    occurredAt: string;
+  }>;
 }
 
 interface StockMovement {
@@ -195,6 +219,7 @@ interface PartnerApiResponse {
   authenticated?: boolean;
   user?: PartnerProfile;
   proofId?: string;
+  submitted?: boolean;
   requestId?: string;
   [key: string]: unknown;
 }
@@ -251,6 +276,7 @@ function StatusPill({ status }: { status: string }) {
     pending: 'Pending',
     approved: 'Approved',
     needs_correction: 'Needs correction',
+    correction_requested: 'Correction requested',
     rejected: 'Rejected',
     fulfilled: 'Fulfilled',
     requested: 'Requested',
@@ -920,6 +946,8 @@ function CampaignsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onR
 
 function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefresh: () => Promise<void> }) {
   const [photoDataUrl, setPhotoDataUrl] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [businessCategory, setBusinessCategory] = useState('');
   const [note, setNote] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [location, setLocation] = useState<{
@@ -940,6 +968,10 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   const [filter, setFilter] = useState('all');
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [selectedProof, setSelectedProof] = useState<PartnerProof | null>(null);
+  const [correctingProofId, setCorrectingProofId] = useState('');
+  const [correctionRequestNote, setCorrectionRequestNote] = useState('');
+  const submissionIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -1048,6 +1080,23 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     );
   };
+  const beginCorrection = (proof: PartnerProof) => {
+    setCorrectingProofId(proof.id);
+    setBusinessName(proof.business_name);
+    setBusinessCategory(proof.business_category);
+    setDeliveryAddress(proof.delivery_address);
+    setNote(proof.note);
+    setPhotoDataUrl('');
+    setLocation(null);
+    setLocationToken('');
+    setLocationSource('manual_no_gps');
+    setLocationError('');
+    setCameraError('');
+    setError('');
+    setMessage('Choose a replacement photo. Recapture the location or confirm the address before resubmitting.');
+    setSelectedProof(null);
+    window.requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (deliveryAddress.trim().length < 3 || !photoDataUrl) {
@@ -1055,34 +1104,80 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
       return;
     }
     setBusy(true); setError(''); setMessage('');
+    const submission = {
+      deliveryAddress: deliveryAddress.trim(),
+      photoDataUrl,
+      note,
+      businessName,
+      businessCategory,
+      latitude: location?.latitude ?? null,
+      longitude: location?.longitude ?? null,
+      accuracy: location?.accuracy ?? null,
+      capturedAt: location?.capturedAt ?? null,
+      locationAddressSource: location ? locationSource : 'manual_no_gps',
+      locationToken,
+    };
+    const fingerprint = JSON.stringify(submission);
+    if (submissionIdempotency.current?.fingerprint !== fingerprint) {
+      submissionIdempotency.current = { fingerprint, key: crypto.randomUUID() };
+    }
     try {
-      await partnerApi('/api/partners/proofs', {
+      await partnerApi(correctingProofId
+        ? `/api/partners/proofs/${encodeURIComponent(correctingProofId)}/resubmit`
+        : '/api/partners/proofs', {
         method: 'POST',
-        body: JSON.stringify({
-          deliveryAddress: deliveryAddress.trim(),
-          photoDataUrl,
-          note,
-          latitude: location?.latitude ?? null,
-          longitude: location?.longitude ?? null,
-          accuracy: location?.accuracy ?? null,
-          capturedAt: location?.capturedAt ?? null,
-          locationAddressSource: location
-            ? locationSource
-            : 'manual_no_gps',
-          locationToken,
-        }),
+        body: JSON.stringify({ ...submission, submissionKey: submissionIdempotency.current.key }),
       });
       setPhotoDataUrl('');
+      setBusinessName('');
+      setBusinessCategory('');
       setNote('');
       setDeliveryAddress('');
       setLocation(null);
       setLocationToken('');
       setLocationSource('manual_no_gps');
       setLocationError('');
-      setMessage('Your delivery proof was submitted for owner review.');
-      await onRefresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'The proof could not be submitted.'); }
+      setCorrectingProofId('');
+      submissionIdempotency.current = null;
+      setMessage(correctingProofId
+        ? 'Your corrected proof was resubmitted and is Pending owner review.'
+        : 'Your delivery proof was submitted for owner review.');
+      try {
+        await onRefresh();
+      } catch {
+        setError('Your proof was saved, but the history could not be refreshed. Use Refresh or reopen this page to confirm its status.');
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The proof could not be submitted. Your entered details are retained so you can retry.');
+    }
     finally { setBusy(false); }
+  };
+  const requestProofCorrection = async (proof: PartnerProof) => {
+    if (correctionRequestNote.trim().length < 3) {
+      setError('Enter a reason for requesting correction.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await partnerApi(`/api/partners/proofs/${encodeURIComponent(proof.id)}/request-correction`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: correctionRequestNote.trim() }),
+      });
+      setCorrectionRequestNote('');
+      setSelectedProof(null);
+      setMessage('Your correction request was sent for admin review. The approved reward remains unchanged until an admin reopens it.');
+      try {
+        await onRefresh();
+      } catch {
+        setError('Your correction request was saved, but history could not be refreshed. Use Refresh or reopen this page.');
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The correction request could not be saved.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const history = data.proofs.filter((proof) => filter === 'all' || proof.status === filter);
@@ -1094,7 +1189,25 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
       <div className="nwg-proof-layout">
         <section className="nwg-card nwg-capture-card">
           <CardHeading icon={Camera} title="Capture proof" />
-          <form onSubmit={(event) => void submitProof(event)} className="nwg-form">
+          <form ref={formRef} onSubmit={(event) => void submitProof(event)} className="nwg-form">
+            {correctingProofId && <div className="nwg-correction-banner" role="status">
+              <span>Correcting delivery {correctingProofId.slice(0, 8).toUpperCase()}. This is a new evidence revision; it will not reserve another card.</span>
+              <button type="button" className="nwg-link-button" onClick={() => {
+                if (!window.confirm('Discard the correction draft?')) return;
+                setCorrectingProofId('');
+                setBusinessName('');
+                setBusinessCategory('');
+                setDeliveryAddress('');
+                setNote('');
+                setPhotoDataUrl('');
+                setLocation(null);
+                setLocationToken('');
+                setLocationSource('manual_no_gps');
+                setMessage('');
+                setError('');
+                submissionIdempotency.current = null;
+              }}>Cancel correction</button>
+            </div>}
             <div className="nwg-location-picker nwg-delivery-location">
               <label>Current Delivery Location <span className="nwg-required">*</span>
                 <textarea required minLength={3} maxLength={500} value={deliveryAddress}
@@ -1157,13 +1270,15 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               <small className="nwg-char-count">{note.length} / 200</small>
             </label>
             <div className="nwg-form-end">
-              <span className="nwg-muted">{data.inventory.available > 0
-                ? 'Deliver anywhere. One card is reserved on submit; 1,000 NGA Coins are credited only after approval.'
-                : 'No unreserved WildCards are available. Request a restock before submitting.'}</span>
+              <span className="nwg-muted">{correctingProofId
+                ? 'The original delivery card and reward remain linked to this proof. A corrected revision returns to Pending review.'
+                : data.inventory.available > 0
+                  ? 'Deliver anywhere. One card is reserved on submit; 1,000 NGA Coins are credited only after approval.'
+                  : 'No unreserved WildCards are available. Request a restock before submitting.'}</span>
               <button type="submit" className="nwg-button nwg-button-primary"
                 disabled={busy || deliveryAddress.trim().length < 3 ||
-                  !photoDataUrl || data.inventory.available <= 0}>
-                <Send size={15} />{busy ? 'Submitting…' : 'Submit Delivery Proof'}
+                  !photoDataUrl || (!correctingProofId && data.inventory.available <= 0)}>
+                <Send size={15} />{busy ? 'Submitting…' : correctingProofId ? 'Correct and resubmit' : 'Submit Delivery Proof'}
               </button>
             </div>
           </form>
@@ -1178,6 +1293,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
             }}>
               <option value="all">All deliveries</option><option value="pending">Pending</option>
               <option value="approved">Approved</option><option value="needs_correction">Needs correction</option>
+              <option value="correction_requested">Correction requested</option>
             </select>} />
           {history.length ? <div className="nwg-proof-history">
             {visibleHistory.map((proof) => {
@@ -1216,6 +1332,48 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
           <StatusPill status={selectedProof.status} />
           <p>{selectedProof.note || 'No note added.'}</p>
           {selectedProof.review_note && <p className="nwg-review-note"><strong>Owner note:</strong> {selectedProof.review_note}</p>}
+          {selectedProof.revisions.length > 1 && <details className="nwg-proof-revision-history">
+            <summary>Evidence revisions ({selectedProof.revisions.length})</summary>
+            {selectedProof.revisions.map((revision) => <article key={revision.revision}>
+              <strong>Revision {revision.revision} · {formatDate(revision.submitted_at)}</strong>
+              <img src={revision.photoUrl} alt={`Proof evidence revision ${revision.revision}`} loading="lazy" />
+              <p>{revision.delivery_address}</p>
+              {revision.address_detail && <p>{revision.address_detail}</p>}
+              {revision.note && <p>{revision.note}</p>}
+            </article>)}
+          </details>}
+          {selectedProof.reviewHistory.length > 0 && <div className="nwg-proof-review-history">
+            <strong>Review history</strong>
+            <ol>{selectedProof.reviewHistory.map((event, index) => <li key={`${event.action}-${event.occurredAt}-${index}`}>
+              <span>{event.action.replaceAll('_', ' ')}{event.revision ? ` · revision ${event.revision}` : ''}</span>
+              <time>{formatDate(event.occurredAt)}</time>
+              {event.reason && <p>{event.reason}</p>}
+              {typeof event.details.compensatedAmount === 'number' &&
+                <small>{formatNumber(event.details.compensatedAmount)} NGA Coins were reversed through a linked ledger entry.</small>}
+            </li>)}</ol>
+          </div>}
+          {error && <p className="nwg-feedback is-error" role="alert">{error}</p>}
+          {selectedProof.status === 'needs_correction' || selectedProof.status === 'rejected'
+            ? <button type="button" className="nwg-button nwg-button-primary" disabled={busy}
+                onClick={() => beginCorrection(selectedProof)}>
+                <Camera size={15} />Correct and resubmit
+              </button>
+            : selectedProof.status === 'approved'
+              ? <div className="nwg-proof-correction-request">
+                <label>Request a correction from an admin
+                  <textarea rows={2} maxLength={500} value={correctionRequestNote}
+                    onChange={(event) => setCorrectionRequestNote(event.target.value)}
+                    placeholder="Explain what needs to be corrected." />
+                </label>
+                <button type="button" className="nwg-button nwg-button-secondary"
+                  disabled={busy || correctionRequestNote.trim().length < 3}
+                  onClick={() => void requestProofCorrection(selectedProof)}>
+                  {busy ? 'Sending…' : 'Request correction'}
+                </button>
+              </div>
+              : selectedProof.status === 'correction_requested'
+                ? <p className="nwg-feedback" role="status">Your correction request is awaiting admin review. The approved evidence and reward remain unchanged.</p>
+                : null}
           {selectedProof.latitude !== null && selectedProof.longitude !== null &&
             <a className="nwg-button nwg-button-secondary" href={`https://www.google.com/maps?q=${selectedProof.latitude},${selectedProof.longitude}`}
               target="_blank" rel="noreferrer">View Location</a>}

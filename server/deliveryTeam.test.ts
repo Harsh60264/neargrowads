@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  canDeleteProofPhotoAfterFailure,
   calculateAvailableCoins,
   calculatePartnerStock,
   canAccessDeliveryTeam,
@@ -9,6 +10,16 @@ import {
   uniqueNonEmptyIds,
   validateManualCoinAdjustment,
 } from './deliveryTeam';
+
+test('proof upload cleanup preserves photos when an RPC outcome may have committed', () => {
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', 400), true);
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', 409), true);
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', 408), false);
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', 429), false);
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', 502), false);
+  assert.equal(canDeleteProofPhotoAfterFailure('database_persist', undefined), false);
+  assert.equal(canDeleteProofPhotoAfterFailure('photo_upload', 400), false);
+});
 
 test('activity lookups omit null and blank legacy relation IDs', () => {
   assert.deepEqual(uniqueNonEmptyIds([
@@ -109,4 +120,25 @@ test('Delivery Team migration keeps partner tables private and makes administrat
   assert.match(migration, /revoke all on function public\.admin_adjust_partner_coins[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.admin_adjust_partner_coins[\s\S]*?to service_role/i);
   assert.match(migration, /p_amount < 100000[\s\S]*?The minimum withdrawal is 100000 NGA Coins/i);
+});
+
+test('overview totals count partner issuance history and unique actions within the Kolkata day', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261207120000_fix_delivery_team_overview_metrics.sql', import.meta.url), 'utf8');
+  const todayEvents = migration.match(/today_events as \(([\s\S]*?)\)[\r\n\s]*select jsonb_build_object/i)?.[1];
+  assert.ok(todayEvents);
+  assert.match(migration, /date_trunc\('day', now\(\) at time zone 'Asia\/Kolkata'\) at time zone 'Asia\/Kolkata'/i);
+  assert.match(migration, /movement_type in \('issued', 'restocked'\) and quantity > 0/i);
+  assert.match(migration, /activity\.details ->> 'requestId' = campaign_request\.id::text/i);
+  assert.doesNotMatch(todayEvents, /reviewed_at|partner_stock_movements|partner_coin_ledger/i);
+  assert.match(migration, /grant execute on function public\.get_delivery_team_overview\(uuid\) to service_role/i);
+  assert.match(migration, /revoke all on function public\.get_delivery_team_overview\(uuid\) from public, anon, authenticated/i);
+});
+
+test('activity feed omits audit/source duplicates and proof-reward ledger side effects', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  assert.match(server, /if \(proof\.reviewed_at && !hasActivityReference\('proofId', proof\.id\)\)/);
+  assert.match(server, /if \(request\.reviewed_at && !hasActivityReference\('requestId', request\.id\)\)/);
+  assert.match(server, /if \(report\.reviewed_at && !hasActivityReference\('reportId', report\.id\)\)/);
+  assert.match(server, /if \(withdrawal\.reviewed_at && !hasActivityReference\('requestId', withdrawal\.id\)\)/);
+  assert.match(server, /entry\.entry_type !== 'earning' \|\| entry\.status !== 'approved' \|\| entry\.proof_id/);
 });

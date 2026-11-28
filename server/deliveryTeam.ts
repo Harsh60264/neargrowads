@@ -14,6 +14,14 @@ export function uniqueNonEmptyIds(values: readonly (string | null | undefined)[]
   return result;
 }
 
+export function canDeleteProofPhotoAfterFailure(
+  stage: 'photo_upload' | 'database_persist',
+  responseStatus: number | undefined,
+): boolean {
+  return stage === 'database_persist' && responseStatus !== undefined &&
+    responseStatus >= 400 && responseStatus < 500 && responseStatus !== 408 && responseStatus !== 429;
+}
+
 export interface DeliveryTeamAdministrator {
   role: string;
   status: string;

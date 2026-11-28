@@ -129,6 +129,7 @@ import {
   parsePartnerProofPhoto,
 } from './server/partnerWorkspace';
 import {
+  canDeleteProofPhotoAfterFailure,
   canAccessDeliveryTeam,
   parseDeliveryTeamPagination,
   uniqueNonEmptyIds,
@@ -4045,6 +4046,237 @@ async function removePartnerProofPhoto(objectPath: string): Promise<void> {
   await response.text();
 }
 
+interface ValidatedPartnerProofSubmission {
+  photo: NonNullable<ReturnType<typeof parsePartnerProofPhoto>>;
+  businessName: string;
+  businessCategory: string;
+  deliveryAddress: string;
+  addressDetail: string;
+  note: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy: number | null;
+  capturedAt: string | null;
+  locationAddressSource: 'gps_reverse_geocoded' | 'gps_manual' | 'manual_no_gps';
+}
+
+function isPartnerProofLocationSource(
+  value: unknown,
+): value is ValidatedPartnerProofSubmission['locationAddressSource'] {
+  return value === 'gps_reverse_geocoded' || value === 'gps_manual' || value === 'manual_no_gps';
+}
+
+function validatePartnerProofSubmission(
+  body: unknown,
+  profileId: string,
+): { value: ValidatedPartnerProofSubmission; locationToken: string } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Capture or select a clear JPEG, PNG, or WebP proof photo up to 2 MB.' };
+  }
+  const input = body as Record<string, unknown>;
+  const photo = parsePartnerProofPhoto(input.photoDataUrl);
+  if (!photo) {
+    return { error: 'Capture or select a clear JPEG, PNG, or WebP proof photo up to 2 MB.' };
+  }
+  const businessName = input.businessName === undefined || input.businessName === null
+    ? ''
+    : typeof input.businessName === 'string' ? input.businessName.trim() : undefined;
+  const businessCategory = input.businessCategory === undefined || input.businessCategory === null
+    ? ''
+    : typeof input.businessCategory === 'string' ? input.businessCategory.trim() : undefined;
+  const deliveryAddress = typeof input.deliveryAddress === 'string' ? input.deliveryAddress.trim() : '';
+  const addressDetail = input.addressDetail === undefined || input.addressDetail === null
+    ? ''
+    : typeof input.addressDetail === 'string' ? input.addressDetail.trim() : undefined;
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
+  const latitude = input.latitude === null || input.latitude === undefined ? null : input.latitude;
+  const longitude = input.longitude === null || input.longitude === undefined ? null : input.longitude;
+  const accuracy = input.accuracy === null || input.accuracy === undefined ? null : input.accuracy;
+  const capturedAt = typeof input.capturedAt === 'string' ? input.capturedAt : null;
+  const locationAddressSource = input.locationAddressSource;
+  const locationToken = typeof input.locationToken === 'string' ? input.locationToken : '';
+  const capturedAtMs = capturedAt ? Date.parse(capturedAt) : NaN;
+  const capturedDate = Number.isFinite(capturedAtMs) ? new Date(capturedAtMs) : null;
+  if (businessName === undefined || businessName.length > 120 ||
+    businessCategory === undefined || businessCategory.length > 80 ||
+    deliveryAddress.length < 3 || deliveryAddress.length > 500 ||
+    addressDetail === undefined || addressDetail.length > 240 ||
+    note.length > 200 ||
+    ((latitude === null) !== (longitude === null)) ||
+    (latitude !== null && (typeof latitude !== 'number' || !Number.isFinite(latitude) ||
+      latitude < -90 || latitude > 90 || typeof longitude !== 'number' ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 50_000 ||
+      !capturedAt || !capturedDate || !Number.isFinite(capturedDate.getTime()) ||
+      capturedDate.toISOString() !== capturedAt ||
+      capturedAtMs < Date.now() - 30 * 60_000 || capturedAtMs > Date.now() + 60_000)) ||
+    (latitude === null && (accuracy !== null || capturedAt !== null || locationToken.length > 0)) ||
+    !isPartnerProofLocationSource(locationAddressSource)) {
+    return { error: 'Check the delivery location, optional details, note, and current location evidence, then try again.' };
+  }
+  if ((latitude === null && locationAddressSource !== 'manual_no_gps') ||
+    (latitude !== null && locationAddressSource !== 'gps_reverse_geocoded' &&
+      locationAddressSource !== 'gps_manual')) {
+    return { error: 'The location source does not match the submitted GPS evidence.' };
+  }
+  if (locationAddressSource === 'gps_reverse_geocoded') {
+    const evidence = JSON.stringify([profileId, latitude, longitude, accuracy, capturedAt, deliveryAddress]);
+    const expectedToken = createHmac('sha256', process.env.ADMIN_SESSION_SECRET || '')
+      .update(evidence).digest('base64url');
+    if (!locationToken || !safeStringEqual(locationToken, expectedToken)) {
+      return { error: 'The detected address no longer matches the original GPS lookup. Refresh location or enter the address manually.' };
+    }
+  } else if (locationToken) {
+    return { error: 'Manual address evidence cannot include a geocoding token.' };
+  }
+
+  return {
+    value: {
+      photo,
+      businessName,
+      businessCategory,
+      deliveryAddress,
+      addressDetail,
+      note,
+      latitude: typeof latitude === 'number' ? latitude : null,
+      longitude: typeof longitude === 'number' ? longitude : null,
+      accuracy: typeof accuracy === 'number' ? accuracy : null,
+      capturedAt,
+      locationAddressSource,
+    },
+    locationToken,
+  };
+}
+
+function fingerprintPartnerProofSubmission(
+  value: ValidatedPartnerProofSubmission,
+): string {
+  const fields = JSON.stringify([
+    value.businessName,
+    value.businessCategory,
+    value.deliveryAddress,
+    value.addressDetail,
+    value.note,
+    value.latitude,
+    value.longitude,
+    value.accuracy,
+    value.capturedAt,
+    value.locationAddressSource,
+    value.photo.contentType,
+  ]);
+  return createHash('sha256').update(fields).update('\0').update(value.photo.bytes).digest('hex');
+}
+
+class PartnerProofSubmissionError extends Error {
+  constructor(readonly status: number, message: string, readonly reference: string) {
+    super(message);
+    this.name = 'PartnerProofSubmissionError';
+  }
+}
+
+async function persistPartnerProofSubmission(
+  profileId: string,
+  value: ValidatedPartnerProofSubmission,
+  submissionKey: string,
+  proofId?: string,
+): Promise<{ proofId: string; replayed: boolean }> {
+  const reference = randomUUID();
+  let photoPath: string | undefined;
+  let stage: 'photo_upload' | 'database_persist' = 'photo_upload';
+  try {
+    photoPath = await createPartnerProofPhoto(profileId, value.photo.contentType, value.photo.bytes);
+    stage = 'database_persist';
+    const functionName = proofId ? 'partner_resubmit_proof' : 'submit_independent_partner_proof';
+    const result = await readSupabaseJson<{
+      proofId: string;
+      revisionId: string;
+      replayed: boolean;
+    }>(await supabaseAdminRequest(`rest/v1/rpc/${functionName}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(proofId ? { p_proof_id: proofId } : {}),
+        p_partner_profile_id: profileId,
+        p_photo_path: photoPath,
+        p_business_name: value.businessName,
+        p_business_category: value.businessCategory,
+        p_delivery_address: value.deliveryAddress,
+        p_address_detail: value.addressDetail,
+        p_note: value.note,
+        p_latitude: value.latitude,
+        p_longitude: value.longitude,
+        p_accuracy_meters: value.accuracy,
+        p_captured_at: value.capturedAt,
+        p_address_source: value.locationAddressSource,
+        p_submission_key: submissionKey,
+        p_submission_fingerprint: fingerprintPartnerProofSubmission(value),
+      }),
+    }));
+    if (!result || typeof result.proofId !== 'string' || typeof result.replayed !== 'boolean') {
+      throw new Error('The proof service returned an invalid persistence confirmation.');
+    }
+    if (result.replayed) {
+      try {
+        await removePartnerProofPhoto(photoPath);
+      } catch {
+        console.error('[NearGrow Ads] Duplicate proof upload cleanup failed.', { reference });
+      }
+    }
+    return { proofId: result.proofId, replayed: result.replayed };
+  } catch (error) {
+    const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+    const providerCode = error instanceof SupabaseRequestError ? error.code : undefined;
+    const providerStatus = error instanceof SupabaseRequestError ? error.status : undefined;
+    if (photoPath && canDeleteProofPhotoAfterFailure(stage, providerStatus)) {
+      try {
+        await removePartnerProofPhoto(photoPath);
+      } catch {
+        console.error('[NearGrow Ads] Unclaimed proof upload cleanup failed.', { reference });
+      }
+    } else if (photoPath && stage === 'database_persist') {
+      console.error('[NearGrow Ads] Proof upload retained because persistence outcome is uncertain.', { reference });
+    }
+    console.error('[NearGrow Ads] Partner proof persistence failed.', {
+      reference,
+      stage,
+      providerCode,
+      providerStatus,
+      errorName: error instanceof Error ? error.name : 'unknown',
+    });
+    const knownFailure = [
+      'No unreserved WildCard stock is available',
+      'GPS evidence is invalid or too old',
+      'Active partner profile not found',
+      'The captured location is invalid',
+      'Manual address submissions cannot include fabricated GPS evidence',
+      'Enter a valid delivery address',
+      'The proof note is too long',
+      'The optional business name is invalid',
+      'The optional business category is invalid',
+    ].find((message) => providerMessage.includes(message));
+    if (knownFailure) {
+      throw new PartnerProofSubmissionError(
+        knownFailure.includes('stock') ? 409 : 400,
+        knownFailure,
+        reference,
+      );
+    }
+    if (/idempotency key/i.test(providerMessage)) {
+      throw new PartnerProofSubmissionError(
+        409,
+        'The saved evidence changed during retry. Review it and submit again; no card was consumed.',
+        reference,
+      );
+    }
+    throw new PartnerProofSubmissionError(
+      503,
+      stage === 'photo_upload'
+        ? `The proof photo could not be uploaded. Your delivery was not submitted. Try again (reference ${reference}).`
+        : `We could not confirm saving this proof. Retry with the same evidence; duplicate submissions are protected (reference ${reference}).`,
+      reference,
+    );
+  }
+}
+
 async function getPartnerProofPhotoUrl(objectPath: string): Promise<string> {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -4062,6 +4294,94 @@ async function getPartnerProofPhotoUrl(objectPath: string): Promise<string> {
   return `${baseUrl}/storage/v1${signedPath.startsWith('/storage/v1/') ? signedPath.slice('/storage/v1'.length) : signedPath}`;
 }
 
+interface PartnerProofRevisionRecord {
+  id: string;
+  proof_id: string;
+  partner_profile_id: string;
+  revision_number: number;
+  photo_path: string;
+  note: string;
+  latitude: number | null;
+  longitude: number | null;
+  business_name: string;
+  business_category: string;
+  delivery_address: string;
+  address_detail: string;
+  location_address_source: string;
+  location_accuracy_meters: number | null;
+  location_captured_at: string | null;
+  submitted_at: string;
+  operation_type: 'initial' | 'resubmission';
+}
+
+interface PartnerProofEventRecord {
+  id: string;
+  proof_id: string;
+  revision_id: string | null;
+  event_type: string;
+  actor_id: string | null;
+  reason: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+async function readPartnerWorkspaceTableAll<T>(
+  table: string,
+  parameters: Record<string, string>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await readPartnerWorkspaceTable<T>(table, {
+      ...parameters,
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
+async function loadPartnerProofAudit(
+  partnerProfileId: string,
+  photoProofIds?: ReadonlySet<string>,
+): Promise<{
+  revisionsByProof: Map<string, Array<PartnerProofRevisionRecord & { photoUrl: string }>>;
+  eventsByProof: Map<string, PartnerProofEventRecord[]>;
+}> {
+  const [revisions, events] = await Promise.all([
+    readPartnerWorkspaceTableAll<PartnerProofRevisionRecord>('partner_proof_revisions', {
+      partner_profile_id: `eq.${partnerProfileId}`,
+      select: 'id,proof_id,partner_profile_id,revision_number,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,submitted_at,operation_type',
+      order: 'revision_number.asc,id.asc',
+    }),
+    readPartnerWorkspaceTableAll<PartnerProofEventRecord>('partner_proof_events', {
+      partner_profile_id: `eq.${partnerProfileId}`,
+      select: 'id,proof_id,revision_id,event_type,actor_id,reason,details,created_at',
+      order: 'created_at.asc,id.asc',
+    }),
+  ]);
+  const revisionViews = await Promise.all(revisions.map(async (revision) => ({
+    ...revision,
+    photoUrl: !photoProofIds || photoProofIds.has(revision.proof_id)
+      ? await getPartnerProofPhotoUrl(revision.photo_path)
+      : '',
+  })));
+  const revisionsByProof = new Map<string, Array<PartnerProofRevisionRecord & { photoUrl: string }>>();
+  for (const revision of revisionViews) {
+    const list = revisionsByProof.get(revision.proof_id) || [];
+    list.push(revision);
+    revisionsByProof.set(revision.proof_id, list);
+  }
+  const eventsByProof = new Map<string, PartnerProofEventRecord[]>();
+  for (const event of events) {
+    const list = eventsByProof.get(event.proof_id) || [];
+    list.push(event);
+    eventsByProof.set(event.proof_id, list);
+  }
+  return { revisionsByProof, eventsByProof };
+}
+
 async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<string, unknown>> {
   const partnerId = profile.id;
   const [assignments, proofs, movements, requests, damageReports, ledger, withdrawals, coinSummary, inventory] = await Promise.all([
@@ -4076,6 +4396,7 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
     }),
     readPartnerWorkspaceTable<{
       id: string; assignment_id: string | null; campaign_id: string | null; site_id: string | null;
+      current_revision_id: string | null;
       photo_path: string; note: string; latitude: number | null; longitude: number | null;
       business_name: string; business_category: string; delivery_address: string; address_detail: string;
       location_address_source: string; location_accuracy_meters: number | null;
@@ -4083,7 +4404,7 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       review_note: string; submitted_at: string; reviewed_at: string | null;
     }>('partner_proofs', {
       partner_profile_id: `eq.${partnerId}`,
-      select: 'id,assignment_id,campaign_id,site_id,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,coins,status,review_note,submitted_at,reviewed_at',
+      select: 'id,assignment_id,campaign_id,site_id,current_revision_id,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,coins,status,review_note,submitted_at,reviewed_at',
       order: 'submitted_at.desc',
       limit: '1000',
     }),
@@ -4157,6 +4478,10 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       body: JSON.stringify({ p_partner_profile_id: partnerId }),
     })),
   ]);
+  const proofAudit = await loadPartnerProofAudit(
+    partnerId,
+    new Set(proofs.slice(0, 50).map((proof) => proof.id)),
+  );
   const campaignIds = [...new Set(assignments.map((assignment) => assignment.campaign_id))];
   const campaignFilter = campaignIds.length ? partnerInFilter(campaignIds) : 'in.(00000000-0000-0000-0000-000000000000)';
   const [campaigns, sites] = campaignIds.length ? await Promise.all([
@@ -4201,10 +4526,50 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       submissionsToday: todayProofs.length,
     }];
   });
-  const proofViews = await Promise.all(proofs.slice(0, 50).map(async (proof) => ({
-    ...proof,
-    photoUrl: await getPartnerProofPhotoUrl(proof.photo_path),
-  })));
+  const proofViews = await Promise.all(proofs.slice(0, 50).map(async (proof) => {
+    const revisions = proofAudit.revisionsByProof.get(proof.id) || [];
+    const currentRevision = revisions.find((revision) => revision.id === proof.current_revision_id) ||
+      revisions.at(-1);
+    const currentEvidence = currentRevision || proof;
+    return {
+      ...proof,
+      note: currentEvidence.note,
+      latitude: currentEvidence.latitude,
+      longitude: currentEvidence.longitude,
+      business_name: currentEvidence.business_name,
+      business_category: currentEvidence.business_category,
+      delivery_address: currentEvidence.delivery_address,
+      address_detail: currentEvidence.address_detail,
+      location_address_source: currentEvidence.location_address_source,
+      location_accuracy_meters: currentEvidence.location_accuracy_meters,
+      location_captured_at: currentEvidence.location_captured_at,
+      photoUrl: currentRevision?.photoUrl || await getPartnerProofPhotoUrl(proof.photo_path),
+      revisions: revisions.map((revision) => ({
+        revision: revision.revision_number,
+        photoUrl: revision.photoUrl,
+        note: revision.note,
+        latitude: revision.latitude,
+        longitude: revision.longitude,
+        business_name: revision.business_name,
+        business_category: revision.business_category,
+        delivery_address: revision.delivery_address,
+        address_detail: revision.address_detail,
+        location_address_source: revision.location_address_source,
+        location_accuracy_meters: revision.location_accuracy_meters,
+        location_captured_at: revision.location_captured_at,
+        submitted_at: revision.submitted_at,
+        operation_type: revision.operation_type,
+      })),
+      reviewHistory: (proofAudit.eventsByProof.get(proof.id) || []).map((event) => ({
+        action: event.event_type,
+        actorId: event.actor_id,
+        reason: event.reason,
+        revision: revisions.find((revision) => revision.id === event.revision_id)?.revision_number || null,
+        details: event.details,
+        occurredAt: event.created_at,
+      })),
+    };
+  }));
   return {
     user: profile,
     campaigns: campaignViews,
@@ -4274,9 +4639,9 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
       }),
       readPartnerWorkspaceTable<{
         id: string; partner_profile_id: string; assignment_id: string | null; movement_type: string;
-        quantity: number; notes: string; created_at: string; administrator_id: string | null;
+        quantity: number; notes: string; created_at: string; administrator_id: string | null; proof_id: string | null;
       }>('partner_stock_movements', {
-        select: 'id,partner_profile_id,assignment_id,movement_type,quantity,notes,created_at,administrator_id',
+        select: 'id,partner_profile_id,assignment_id,movement_type,quantity,notes,created_at,administrator_id,proof_id',
         order: 'created_at.desc',
         limit: '100',
       }),
@@ -4305,10 +4670,10 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
         limit: '100',
       }),
       readPartnerWorkspaceTable<{
-        id: string; partner_profile_id: string; entry_type: string; amount: number; status: string;
+        id: string; partner_profile_id: string; proof_id: string | null; entry_type: string; amount: number; status: string;
         notes: string; created_at: string;
       }>('partner_coin_ledger', {
-        select: 'id,partner_profile_id,entry_type,amount,status,notes,created_at',
+        select: 'id,partner_profile_id,proof_id,entry_type,amount,status,notes,created_at',
         order: 'created_at.desc',
         limit: '100',
       }),
@@ -4370,6 +4735,9 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
   const siteNames = new Map(sites.map((site) => [site.id, site.name]));
   const result: DeliveryTeamActivityItem[] = [];
   const partnerName = (id: string | null) => id ? partnerNames.get(id) || 'Delivery partner' : 'Delivery Team';
+  const hasActivityReference = (key: string, id: string) => adminEvents.some((event) =>
+    event.details?.[key] === id,
+  );
   const add = (item: DeliveryTeamActivityItem) => result.push(item);
 
   for (const event of adminEvents) {
@@ -4395,7 +4763,7 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
       status: proof.status,
       createdAt: proof.submitted_at,
     });
-    if (proof.reviewed_at) add({
+    if (proof.reviewed_at && !hasActivityReference('proofId', proof.id)) add({
       id: `proof-review-${proof.id}`,
       partnerName: partnerName(proof.partner_profile_id),
       activityType: proof.status === 'approved' ? 'Proof approved' : `Proof ${proof.status.replace('_', ' ')}`,
@@ -4405,7 +4773,8 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
     });
   }
   for (const movement of movements) {
-    if (movement.administrator_id) continue;
+    if (movement.administrator_id ||
+      (movement.proof_id && hasActivityReference('proofId', movement.proof_id))) continue;
     add({
       id: `stock-${movement.id}`,
       partnerName: partnerName(movement.partner_profile_id),
@@ -4422,6 +4791,9 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
     });
   }
   for (const request of campaignRequests) {
+    if (request.request_type === 'additional_stock' &&
+      adminEvents.some((event) => event.activity_type === 'WildCard restock requested' &&
+        event.details?.requestId === request.id)) continue;
     add({
       id: `campaign-request-${request.id}`,
       partnerName: partnerName(request.partner_profile_id),
@@ -4432,7 +4804,7 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
       status: request.status,
       createdAt: request.created_at,
     });
-    if (request.reviewed_at) add({
+    if (request.reviewed_at && !hasActivityReference('requestId', request.id)) add({
       id: `campaign-request-review-${request.id}`,
       partnerName: partnerName(request.partner_profile_id),
       activityType: request.request_type === 'additional_stock' ? `Stock request ${request.status}` : `Campaign request ${request.status}`,
@@ -4452,7 +4824,7 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
       status: report.status,
       createdAt: report.created_at,
     });
-    if (report.reviewed_at) add({
+    if (report.reviewed_at && !hasActivityReference('reportId', report.id)) add({
       id: `damage-review-${report.id}`,
       partnerName: partnerName(report.partner_profile_id),
       activityType: `Damage report ${report.status}`,
@@ -4470,7 +4842,7 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
       status: withdrawal.status,
       createdAt: withdrawal.created_at,
     });
-    if (withdrawal.reviewed_at) add({
+    if (withdrawal.reviewed_at && !hasActivityReference('requestId', withdrawal.id)) add({
       id: `withdrawal-review-${withdrawal.id}`,
       partnerName: partnerName(withdrawal.partner_profile_id),
       activityType: 'Withdrawal status updated',
@@ -4480,7 +4852,7 @@ async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
     });
   }
   for (const entry of ledger) {
-    if (entry.entry_type !== 'earning' || entry.status !== 'approved') continue;
+    if (entry.entry_type !== 'earning' || entry.status !== 'approved' || entry.proof_id) continue;
     add({
       id: `coins-${entry.id}`,
       partnerName: partnerName(entry.partner_profile_id),
@@ -6563,6 +6935,43 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  const persistPartnerProofRequest = async (
+    req: Request,
+    res: Response,
+    profile: PartnerProfile,
+    proofId?: string,
+  ): Promise<void> => {
+    const parsed = validatePartnerProofSubmission(req.body, profile.id);
+    if ('error' in parsed) {
+      res.status(400).json({ message: parsed.error });
+      return;
+    }
+    const submissionKey = typeof req.body?.submissionKey === 'string' ? req.body.submissionKey : '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionKey)) {
+      res.status(400).json({ message: 'The proof submission could not be verified. Retry the submission.' });
+      return;
+    }
+    try {
+      const saved = await persistPartnerProofSubmission(profile.id, parsed.value, submissionKey, proofId);
+      res.status(saved.replayed ? 200 : 201).json({
+        submitted: true,
+        proofId: saved.proofId,
+        replayed: saved.replayed,
+      });
+    } catch (error) {
+      if (error instanceof PartnerProofSubmissionError) {
+        res.status(error.status).json({ message: error.message, reference: error.reference });
+        return;
+      }
+      const reference = randomUUID();
+      console.error('[NearGrow Ads] Partner proof request failed unexpectedly.', { reference });
+      res.status(503).json({
+        message: `Your delivery was not confirmed. Retry with the same evidence (reference ${reference}).`,
+        reference,
+      });
+    }
+  };
+
   app.post('/api/partners/proofs', async (req: Request, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
     if (!isSameOriginRequest(req)) {
@@ -6571,115 +6980,61 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     const profile = await requirePartnerSession(req, res);
     if (!profile) return;
-    const photo = parsePartnerProofPhoto(req.body?.photoDataUrl);
-    if (!photo) {
-      res.status(400).json({ message: 'Capture or select a clear JPEG, PNG, or WebP proof photo up to 2 MB.' });
-      return;
-    }
-    const businessName = req.body?.businessName === undefined || req.body?.businessName === null
-      ? ''
-      : typeof req.body.businessName === 'string' ? req.body.businessName.trim() : undefined;
-    const businessCategory = req.body?.businessCategory === undefined || req.body?.businessCategory === null
-      ? ''
-      : typeof req.body.businessCategory === 'string' ? req.body.businessCategory.trim() : undefined;
-    const deliveryAddress = typeof req.body?.deliveryAddress === 'string' ? req.body.deliveryAddress.trim() : '';
-    const addressDetail = req.body?.addressDetail === undefined || req.body?.addressDetail === null
-      ? ''
-      : typeof req.body.addressDetail === 'string' ? req.body.addressDetail.trim() : undefined;
-    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
-    const latitude = req.body?.latitude === null || req.body?.latitude === undefined
-      ? null
-      : req.body.latitude;
-    const longitude = req.body?.longitude === null || req.body?.longitude === undefined
-      ? null
-      : req.body.longitude;
-    const accuracy = req.body?.accuracy === null || req.body?.accuracy === undefined
-      ? null
-      : req.body.accuracy;
-    const capturedAt = typeof req.body?.capturedAt === 'string' ? req.body.capturedAt : null;
-    const locationAddressSource = req.body?.locationAddressSource;
-    const locationToken = typeof req.body?.locationToken === 'string' ? req.body.locationToken : '';
-    const capturedAtMs = capturedAt ? Date.parse(capturedAt) : NaN;
-    if (businessName === undefined || businessName.length > 120 ||
-      businessCategory === undefined || businessCategory.length > 80 ||
-      deliveryAddress.length < 3 || deliveryAddress.length > 500 ||
-      addressDetail === undefined || addressDetail.length > 240 ||
-      note.length > 200 ||
-      ((latitude === null) !== (longitude === null)) ||
-      (latitude !== null && (typeof latitude !== 'number' || !Number.isFinite(latitude) ||
-        latitude < -90 || latitude > 90 || typeof longitude !== 'number' ||
-        !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
-        typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 50_000 ||
-        !capturedAt || !Number.isFinite(capturedAtMs) || new Date(capturedAtMs).toISOString() !== capturedAt ||
-        capturedAtMs < Date.now() - 30 * 60_000 || capturedAtMs > Date.now() + 60_000)) ||
-      (latitude === null && (accuracy !== null || capturedAt !== null || locationToken.length > 0)) ||
-      !['gps_reverse_geocoded', 'gps_manual', 'manual_no_gps'].includes(locationAddressSource)) {
-      res.status(400).json({ message: 'Check the delivery location, optional details, note, and current location evidence, then try again.' });
-      return;
-    }
-    if ((latitude === null && locationAddressSource !== 'manual_no_gps') ||
-      (latitude !== null && !['gps_reverse_geocoded', 'gps_manual'].includes(locationAddressSource))) {
-      res.status(400).json({ message: 'The location source does not match the submitted GPS evidence.' });
-      return;
-    }
-    if (locationAddressSource === 'gps_reverse_geocoded') {
-      const evidence = JSON.stringify([profile.id, latitude, longitude, accuracy, capturedAt, deliveryAddress]);
-      const expectedToken = createHmac('sha256', process.env.ADMIN_SESSION_SECRET || '')
-        .update(evidence).digest('base64url');
-      if (!locationToken || !safeStringEqual(locationToken, expectedToken)) {
-        res.status(400).json({ message: 'The detected address no longer matches the original GPS lookup. Refresh location or enter the address manually.' });
-        return;
-      }
-    } else if (locationToken) {
-      res.status(400).json({ message: 'Manual address evidence cannot include a geocoding token.' });
-      return;
-    }
+    await persistPartnerProofRequest(req, res, profile);
+  });
 
-    let photoPath: string | undefined;
+  app.post('/api/partners/proofs/:proofId/resubmit', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Proof corrections must be submitted from this website.' });
+      return;
+    }
+    const profile = await requirePartnerSession(req, res);
+    if (!profile) return;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.proofId)) {
+      res.status(400).json({ message: 'The proof ID is invalid.' });
+      return;
+    }
+    await persistPartnerProofRequest(req, res, profile, req.params.proofId);
+  });
+
+  app.post('/api/partners/proofs/:proofId/request-correction', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Correction requests must be submitted from this website.' });
+      return;
+    }
+    const profile = await requirePartnerSession(req, res);
+    if (!profile) return;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.proofId) ||
+      reason.length < 3 || reason.length > 500) {
+      res.status(400).json({ message: 'Enter a reason for requesting correction.' });
+      return;
+    }
     try {
-      photoPath = await createPartnerProofPhoto(profile.id, photo.contentType, photo.bytes);
-      const result = await readSupabaseJson<string>(await supabaseAdminRequest(
-        'rest/v1/rpc/submit_independent_partner_proof',
+      const status = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/partner_request_proof_correction',
         {
           method: 'POST',
           body: JSON.stringify({
             p_partner_profile_id: profile.id,
-            p_photo_path: photoPath,
-            p_business_name: businessName,
-            p_business_category: businessCategory,
-            p_delivery_address: deliveryAddress,
-            p_address_detail: addressDetail,
-            p_note: note,
-            p_latitude: latitude,
-            p_longitude: longitude,
-            p_accuracy_meters: accuracy,
-            p_captured_at: capturedAt,
-            p_address_source: locationAddressSource,
+            p_proof_id: req.params.proofId,
+            p_reason: reason,
           }),
         },
       ));
-      res.status(201).json({ submitted: true, proofId: result });
+      res.json({ requested: true, status });
     } catch (error) {
-      if (photoPath) {
-        try {
-          await removePartnerProofPhoto(photoPath);
-        } catch (cleanupError) {
-          console.error('[NearGrow Ads] Failed to remove an unclaimed partner proof photo:', cleanupError);
-        }
-      }
-      console.error('[NearGrow Ads] Partner proof submission failed:', error);
       const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
-      const knownMessage = [
-        'No unreserved WildCard stock is available',
-        'GPS evidence is invalid or too old',
-        'Active partner profile not found',
-        'The captured location is invalid',
-        'Manual address submissions cannot include fabricated GPS evidence',
-        'Enter a valid delivery address',
-        'The proof note is too long',
-      ].find((message) => providerMessage.includes(message));
-      res.status(knownMessage ? 400 : 503).json({
-        message: knownMessage || 'Your delivery proof could not be submitted. Please try again.',
+      console.error('[NearGrow Ads] Partner proof correction request failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+        providerStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+      });
+      res.status(/not found|only an approved proof/i.test(providerMessage) ? 409 : 503).json({
+        message: /not found|only an approved proof/i.test(providerMessage)
+          ? 'Only your currently approved proof can request a correction.'
+          : 'Your correction request could not be saved. Please retry.',
       });
     }
   });
@@ -6935,14 +7290,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           { method: 'POST', body: JSON.stringify({ p_admin_id: identity.id, p_partner_profile_id: partnerId }) },
         )),
         readPartnerWorkspaceTable<{
-          id: string; business_name: string; business_category: string; delivery_address: string;
+          id: string; current_revision_id: string | null;
+          business_name: string; business_category: string; delivery_address: string;
           address_detail: string; photo_path: string; latitude: number | null; longitude: number | null;
           location_accuracy_meters: number | null; location_captured_at: string | null;
           location_address_source: string; coins: number; status: string; review_note: string;
           submitted_at: string; reviewed_at: string | null;
         }>('partner_proofs', {
           partner_profile_id: `eq.${partnerId}`,
-          select: 'id,business_name,business_category,delivery_address,address_detail,photo_path,latitude,longitude,location_accuracy_meters,location_captured_at,location_address_source,coins,status,review_note,submitted_at,reviewed_at',
+          select: 'id,current_revision_id,business_name,business_category,delivery_address,address_detail,photo_path,latitude,longitude,location_accuracy_meters,location_captured_at,location_address_source,coins,status,review_note,submitted_at,reviewed_at',
           order: 'submitted_at.desc',
           limit: '100',
         }),
@@ -6955,10 +7311,52 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       if (!partnerDetails || typeof partnerDetails !== 'object' || Array.isArray(partnerDetails)) {
         throw new Error('The partner details response was incomplete.');
       }
-      const proofHistory = await Promise.all(proofs.map(async (proof) => ({
-        ...proof,
-        photoUrl: await getPartnerProofPhotoUrl(proof.photo_path),
-      })));
+      const proofAudit = await loadPartnerProofAudit(
+        partnerId,
+        new Set(proofs.map((proof) => proof.id)),
+      );
+      const proofHistory = await Promise.all(proofs.map(async (proof) => {
+        const revisions = proofAudit.revisionsByProof.get(proof.id) || [];
+        const currentRevision = revisions.find((revision) => revision.id === proof.current_revision_id) ||
+          revisions.at(-1);
+        const currentEvidence = currentRevision || proof;
+        return {
+          ...proof,
+          business_name: currentEvidence.business_name,
+          business_category: currentEvidence.business_category,
+          delivery_address: currentEvidence.delivery_address,
+          address_detail: currentEvidence.address_detail,
+          latitude: currentEvidence.latitude,
+          longitude: currentEvidence.longitude,
+          location_accuracy_meters: currentEvidence.location_accuracy_meters,
+          location_captured_at: currentEvidence.location_captured_at,
+          location_address_source: currentEvidence.location_address_source,
+          photoUrl: currentRevision?.photoUrl || await getPartnerProofPhotoUrl(proof.photo_path),
+          revisions: revisions.map((revision) => ({
+            revision: revision.revision_number,
+            photoUrl: revision.photoUrl,
+            note: revision.note,
+            business_name: revision.business_name,
+            business_category: revision.business_category,
+            delivery_address: revision.delivery_address,
+            address_detail: revision.address_detail,
+            latitude: revision.latitude,
+            longitude: revision.longitude,
+            location_accuracy_meters: revision.location_accuracy_meters,
+            location_captured_at: revision.location_captured_at,
+            submitted_at: revision.submitted_at,
+            operation_type: revision.operation_type,
+          })),
+          reviewHistory: (proofAudit.eventsByProof.get(proof.id) || []).map((event) => ({
+            action: event.event_type,
+            actorId: event.actor_id,
+            reason: event.reason,
+            revision: revisions.find((revision) => revision.id === event.revision_id)?.revision_number || null,
+            details: event.details,
+            occurredAt: event.created_at,
+          })),
+        };
+      }));
       res.json({
         detail: {
           ...detail,
@@ -7402,14 +7800,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         readPartnerWorkspaceTable<{
           id: string; partner_profile_id: string; assignment_id: string | null;
           campaign_id: string | null; site_id: string | null;
+          current_revision_id: string | null; status: string;
           photo_path: string; note: string; latitude: number | null; longitude: number | null;
           business_name: string; business_category: string; delivery_address: string;
           address_detail: string; location_address_source: string;
           location_accuracy_meters: number | null; location_captured_at: string | null;
           coins: number; submitted_at: string;
         }>('partner_proofs', {
-          status: 'eq.pending',
-          select: 'id,partner_profile_id,assignment_id,campaign_id,site_id,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,coins,submitted_at',
+          status: 'in.(pending,correction_requested)',
+          select: 'id,partner_profile_id,assignment_id,campaign_id,site_id,current_revision_id,status,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,coins,submitted_at',
           order: 'submitted_at.asc',
           limit: '100',
         }),
@@ -7457,7 +7856,9 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       ].filter((id): id is string => Boolean(id)))];
       const campaignIds = [...new Set(proofs.map((item) => item.campaign_id).filter((id): id is string => Boolean(id)))];
       const siteIds = [...new Set(proofs.map((item) => item.site_id).filter((id): id is string => Boolean(id)))];
-      const [profiles, assignments, campaigns, sites, proofViews] = await Promise.all([
+      const currentRevisionIds = uniqueNonEmptyIds(proofs.map((item) => item.current_revision_id));
+      const proofIds = uniqueNonEmptyIds(proofs.map((item) => item.id));
+      const [profiles, assignments, campaigns, sites, currentRevisions, correctionEvents] = await Promise.all([
         partnerIds.length ? readPartnerWorkspaceTable<{ id: string; full_name: string }>('partner_profiles', {
           id: partnerInFilter(partnerIds), select: 'id,full_name', limit: '1000',
         }) : Promise.resolve([]),
@@ -7470,34 +7871,64 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         siteIds.length ? readPartnerWorkspaceTable<{ id: string; name: string }>('partner_campaign_sites', {
           id: partnerInFilter(siteIds), select: 'id,name', limit: '1000',
         }) : Promise.resolve([]),
-        Promise.all(proofs.map(async (proof) => ({
-          proof,
-          photoUrl: await getPartnerProofPhotoUrl(proof.photo_path),
-        }))),
+        currentRevisionIds.length ? readPartnerWorkspaceTable<PartnerProofRevisionRecord>(
+          'partner_proof_revisions',
+          {
+            id: partnerInFilter(currentRevisionIds),
+            select: 'id,proof_id,partner_profile_id,revision_number,photo_path,note,latitude,longitude,business_name,business_category,delivery_address,address_detail,location_address_source,location_accuracy_meters,location_captured_at,submitted_at,operation_type',
+            limit: '1000',
+          },
+        ) : Promise.resolve([]),
+        proofIds.length ? readPartnerWorkspaceTable<PartnerProofEventRecord>('partner_proof_events', {
+          proof_id: partnerInFilter(proofIds),
+          event_type: 'eq.correction_requested',
+          select: 'id,proof_id,revision_id,event_type,actor_id,reason,details,created_at',
+          order: 'created_at.asc',
+          limit: '1000',
+        }) : Promise.resolve([]),
       ]);
       const profileNames = new Map(profiles.map((profile) => [profile.id, profile.full_name]));
       const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign.name]));
       const campaignByAssignment = new Map(assignments.map((assignment) => [assignment.id, campaignById.get(assignment.campaign_id) || 'WildCard campaign']));
       const siteById = new Map(sites.map((site) => [site.id, site.name]));
+      const currentRevisionById = new Map(currentRevisions.map((revision) => [revision.id, revision]));
+      const correctionReasonByProof = new Map<string, string>();
+      for (const event of correctionEvents) {
+        correctionReasonByProof.set(event.proof_id, event.reason);
+      }
+      const proofViews = await Promise.all(proofs.map(async (proof) => {
+        const revision = proof.current_revision_id
+          ? currentRevisionById.get(proof.current_revision_id)
+          : undefined;
+        const evidence = revision || proof;
+        return {
+          proof,
+          revision,
+          photoUrl: await getPartnerProofPhotoUrl(evidence.photo_path),
+        };
+      }));
       res.json({
         proofs: proofViews.map(({ proof, photoUrl }) => ({
           id: proof.id,
+          status: proof.status,
           partnerName: profileNames.get(proof.partner_profile_id) || 'Delivery partner',
           campaignName: proof.campaign_id ? campaignById.get(proof.campaign_id) || 'Historical campaign' : '',
           siteName: proof.site_id ? siteById.get(proof.site_id) || 'Historical shop' : '',
-          businessName: proof.business_name,
-          businessCategory: proof.business_category,
-          deliveryAddress: proof.delivery_address,
-          addressDetail: proof.address_detail,
-          locationAddressSource: proof.location_address_source,
-          locationAccuracyMeters: proof.location_accuracy_meters,
-          locationCapturedAt: proof.location_captured_at,
+          businessName: currentRevisionById.get(proof.current_revision_id || '')?.business_name ?? proof.business_name,
+          businessCategory: currentRevisionById.get(proof.current_revision_id || '')?.business_category ?? proof.business_category,
+          deliveryAddress: currentRevisionById.get(proof.current_revision_id || '')?.delivery_address ?? proof.delivery_address,
+          addressDetail: currentRevisionById.get(proof.current_revision_id || '')?.address_detail ?? proof.address_detail,
+          locationAddressSource: currentRevisionById.get(proof.current_revision_id || '')?.location_address_source ?? proof.location_address_source,
+          locationAccuracyMeters: currentRevisionById.get(proof.current_revision_id || '')?.location_accuracy_meters ?? proof.location_accuracy_meters,
+          locationCapturedAt: currentRevisionById.get(proof.current_revision_id || '')?.location_captured_at ?? proof.location_captured_at,
           photoUrl,
-          note: proof.note,
-          latitude: proof.latitude,
-          longitude: proof.longitude,
+          note: currentRevisionById.get(proof.current_revision_id || '')?.note ?? proof.note,
+          latitude: currentRevisionById.get(proof.current_revision_id || '')?.latitude ?? proof.latitude,
+          longitude: currentRevisionById.get(proof.current_revision_id || '')?.longitude ?? proof.longitude,
+          revision: currentRevisionById.get(proof.current_revision_id || '')?.revision_number ?? 1,
           coins: proof.coins,
           submittedAt: proof.submitted_at,
+          correctionRequestReason: correctionReasonByProof.get(proof.id) || '',
         })),
         campaignRequests: campaignRequests.map((item) => ({
           id: item.id,
@@ -7592,21 +8023,23 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     const identity = currentAdmin(res);
     const proofId = req.params.proofId;
-    const { decision } = req.body || {};
+    const decision = req.body?.decision;
     const reviewNote = typeof req.body?.reviewNote === 'string' ? req.body.reviewNote.trim() : '';
+    const confirmed = req.body?.confirmed === true;
     if (!identity) {
       res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
       return;
     }
     if (!/^[0-9a-f-]{36}$/i.test(proofId) ||
-      !['approved', 'needs_correction', 'rejected'].includes(decision) ||
-      reviewNote.length > 500 || (decision !== 'approved' && reviewNote.length < 3)) {
+      !['approved', 'needs_correction', 'rejected', 'reopen_for_correction', 'deny_correction_request'].includes(decision) ||
+      reviewNote.length > 500 || (decision !== 'approved' && reviewNote.length < 3) ||
+      (decision === 'reopen_for_correction' && !confirmed)) {
       res.status(400).json({ message: 'Enter a valid proof decision and required review note.' });
       return;
     }
     try {
       const status = await readSupabaseJson<string>(await supabaseAdminRequest(
-        'rest/v1/rpc/admin_review_partner_proof',
+        'rest/v1/rpc/admin_review_partner_proof_v2',
         {
           method: 'POST',
           body: JSON.stringify({
@@ -7614,18 +8047,24 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
             p_proof_id: proofId,
             p_decision: decision,
             p_review_note: reviewNote,
+            p_confirm_reopen: confirmed,
           }),
         },
       ));
       res.json({ reviewed: true, status });
     } catch (error) {
       const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
-      console.error('[NearGrow Ads] Delivery Team proof review failed:', error);
-      res.status(/stock|already been reviewed/i.test(providerMessage) ? 409 : 503).json({
-        message: /unreserved|reserved|stock/i.test(providerMessage)
+      console.error('[NearGrow Ads] Delivery Team proof review failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+        providerStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+      });
+      res.status(/stock|already been reviewed|insufficient available|correction request|proof reward/i.test(providerMessage) ? 409 : 503).json({
+        message: /insufficient available NGA Coins/i.test(providerMessage)
+          ? 'This correction cannot be reopened because the available coin balance is lower than the reward being reversed. Resolve the balance explicitly before retrying.'
+          : /unreserved|reserved|stock/i.test(providerMessage)
           ? 'A reserved WildCard is unavailable. Verify stock and pending proof reservations before retrying.'
-          : /already been reviewed/i.test(providerMessage)
-            ? 'This proof has already been reviewed.'
+          : /already been reviewed|correction request|proof reward/i.test(providerMessage)
+            ? 'This proof has already been reviewed or the requested action is no longer available.'
             : 'The proof could not be reviewed.',
       });
     }
