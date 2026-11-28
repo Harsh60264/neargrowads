@@ -1839,13 +1839,17 @@ function CashfreeCheckoutDialog({ entries, mode, onPaid, onClose }: {
 }
 
 function CompareDialog({ packages, onClose, remove }: { packages: ServicePackage[]; onClose: () => void; remove: (id: string) => void }) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const [mobileSelection, setMobileSelection] = useState(() => packages.slice(0, 2).map((item) => item.id));
+  useAccessibleDialog(dialogRef, onClose);
+
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    setMobileSelection((current) => {
+      const valid = current.filter((id) => packages.some((item) => item.id === id)).slice(0, 2);
+      const next = [...valid, ...packages.map((item) => item.id).filter((id) => !valid.includes(id))].slice(0, 2);
+      return current.length === next.length && current.every((id, index) => id === next[index]) ? current : next;
+    });
+  }, [packages]);
 
   const rows: { label: string; value: (item: ServicePackage) => React.ReactNode }[] = [
     { label: 'Price', value: (item) => priceLabel(item) },
@@ -1856,11 +1860,44 @@ function CompareDialog({ packages, onClose, remove }: { packages: ServicePackage
     { label: 'Exclusions', value: (item) => item.exclusions.length ? <ul className="space-y-1">{item.exclusions.map((value) => <li key={value}>• {value}</li>)}</ul> : 'Not specified' },
     { label: 'Description', value: (item) => item.description || item.summary },
   ];
+  const mobilePackages = packages.filter((item) => mobileSelection.includes(item.id));
+
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-3 sm:p-6" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="package-compare-title" className="max-h-[90vh] w-full max-w-6xl overflow-hidden rounded-3xl border shadow-2xl" style={{ backgroundColor: 'var(--brand-bg)', borderColor: 'var(--brand-border)' }}>
-        <header className="flex items-center justify-between gap-4 border-b p-5" style={{ borderColor: 'var(--brand-border)' }}><div><h2 id="package-compare-title" className="text-xl font-extrabold">Compare Packages</h2><p className="mt-1 text-xs text-[var(--brand-text-muted)]">Compare published package details as configured by NearGrow Ads.</p></div><button type="button" onClick={onClose} aria-label="Close comparison" className="rounded-lg p-2 hover:bg-[#3EA259]/10"><X className="h-5 w-5" /></button></header>
-        {packages.length < 2 ? <p className="p-8 text-sm text-[var(--brand-text-muted)]">Select at least two packages to compare them.</p> : <div className="max-h-[70vh] overflow-auto"><table className="min-w-[720px] table-fixed border-collapse text-left text-sm"><thead><tr><th className="sticky left-0 top-0 z-20 w-40 border-b border-r p-4" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}>Details</th>{packages.map((item) => <th key={item.id} className="sticky top-0 z-10 min-w-56 border-b p-4 align-top" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}><div className="font-bold">{item.title}</div><button type="button" onClick={() => remove(item.id)} className="mt-2 text-xs text-[#70BE55]">Remove</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th className="sticky left-0 border-b border-r p-4 align-top text-xs font-bold" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}>{row.label}</th>{packages.map((item) => <td key={`${item.id}-${row.label}`} className="border-b p-4 align-top text-xs leading-5 text-[var(--brand-text-muted)]" style={{ borderColor: 'var(--brand-border)' }}>{row.value(item)}</td>)}</tr>)}</tbody></table></div>}
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-2 sm:p-6 [padding-top:max(0.5rem,env(safe-area-inset-top))] [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))]" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="package-compare-title" tabIndex={-1} className="flex h-[calc(100dvh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-h-[calc(100dvh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border shadow-2xl md:h-auto md:max-h-[90vh]" style={{ backgroundColor: 'var(--brand-bg)', borderColor: 'var(--brand-border)' }}>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b p-4 sm:p-5" style={{ borderColor: 'var(--brand-border)' }}><div className="min-w-0"><h2 id="package-compare-title" className="text-lg font-extrabold sm:text-xl">Compare Packages</h2><p className="mt-1 text-xs text-[var(--brand-text-muted)]">Compare published package details as configured by NearGrow Ads.</p></div><button type="button" onClick={onClose} aria-label="Close comparison" className="shrink-0 rounded-lg p-2 hover:bg-[#3EA259]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3EA259]"><X className="h-5 w-5" /></button></header>
+        {packages.length < 2 ? <p className="p-8 text-sm text-[var(--brand-text-muted)]">Select at least two packages to compare them.</p> : <>
+          <div className="min-h-0 flex-1 overflow-y-auto md:hidden">
+            {packages.length > 2 && <fieldset className="border-b px-4 py-3" style={{ borderColor: 'var(--brand-border)' }}>
+              <legend className="mb-2 text-xs font-bold">Choose two packages to compare</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {packages.map((item) => {
+                  const checked = mobileSelection.includes(item.id);
+                  return <label key={item.id} className="flex min-w-0 items-start gap-2 rounded-xl border p-2 text-xs leading-4" style={{ borderColor: 'var(--brand-border)' }}>
+                    <input type="checkbox" checked={checked} disabled={!checked && mobileSelection.length >= 2} onChange={() => setMobileSelection((current) => checked ? current.filter((id) => id !== item.id) : [...current, item.id])} className="mt-0.5 shrink-0 accent-[#3EA259]" />
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{item.title}</span>
+                  </label>;
+                })}
+              </div>
+              {mobileSelection.length !== 2 && <p className="mt-2 text-xs text-[var(--brand-text-muted)]" aria-live="polite">Select {2 - mobileSelection.length} more package{2 - mobileSelection.length === 1 ? '' : 's'}.</p>}
+            </fieldset>}
+            {mobileSelection.length === 2 ? <>
+              <div className="sticky top-0 z-10 grid grid-cols-2 border-b" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}>
+                {mobilePackages.map((item, index) => <div key={item.id} className={`min-w-0 p-3 ${index === 0 ? 'border-r' : ''}`} style={{ borderColor: 'var(--brand-border)' }}>
+                  <h3 className="break-words text-xs font-bold leading-4 text-[var(--brand-text)] [overflow-wrap:anywhere]">{item.title}</h3>
+                  <button type="button" onClick={() => remove(item.id)} className="mt-2 min-h-8 rounded px-1 text-xs font-semibold text-[#3EA259] underline underline-offset-2 hover:text-[#216F3D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3EA259]">Remove</button>
+                </div>)}
+              </div>
+              {rows.map((row) => <section key={row.label} className="border-b" style={{ borderColor: 'var(--brand-border)' }}>
+                <h3 className="px-4 pt-3 text-xs font-bold text-[var(--brand-text)]">{row.label}</h3>
+                <div className="grid grid-cols-2">
+                  {mobilePackages.map((item, index) => <div key={`${item.id}-${row.label}`} className={`min-w-0 p-3 text-xs leading-5 text-[var(--brand-text-muted)] [overflow-wrap:anywhere] ${index === 0 ? 'border-r' : ''}`} style={{ borderColor: 'var(--brand-border)' }}>{row.value(item)}</div>)}
+                </div>
+              </section>)}
+            </> : <p className="p-4 text-sm text-[var(--brand-text-muted)]">Choose exactly two packages above to view their details.</p>}
+          </div>
+          <div className="hidden max-h-[70vh] overflow-auto md:block"><table className="min-w-[720px] table-fixed border-collapse text-left text-sm"><thead><tr><th className="sticky left-0 top-0 z-20 w-40 border-b border-r p-4" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}>Details</th>{packages.map((item) => <th key={item.id} className="sticky top-0 z-10 min-w-56 border-b p-4 align-top" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}><div className="font-bold">{item.title}</div><button type="button" onClick={() => remove(item.id)} className="mt-2 text-xs text-[#70BE55]">Remove</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th className="sticky left-0 border-b border-r p-4 align-top text-xs font-bold" style={{ backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' }}>{row.label}</th>{packages.map((item) => <td key={`${item.id}-${row.label}`} className="border-b p-4 align-top text-xs leading-5 text-[var(--brand-text-muted)]" style={{ borderColor: 'var(--brand-border)' }}>{row.value(item)}</td>)}</tr>)}</tbody></table></div>
+        </>}
       </section>
     </div>
   );
