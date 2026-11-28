@@ -680,14 +680,6 @@ export default function App() {
         pathname={currentPath}
         enabled={!isCmsPreview && marketingConsent === 'accepted'}
       />
-      <MarketingAnalyticsConsent
-        consent={marketingConsent}
-        enabled={!isCmsPreview}
-        onConsentChange={updateMarketingConsent}
-        onCloseSettings={() => setCookieSettingsOpen(false)}
-        pathname={currentPath}
-        settingsOpen={cookieSettingsOpen}
-      />
       <div
         className={`min-h-screen flex flex-col ${isAdminRoute ? 'bg-white text-[#171A17]' : 'public-website bg-[var(--brand-bg)] text-[var(--brand-text)]'}`}
         data-public-theme={isAdminRoute ? undefined : publicThemeMode}
@@ -714,6 +706,14 @@ export default function App() {
               siteContent={siteContent}
               theme={theme}
               onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+            />
+            <MarketingAnalyticsConsent
+              consent={marketingConsent}
+              enabled={!isCmsPreview}
+              onConsentChange={updateMarketingConsent}
+              onCloseSettings={() => setCookieSettingsOpen(false)}
+              pathname={currentPath}
+              settingsOpen={cookieSettingsOpen}
             />
             <main className="flex-1" tabIndex={-1}>
               <React.Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>

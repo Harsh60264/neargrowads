@@ -4,6 +4,7 @@ import {
   type MarketingAnalyticsConsent as Consent,
   updateGoogleConsent,
 } from '../data/marketingAnalytics';
+import './marketingAnalyticsConsent.css';
 
 interface MarketingAnalyticsConsentProps {
   consent: Consent;
@@ -66,7 +67,7 @@ export function MarketingAnalyticsConsent({
     <div
       className={settingsOpen
         ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4'
-        : 'fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-3xl sm:inset-x-6 sm:bottom-6'}
+        : 'marketing-analytics-consent fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-3xl sm:inset-x-6 sm:bottom-6'}
     >
       {settingsOpen && (
         <button
@@ -81,30 +82,38 @@ export function MarketingAnalyticsConsent({
         aria-modal={settingsOpen ? true : undefined}
         aria-labelledby="analytics-consent-title"
         aria-describedby="analytics-consent-description"
-        className={`relative w-full rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-surface)] p-4 text-[var(--brand-text)] shadow-2xl sm:p-5 ${settingsOpen ? 'z-10 max-w-md' : 'max-w-3xl'}`}
+        className={`relative w-full rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-surface)] p-4 text-[var(--brand-text)] shadow-2xl sm:p-5 ${settingsOpen ? 'z-10 max-w-md' : 'marketing-analytics-consent__card max-w-3xl'}`}
       >
-        <h2 id="analytics-consent-title" className="text-sm font-bold">
+        <h2 id="analytics-consent-title" className={`text-sm font-bold ${settingsOpen ? '' : 'marketing-analytics-consent__title'}`}>
           {settingsOpen ? 'Cookie Settings' : 'Your privacy choices'}
         </h2>
-        <p id="analytics-consent-description" className="mt-1 text-xs leading-relaxed text-[var(--brand-text-muted)]">
-          Optional analytics help us understand visits to public pages. We do not send form contents or private account data.
+        <p id="analytics-consent-description" className={`mt-1 text-xs leading-relaxed text-[var(--brand-text-muted)] ${settingsOpen ? '' : 'marketing-analytics-consent__description'}`}>
           {settingsOpen
-            ? ` Current choice: ${consent === 'accepted' ? 'accepted' : consent === 'rejected' ? 'rejected' : 'not set'}.`
-            : ' You can change this choice later in Cookie Settings.'}{' '}
+            ? <>Optional analytics help us understand visits to public pages. We do not send form contents or private account data.
+              {` Current choice: ${consent === 'accepted' ? 'accepted' : consent === 'rejected' ? 'rejected' : 'not set'}.`}</>
+            : <>
+              <span className="marketing-analytics-consent__description--desktop">
+                Optional analytics help us understand visits to public pages. We do not send form contents or private account data.
+              </span>
+              <span className="marketing-analytics-consent__description--mobile">
+                Optional analytics measure public-page visits. Form contents and private account data are never sent.
+              </span>
+              {' '}You can change this choice later in Cookie Settings.
+            </>}{' '}
           <a href="/privacy-policy" className="font-semibold text-[var(--brand-green)] underline">Privacy policy</a>
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className={`mt-3 flex flex-wrap gap-2 ${settingsOpen ? '' : 'marketing-analytics-consent__actions'}`}>
           <button
             type="button"
             onClick={() => chooseConsent('accepted')}
-            className="rounded-lg bg-[#216F3D] px-3 py-2 text-xs font-bold text-white hover:bg-[#18552D]"
+            className={`rounded-lg bg-[#216F3D] px-3 py-2 text-xs font-bold text-white hover:bg-[#18552D] ${settingsOpen ? '' : 'marketing-analytics-consent__button'}`}
           >
             Accept analytics
           </button>
           <button
             type="button"
             onClick={() => chooseConsent('rejected')}
-            className="rounded-lg border border-[var(--brand-border)] px-3 py-2 text-xs font-bold text-[var(--brand-text)] hover:bg-[var(--brand-bg)]"
+            className={`rounded-lg border border-[var(--brand-border)] px-3 py-2 text-xs font-bold text-[var(--brand-text)] hover:bg-[var(--brand-bg)] ${settingsOpen ? '' : 'marketing-analytics-consent__button'}`}
           >
             {settingsOpen && consent === 'accepted' ? 'Withdraw analytics consent' : 'Reject optional analytics'}
           </button>

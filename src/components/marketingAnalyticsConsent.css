@@ -1,0 +1,54 @@
+.marketing-analytics-consent__description--mobile {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  html .marketing-analytics-consent {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    width: calc(100% - 24px);
+    margin: 12px auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .marketing-analytics-consent .marketing-analytics-consent__card {
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__title {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__description {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__description--desktop {
+    display: none;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__description--mobile {
+    display: inline;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .marketing-analytics-consent .marketing-analytics-consent__button {
+    min-height: 40px;
+    padding: 7px 8px;
+    font-size: 11px;
+    line-height: 1.2;
+    text-align: center;
+  }
+}

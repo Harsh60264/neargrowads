@@ -427,6 +427,19 @@ html[data-theme='dark'] .wildcard-launch-dialog__cta--secondary:hover {
   background: #173d2b;
 }
 
+@media (max-width: 1024px) {
+  .wildcard-launch-announcement__content button {
+    min-height: 44px;
+    border-radius: 999px;
+    padding: 7px 10px;
+  }
+
+  .wildcard-launch-announcement__close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (max-width: 900px) {
   .wildcard-launch-backdrop {
     padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
@@ -574,36 +587,48 @@ html[data-theme='dark'] .wildcard-launch-dialog__cta--secondary:hover {
 
 @media (max-width: 520px) {
   .wildcard-launch-announcement {
-    min-height: 42px;
-    padding: 5px 38px 5px 6px;
+    min-height: 72px;
+    padding: 7px max(48px, calc(env(safe-area-inset-right) + 44px)) 7px max(10px, env(safe-area-inset-left));
   }
 
   .wildcard-launch-announcement__content {
-    flex-wrap: nowrap;
-    gap: 3px;
-    font-size: clamp(8px, 2.45vw, 10px);
-    letter-spacing: -.025em;
-    white-space: nowrap;
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 6px;
+    font-size: clamp(11px, 3.2vw, 13px);
+    letter-spacing: -.01em;
+    line-height: 1.3;
+    text-align: left;
   }
 
   .wildcard-launch-announcement__content > span:first-child {
-    font-size: 12px;
+    align-self: start;
+    font-size: 13px;
+  }
+
+  .wildcard-launch-announcement__content > span:nth-child(2) {
+    white-space: normal;
   }
 
   .wildcard-launch-announcement__content button {
-    gap: 1px;
-    font-size: inherit;
+    grid-column: 1 / -1;
+    justify-self: center;
+    min-height: 44px;
+    gap: 5px;
+    padding: 7px 12px;
+    font-size: 13px;
   }
 
   .wildcard-launch-announcement__content button svg {
-    width: 11px;
-    height: 11px;
+    width: 14px;
+    height: 14px;
   }
 
   .wildcard-launch-announcement__close {
-    right: max(3px, env(safe-area-inset-right));
-    width: 30px;
-    height: 30px;
+    right: max(2px, env(safe-area-inset-right));
+    width: 44px;
+    height: 44px;
   }
 
   .wildcard-launch-dialog {
