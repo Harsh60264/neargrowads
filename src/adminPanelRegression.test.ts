@@ -15,3 +15,9 @@ test('lead refreshes are throttled inside a single refresh window', () => {
   assert.match(adminPageSource, /window.setInterval\(refreshLeads, LEADS_REFRESH_INTERVAL_MS\)/);
   assert.match(adminPageSource, /section !== 'leads'/);
 });
+
+test('protected admin overview and lead polling stop after expired sessions', () => {
+  assert.match(adminPageSource, /response\.status === 401[\s\S]*setSessionExpired\(true\)[\s\S]*broadcastAdminSessionEvent\('expired'\)/);
+  assert.match(adminPageSource, /sessionExpired[\s\S]*canViewDeliveryTeam/);
+  assert.match(adminPageSource, /sessionExpired[\s\S]*canViewLeads/);
+});

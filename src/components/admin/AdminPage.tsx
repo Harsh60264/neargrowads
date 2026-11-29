@@ -280,6 +280,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           search,
         });
         const response = await fetch(`/api/admin/leads?${params}`, { credentials: 'same-origin' });
+        if (response.status === 401) {
+          setSessionExpired(true);
+          broadcastAdminSessionEvent('expired');
+          return;
+        }
         if (!response.ok) throw new Error(await responseMessage(response));
         const data = (await response.json()) as { leads: AdminLead[]; storage: LeadStorage; total: number };
         setLeads(data.leads);
@@ -369,7 +374,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   ));
 
   useEffect(() => {
-    if (!session?.authenticated || !canViewDeliveryTeam) {
+    if (!session?.authenticated || sessionExpired || !canViewDeliveryTeam) {
       setDeliveryTeamOverview(null);
       setDeliveryTeamOverviewError('');
       return;
@@ -381,6 +386,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       requestPending = true;
       try {
         const response = await fetch('/api/admin/delivery-team/overview', { credentials: 'same-origin' });
+        if (response.status === 401) {
+          setSessionExpired(true);
+          broadcastAdminSessionEvent('expired');
+          return;
+        }
         if (!response.ok) throw new Error(await responseMessage(response));
         const data = await response.json() as { overview?: DeliveryTeamOverview };
         if (!data.overview) throw new Error('Delivery Team overview data was incomplete.');
@@ -404,16 +414,16 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       active = false;
       window.clearInterval(timer);
     };
-  }, [session?.authenticated, canViewDeliveryTeam]);
+  }, [session?.authenticated, sessionExpired, canViewDeliveryTeam]);
 
   useEffect(() => {
-    if (!session?.authenticated || !canViewLeads || section !== 'leads') return;
+    if (!session?.authenticated || sessionExpired || !canViewLeads || section !== 'leads') return;
     lastLeadsFetchedAt.current = 0;
     void loadLeads();
-  }, [search, statusFilter, leadPage]);
+  }, [search, statusFilter, leadPage, sessionExpired]);
 
   useEffect(() => {
-    if (!session?.authenticated || !canViewLeads || section !== 'leads') return;
+    if (!session?.authenticated || sessionExpired || !canViewLeads || section !== 'leads') return;
     const refreshLeads = () => {
       if (shouldRefreshLeads({
         authenticated: true,
@@ -429,7 +439,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
     refreshLeads();
     const timer = window.setInterval(refreshLeads, LEADS_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [session?.authenticated, canViewLeads, section, loadLeads]);
+  }, [session?.authenticated, sessionExpired, canViewLeads, section, loadLeads]);
 
   useEffect(() => {
     if (!session?.authenticated) return;
