@@ -1,0 +1,272 @@
+.ng-site-footer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(145deg, #073e2e 0%, #052c21 52%, #041f19 100%);
+  color: #f5fff8;
+}
+
+.ng-footer-container {
+  width: min(100%, 1440px);
+  margin-inline: auto;
+  padding: 58px clamp(22px, 5vw, 72px) 28px;
+}
+
+.ng-footer-brand-banner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+  border-bottom: 1px solid rgba(220, 247, 230, .2);
+  padding-bottom: 34px;
+}
+
+.ng-footer-heading > p {
+  margin: 0 0 7px;
+  color: #b6e4c4;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+
+.ng-footer-heading h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(25px, 3vw, 38px);
+  font-weight: 850;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+
+.ng-footer-underline {
+  display: block;
+  width: 116px;
+  height: 7px;
+  margin-top: 11px;
+  border-bottom: 4px solid #f59e0b;
+  border-radius: 0 0 60% 45%;
+  transform: rotate(-2deg);
+}
+
+.ng-footer-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ng-footer-contact-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid rgba(225, 247, 231, .6);
+  border-radius: 999px;
+  padding: 10px 17px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+  transition: background .18s ease, transform .18s ease;
+}
+
+.ng-footer-contact-button svg { color: #a9e3b6; }
+.ng-footer-contact-button:hover { background: rgba(235, 255, 242, .1); transform: translateY(-1px); }
+.ng-footer-contact-button--whatsapp { border-color: #e8f4e8; background: #f4fff4; color: #0c5139; }
+.ng-footer-contact-button--whatsapp svg { color: #16834f; }
+.ng-footer-contact-button--whatsapp:hover { background: #12613d; }
+.ng-footer-contact-button--whatsapp:hover svg { color: #fff; }
+
+.ng-footer-main {
+  display: grid;
+  grid-template-columns: minmax(230px, 1.7fr) repeat(3, minmax(130px, 1fr));
+  gap: clamp(28px, 5vw, 66px);
+  padding-block: 42px 38px;
+}
+
+.ng-footer-company { min-width: 0; }
+.ng-footer-description {
+  max-width: 370px;
+  margin: 17px 0 0;
+  color: #c3d6ca;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.ng-footer-contact-list {
+  display: grid;
+  gap: 11px;
+  margin-top: 20px;
+  color: #d3e2d7;
+  font-size: 12px;
+}
+
+.ng-footer-contact-list > a,
+.ng-footer-contact-list > span {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  color: inherit;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.ng-footer-contact-list > a:hover { color: #fff; }
+.ng-footer-contact-list svg { flex: 0 0 auto; color: #8bd19f; }
+.ng-footer-contact-list > a > span,
+.ng-footer-contact-list > span > span { min-width: 0; overflow-wrap: anywhere; }
+
+.ng-footer-socials { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 21px; }
+.ng-footer-socials a {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(225, 247, 231, .3);
+  border-radius: 50%;
+  color: #effcf2;
+  transition: background .18s ease, border-color .18s ease;
+}
+.ng-footer-socials a:hover { border-color: #a9e3b6; background: rgba(235, 255, 242, .12); }
+
+.ng-footer-group { min-width: 0; }
+.ng-footer-group-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 17px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: .1em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.ng-footer-group-toggle svg { display: none; transition: transform .18s ease; }
+.ng-footer-group-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.ng-footer-group-toggle:focus-visible,
+.ng-footer-links button:focus-visible,
+.ng-footer-legal button:focus-visible,
+.ng-footer-contact-button:focus-visible,
+.ng-footer-socials a:focus-visible {
+  outline: 2px solid #ffc04d;
+  outline-offset: 4px;
+}
+
+.ng-footer-links {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ng-footer-links li { min-width: 0; }
+.ng-footer-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c3d6ca;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: color .18s ease;
+}
+.ng-footer-links button:hover { color: #fff; }
+.ng-footer-links .ng-footer-view-all { color: #a9e3b6; font-weight: 750; }
+
+.ng-footer-legal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid rgba(220, 247, 230, .2);
+  padding-top: 22px;
+  color: #b6c9bc;
+  font-size: 11px;
+}
+
+.ng-footer-legal-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.ng-footer-legal-links button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ng-footer-legal-links button:hover { color: #fff; }
+.ng-footer-disclaimer { display: flex; align-items: center; gap: 7px; }
+.ng-footer-disclaimer svg { flex: 0 0 auto; color: #8bd19f; }
+
+@media (max-width: 900px) {
+  .ng-footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 38px; }
+  .ng-footer-company { grid-column: 1 / -1; }
+  .ng-footer-legal { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 767px) {
+  .ng-site-footer::before {
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 116px;
+    background:
+      linear-gradient(to bottom, rgba(7, 62, 46, .06) 0%, rgba(7, 62, 46, .08) 58%, #073e2e 100%),
+      url('/images/localdrop/delhi-landmark-strip.webp') center center / cover no-repeat;
+    content: '';
+    pointer-events: none;
+  }
+
+  .ng-footer-container { padding: 112px 20px 24px; }
+  .ng-footer-brand-banner { align-items: stretch; flex-direction: column; gap: 22px; padding-bottom: 26px; }
+  .ng-footer-heading h2 { max-width: 330px; font-size: clamp(24px, 7vw, 32px); }
+  .ng-footer-contact-actions { display: grid; grid-template-columns: 1fr 1fr; justify-content: stretch; }
+  .ng-footer-contact-button { min-width: 0; min-height: 44px; padding-inline: 9px; font-size: 11px; }
+  .ng-footer-main { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 28px 20px; }
+  .ng-footer-company { grid-column: auto; padding-bottom: 26px; }
+  .ng-footer-description { max-width: 430px; font-size: 12px; }
+  .ng-footer-contact-list { gap: 9px; font-size: 11px; }
+  .ng-footer-group { border-top: 1px solid rgba(220, 247, 230, .18); }
+  .ng-footer-group-toggle {
+    min-height: 50px;
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: .08em;
+    cursor: pointer;
+  }
+  .ng-footer-group-toggle svg { display: block; }
+  .ng-footer-links { gap: 12px; padding: 1px 0 18px; }
+  .ng-footer-links:not(.is-open) { display: none; }
+  .ng-footer-legal { gap: 18px; padding-top: 18px; font-size: 10px; }
+  .ng-footer-legal-links { gap: 11px 14px; }
+}
+
+@media (max-width: 380px) {
+  .ng-footer-container { padding-inline: 16px; }
+  .ng-footer-contact-actions { gap: 7px; }
+  .ng-footer-contact-button { gap: 6px; padding-inline: 7px; font-size: 10px; }
+  .ng-footer-legal-links { gap: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-footer-contact-button,
+  .ng-footer-socials a,
+  .ng-footer-links button,
+  .ng-footer-group-toggle svg { transition: none; }
+}

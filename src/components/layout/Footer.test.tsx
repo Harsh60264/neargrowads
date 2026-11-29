@@ -15,3 +15,15 @@ test('places Cookie Settings beside the privacy link in the footer legal row', (
   assert.ok(settingsIndex > privacyIndex);
   assert.ok(termsIndex > settingsIndex);
 });
+
+test('keeps the public contact actions and collapsible footer groups available', () => {
+  const markup = renderToStaticMarkup(
+    <Footer onNavigate={() => undefined} onOpenCookieSettings={() => undefined} />,
+  );
+
+  assert.match(markup, /ng-footer-contact-button/);
+  assert.match(markup, /Wildcard Service/);
+  assert.match(markup, /aria-controls="footer-links-core-services"/);
+  assert.match(markup, /aria-controls="footer-links-tech-strategy"/);
+  assert.match(markup, /aria-controls="footer-links-agency"/);
+});

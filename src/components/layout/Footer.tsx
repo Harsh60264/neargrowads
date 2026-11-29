@@ -1,6 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Clock,
+  Facebook,
+  Instagram,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Phone,
+  ShieldCheck,
+  Linkedin,
+} from 'lucide-react';
 import { NearGrowLogo } from '../brand/NearGrowLogo';
-import { Mail, MapPin, MessageSquare, ArrowUpRight, ShieldCheck, Phone, Clock } from 'lucide-react';
 import { SERVICES } from '../../data/servicesData';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { publicText } from '../../data/publicCopy';
@@ -12,7 +24,37 @@ interface FooterProps {
   siteContent?: SiteContent;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenCookieSettings, siteContent = DEFAULT_SITE_CONTENT }) => {
+type FooterGroupProps = {
+  id: string;
+  title: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+};
+
+const FooterGroup: React.FC<FooterGroupProps> = ({ id, title, expanded, onToggle, children }) => (
+  <section className="ng-footer-group">
+    <button
+      type="button"
+      className="ng-footer-group-toggle"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-controls={`footer-links-${id}`}
+    >
+      <span>{title}</span>
+      <ChevronDown aria-hidden="true" size={16} />
+    </button>
+    <ul id={`footer-links-${id}`} className={`ng-footer-links${expanded ? ' is-open' : ''}`}>
+      {children}
+    </ul>
+  </section>
+);
+
+export const Footer: React.FC<FooterProps> = ({
+  onNavigate,
+  onOpenCookieSettings,
+  siteContent = DEFAULT_SITE_CONTENT,
+}) => {
   const text = (key: string) => publicText(siteContent.copy, key);
   const settings = siteContent.footerSettings;
   const navigateTo = (path: string) => followPublicDestination(path, onNavigate);
@@ -20,184 +62,123 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenCookieSettings
     const destination = siteContent.navigation.find((item) => item.id === id)?.destination;
     return destination && isSafePublicDestination(destination) ? destination : fallback;
   };
+  const [mobileViewport, setMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
+  );
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const updateViewport = (event: MediaQueryListEvent) => setMobileViewport(event.matches);
+    setMobileViewport(mediaQuery.matches);
+    mediaQuery.addEventListener('change', updateViewport);
+    return () => mediaQuery.removeEventListener('change', updateViewport);
+  }, []);
+
+  const isGroupOpen = (id: string) => !mobileViewport || openGroups.includes(id);
+  const toggleGroup = (id: string) => {
+    setOpenGroups((current) => current.includes(id)
+      ? current.filter((group) => group !== id)
+      : [...current, id]);
+  };
+  const socialIcon = {
+    instagram: Instagram,
+    facebook: Facebook,
+    linkedin: Linkedin,
+  };
+  const whatsappDestination = isSafePublicDestination(settings.whatsappDestination)
+    ? settings.whatsappDestination
+    : undefined;
+  const phoneDestination = isSafePublicDestination(settings.phoneDestination)
+    ? settings.phoneDestination
+    : undefined;
+  const emailDestination = isSafePublicDestination(settings.emailDestination)
+    ? settings.emailDestination
+    : undefined;
+  const mapDestination = isSafePublicDestination(settings.mapDestination)
+    ? settings.mapDestination
+    : undefined;
+  const consultationDestination = getCtaDestination(siteContent, 'header.consultation', '/get-started');
+
   return (
-    <footer className="bg-[#171A17] text-white pt-16 pb-12 border-t border-neutral-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Brand Banner / Tagline Strip */}
-        <div className="pb-12 border-b border-neutral-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div>
-            <div className="text-xs uppercase tracking-widest text-[#3EA259] font-bold mb-1">
-              {text('footer.tagline')}
-            </div>
-            <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              {text('footer.heading')}
-            </div>
+    <footer className="ng-site-footer">
+      <div className="ng-footer-container">
+        <div className="ng-footer-brand-banner">
+          <div className="ng-footer-heading">
+            <p>{text('footer.tagline')}</p>
+            <h2>{text('footer.heading')}</h2>
+            <span className="ng-footer-underline" aria-hidden="true" />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href={settings.phoneDestination}
-              className="px-4 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold rounded-xl transition-all flex items-center gap-2 whitespace-nowrap border border-neutral-700"
-            >
-              <Phone className="w-3.5 h-3.5 text-[#3EA259]" /> {settings.phone}
-            </a>
-            <a
-              href={settings.whatsappDestination}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 bg-[#3EA259] hover:bg-[#216F3D] text-white text-xs font-semibold rounded-xl transition-all flex items-center gap-2 whitespace-nowrap shadow-sm"
-            >
-              <MessageSquare className="w-3.5 h-3.5" /> {text('footer.whatsapp')}
-            </a>
+          <div className="ng-footer-contact-actions">
+            {phoneDestination && (
+              <a href={phoneDestination} className="ng-footer-contact-button">
+                <Phone aria-hidden="true" size={17} />{settings.phone}
+              </a>
+            )}
+            {whatsappDestination && (
+              <a href={whatsappDestination} target="_blank" rel="noopener noreferrer" className="ng-footer-contact-button ng-footer-contact-button--whatsapp">
+                <MessageSquare aria-hidden="true" size={17} />{text('footer.whatsapp')}
+              </a>
+            )}
           </div>
         </div>
 
-        {/* Links Grid */}
-        <div className="py-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          {/* Column 1: Brand & Contact Info */}
-          <div className="lg:col-span-2 space-y-4">
+        <div className="ng-footer-main">
+          <div className="ng-footer-company">
             <NearGrowLogo size="lg" variant="dark" />
-            <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
-              {text('footer.description')}
-            </p>
-
-            <div className="pt-2 flex flex-col gap-2.5 text-xs text-neutral-300">
-              <div className="flex items-center gap-2.5">
-                <Phone className="w-4 h-4 text-[#3EA259] shrink-0" />
-                <a href={settings.phoneDestination} className="hover:text-white font-medium transition-colors">
-                  {settings.phone}
-                </a>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Mail className="w-4 h-4 text-[#3EA259] shrink-0" />
-                <a href={settings.emailDestination} className="hover:text-white font-medium transition-colors">
-                  {settings.email}
-                </a>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-[#3EA259] shrink-0" />
-                <span>{settings.hours}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <MapPin className="w-4 h-4 text-[#3EA259] shrink-0" />
-                <span>{settings.location}</span>
-              </div>
+            <p className="ng-footer-description">{text('footer.description')}</p>
+            <div className="ng-footer-contact-list">
+              {phoneDestination && <a href={phoneDestination}><Phone aria-hidden="true" size={17} /><span>{settings.phone}</span></a>}
+              {emailDestination && <a href={emailDestination}><Mail aria-hidden="true" size={17} /><span>{settings.email}</span></a>}
+              <span><Clock aria-hidden="true" size={17} /><span>{settings.hours}</span></span>
+              {mapDestination
+                ? <a href={mapDestination} target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" size={17} /><span>{settings.location}</span></a>
+                : <span><MapPin aria-hidden="true" size={17} /><span>{settings.location}</span></span>}
             </div>
-
-            {/* Verified Social Media Links */}
-            <div className="pt-3 flex items-center gap-3">
-              {settings.socialLinks.map((link) => (
-                <a key={link.id} href={link.destination} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-300 hover:text-white rounded-lg transition-colors">
-                  {link.label}
-                </a>
-              ))}
+            <div className="ng-footer-socials" aria-label="Social media">
+              {settings.socialLinks.map((link) => {
+                const Icon = socialIcon[link.id];
+                if (!isSafePublicDestination(link.destination)) return null;
+                return (
+                  <a key={link.id} href={link.destination} target="_blank" rel="noopener noreferrer" aria-label={link.label} title={link.label}>
+                    <Icon aria-hidden="true" size={18} />
+                  </a>
+                );
+              })}
             </div>
           </div>
 
-          {/* Column 2: Core Services */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">{text('footer.coreServices')}</h4>
-            <ul className="space-y-2.5 text-xs text-neutral-400">
-              {SERVICES.slice(0, 4).map((s) => (
-                <li key={s.slug}>
-                  <button
-                    onClick={() => navigateTo(`/services/${s.slug}`)}
-                    className="hover:text-white transition-colors text-left"
-                  >
-                    {s.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <FooterGroup id="core-services" title={text('footer.coreServices')} expanded={isGroupOpen('core-services')} onToggle={() => toggleGroup('core-services')}>
+            {SERVICES.slice(0, 4).map((service) => (
+              <li key={service.slug}><button type="button" onClick={() => navigateTo(`/services/${service.slug}`)}>{service.title}</button></li>
+            ))}
+          </FooterGroup>
 
-          {/* Column 3: Tech & Strategy */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">{text('footer.techStrategy')}</h4>
-            <ul className="space-y-2.5 text-xs text-neutral-400">
-              {SERVICES.slice(4).map((s) => (
-                <li key={s.slug}>
-                  <button
-                    onClick={() => navigateTo(`/services/${s.slug}`)}
-                    className="hover:text-white transition-colors text-left"
-                  >
-                    {s.title}
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button
-                  onClick={() => navigateTo(navigationDestination('services', '/services'))}
-                  className="text-[#3EA259] hover:underline flex items-center gap-1 font-medium pt-1"
-                >
-                  {text('footer.viewAll')} <ArrowUpRight className="w-3 h-3" />
-                </button>
-              </li>
-            </ul>
-          </div>
+          <FooterGroup id="tech-strategy" title={text('footer.techStrategy')} expanded={isGroupOpen('tech-strategy')} onToggle={() => toggleGroup('tech-strategy')}>
+            {SERVICES.slice(4).map((service) => (
+              <li key={service.slug}><button type="button" onClick={() => navigateTo(`/services/${service.slug}`)}>{service.title}</button></li>
+            ))}
+            <li><button type="button" className="ng-footer-view-all" onClick={() => navigateTo(navigationDestination('services', '/services'))}>{text('footer.viewAll')}<ArrowUpRight aria-hidden="true" size={14} /></button></li>
+          </FooterGroup>
 
-          {/* Column 4: Agency & Insights */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">{text('footer.agency')}</h4>
-            <ul className="space-y-2.5 text-xs text-neutral-400">
-              <li>
-                <button onClick={() => navigateTo(navigationDestination('about', '/about'))} className="hover:text-white transition-colors">
-                  {text('footer.about')}
-                </button>
-              </li>
-              <li>
-                <button onClick={() => navigateTo(navigationDestination('work', '/work'))} className="hover:text-white transition-colors">
-                  {text('footer.work')}
-                </button>
-              </li>
-              <li>
-                <button onClick={() => navigateTo(navigationDestination('blog', '/blog'))} className="hover:text-white transition-colors">
-                  {text('footer.blog')}
-                </button>
-              </li>
-              <li>
-                <button onClick={() => navigateTo(navigationDestination('contact', '/contact'))} className="hover:text-white transition-colors">
-                  {text('footer.contact')}
-                </button>
-              </li>
-              <li>
-                <button onClick={() => navigateTo('/partners/localdrop')} className="hover:text-white transition-colors">
-                  NearGrow WildCard
-                </button>
-              </li>
-              <li>
-                <button onClick={() => navigateTo(getCtaDestination(siteContent, 'header.consultation', '/get-started'))} className="hover:text-white transition-colors">
-                  {text('footer.consultation')}
-                </button>
-              </li>
-            </ul>
-          </div>
+          <FooterGroup id="agency" title={text('footer.agency')} expanded={isGroupOpen('agency')} onToggle={() => toggleGroup('agency')}>
+            <li><button type="button" onClick={() => navigateTo(navigationDestination('about', '/about'))}>{text('footer.about')}</button></li>
+            <li><button type="button" onClick={() => navigateTo(navigationDestination('work', '/work'))}>{text('footer.work')}</button></li>
+            <li><button type="button" onClick={() => navigateTo(navigationDestination('blog', '/blog'))}>{text('footer.blog')}</button></li>
+            <li><button type="button" onClick={() => navigateTo(navigationDestination('contact', '/contact'))}>{text('footer.contact')}</button></li>
+            <li><button type="button" onClick={() => navigateTo('/partners/localdrop')}>Wildcard Service</button></li>
+            <li><button type="button" onClick={() => navigateTo(consultationDestination)}>{text('footer.consultation')}</button></li>
+          </FooterGroup>
         </div>
 
-        {/* Bottom Legal / Disclaimer Bar */}
-        <div className="pt-8 border-t border-neutral-800 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
-          <div className="flex flex-wrap items-center gap-4">
+        <div className="ng-footer-legal">
+          <div className="ng-footer-legal-links">
             <span>© {new Date().getFullYear()} {text('footer.copyright')}</span>
-            <span>·</span>
-            <button onClick={() => onNavigate('/privacy-policy')} className="hover:text-neutral-300 transition-colors">
-              {text('footer.privacy')}
-            </button>
-            <span>·</span>
-            <button onClick={onOpenCookieSettings} className="hover:text-neutral-300 transition-colors">
-              Cookie Settings
-            </button>
-            <span>·</span>
-            <button
-              onClick={() => onNavigate('/terms-and-conditions')}
-              className="hover:text-neutral-300 transition-colors"
-            >
-              {text('footer.terms')}
-            </button>
+            <button type="button" onClick={() => navigateTo('/privacy-policy')}>{text('footer.privacy')}</button>
+            <button type="button" onClick={onOpenCookieSettings}>Cookie Settings</button>
+            <button type="button" onClick={() => navigateTo('/terms-and-conditions')}>{text('footer.terms')}</button>
           </div>
-
-          <div className="flex items-center gap-2 text-neutral-400">
-            <ShieldCheck className="w-4 h-4 text-[#3EA259]" />
-            <span>{text('footer.disclaimer')}</span>
-          </div>
+          <div className="ng-footer-disclaimer"><ShieldCheck aria-hidden="true" size={17} /><span>{text('footer.disclaimer')}</span></div>
         </div>
       </div>
     </footer>

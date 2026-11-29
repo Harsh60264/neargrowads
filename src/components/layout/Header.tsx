@@ -239,8 +239,8 @@ export const Header: React.FC<HeaderProps> = ({
               Partners <ChevronDown className={`h-3.5 w-3.5 transition-transform ${partnersOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
             {partnersOpen && (
-              <div id="partners-navigation-menu" className="absolute right-0 top-full z-50 mt-3 w-64 rounded-2xl border border-[#E5E9E4] bg-white p-2 shadow-xl">
-                <button onClick={() => handleLinkClick('/partners/localdrop')} className={partnersMenuItemClass}>NearGrow WildCard</button>
+              <div id="partners-navigation-menu" className={`absolute right-0 top-full z-50 mt-3 w-64 rounded-2xl border p-2 shadow-xl ${theme === 'dark' ? 'border-[#253B2D] bg-[#101915]' : 'border-[#E5E9E4] bg-white'}`}>
+                <button onClick={() => handleLinkClick('/partners/localdrop')} className={partnersMenuItemClass}>Wildcard Service</button>
                 <button onClick={() => handleLinkClick('/partners/login')} className={partnersMenuItemClass}>Partner Login</button>
               </div>
             )}
@@ -382,7 +382,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${currentPath.startsWith('/partners/') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'}`}
             >
-              Partners
+              Wildcard Service
             </button>
           </div>
 

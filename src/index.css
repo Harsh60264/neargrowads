@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/layout/footer.css";
 
 /* Orders & Fulfilment redesign. Scoped to this tab so the original CMS
    appearance and every other admin section remain unchanged. */
