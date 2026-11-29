@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveBlogImage, type BlogPost } from '../../data/blogData';
 import type { PublicImageTheme } from '../../data/themeImages';
-import { ArrowLeft, ArrowRight, Calendar, Check, ChevronRight, Clock, Copy, ListTree, Share2, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, Clock, Copy, ListTree, MessageCircle, Share2, Sparkles, User, Zap } from 'lucide-react';
 import { blogImageMarker, renderBlogInlineImage, sanitizeBlogHtml } from '../../utils/blogRichText';
 import { BLOG_FEATURED_IMAGE_CLASS_NAME } from './blogImagePresentation';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { getBlogImageAdjustmentStyle, normalizeBlogImageAdjustment } from '../../data/blogImageAdjustments';
+import { SERVICES } from '../../data/servicesData';
+import { displayBlogSectionHeading, selectRelatedBlogPosts } from './blogPostPresentation';
+import './blogPostPage.css';
 
 interface BlogPostPageProps {
   post: BlogPost;
   onNavigate: (path: string) => void;
   theme: PublicImageTheme;
+  relatedPosts?: readonly BlogPost[];
   previewEditing?: {
     onPosition: (sectionIndex: number, destination: 'before-heading' | 'after-heading' | 'section-end' | `paragraph-start:${number}` | `paragraph-end:${number}`) => void;
     onSelectImage: (imageId: string) => void;
@@ -19,6 +23,17 @@ interface BlogPostPageProps {
 
 const headingId = (heading: string, index: number) =>
   `article-section-${index}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+
+function sameImageSource(left: string, right: string): boolean {
+  if (left === right) return true;
+  try {
+    const leftUrl = new URL(left, window.location.origin);
+    const rightUrl = new URL(right, window.location.origin);
+    return leftUrl.origin === rightUrl.origin && leftUrl.pathname === rightUrl.pathname;
+  } catch {
+    return false;
+  }
+}
 
 const inlinePattern = /(\*\*.+?\*\*|~~.+?~~|\+\+.+?\+\+|`[^`]+`|\*[^*\n]+\*|\[[^\]]+\]\([^)]+\))/g;
 
@@ -90,23 +105,41 @@ function ContentParagraph({ text, images, theme }: { text: string; images: NonNu
   return <FormattedParagraph text={text} />;
 }
 
-export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPostPageProps) => {
+export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previewEditing }: BlogPostPageProps) => {
   const [copied, setCopied] = useState(false);
+  const [featuredImageFailed, setFeaturedImageFailed] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState('');
+  const [tableOfContentsOpen, setTableOfContentsOpen] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const progressRef = useRef<HTMLDivElement>(null);
   const progressFillRef = useRef<HTMLDivElement>(null);
   const featuredImage = resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image;
   const featuredImageAdjustment = normalizeBlogImageAdjustment(featuredImage, 'cover');
+  const hasFeaturedImage = Boolean(featuredImage.url && !featuredImageFailed);
   const sections = useMemo(
     () => post.contentSections.map((section, index) => ({ ...section, id: headingId(section.heading, index), contentId: section.id })),
     [post.contentSections],
   );
-  const inlineImages = post.inlineImages || [];
+  const inlineImages = (post.inlineImages || []).filter((image) => {
+    if (previewEditing || !hasFeaturedImage) return true;
+    const resolvedImage = resolveBlogImage(image.url, image.altText, image.imageVariants, theme).image;
+    return !sameImageSource(resolvedImage.url, featuredImage.url);
+  });
   const featuredImageStyle = getBlogImageAdjustmentStyle(featuredImageAdjustment);
+  const publicFeaturedImageStyle = previewEditing
+    ? featuredImageStyle
+    : { ...featuredImageStyle, objectFit: 'contain' as const, transform: 'none' };
+  const recommendedPosts = useMemo(() => selectRelatedBlogPosts(post, relatedPosts), [post, relatedPosts]);
+  const faqItems = post.faqs?.filter((faq) => faq.question.trim() && faq.answer.trim()) || [];
   const placedImage = (sectionId: string | undefined, placement: 'before-heading' | 'after-heading' | 'section-end') =>
     inlineImages.filter((image) => image.sectionId === sectionId && image.placement === placement);
   const renderPlacedImages = (images: typeof inlineImages) => images.map((image, index) => image.id
     ? <div key={image.id} style={{ margin: 0 }} dangerouslySetInnerHTML={{ __html: sanitizeBlogHtml(blogImageMarker(image.id), inlineImages, theme) }} />
     : <div key={`${image.url}-${index}`} style={{ margin: 0 }} dangerouslySetInnerHTML={{ __html: renderBlogInlineImage(image, theme, inlineImages.indexOf(image)) }} />);
+
+  useEffect(() => {
+    setFeaturedImageFailed(false);
+  }, [featuredImage.url]);
 
   useEffect(() => {
     let frame = 0;
@@ -128,6 +161,16 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
       window.removeEventListener('resize', updateProgress);
     };
   }, [post.slug]);
+
+  useEffect(() => {
+    if (previewEditing) return;
+    const root = document.documentElement;
+    const previousScrollBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    return () => {
+      root.style.scrollBehavior = previousScrollBehavior;
+    };
+  }, [previewEditing]);
 
   useEffect(() => {
     if (previewEditing) return;
@@ -175,6 +218,24 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
     };
   }, [post.excerpt, post.featuredImage, post.featuredImageAltText, post.featuredImageVariants, post.metaDescription, post.metaTitle, post.socialImage, post.socialImageVariants, post.socialTitle, post.title, theme, previewEditing]);
 
+  useEffect(() => {
+    setActiveSectionId(sections[0]?.id || '');
+    if (!sections.length || !('IntersectionObserver' in window)) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      const visibleEntries = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top);
+      if (visibleEntries[0]) setActiveSectionId(visibleEntries[0].target.id);
+    }, { rootMargin: '-96px 0px -65% 0px', threshold: [0, 1] });
+
+    sections.forEach((section) => {
+      const element = document.getElementById(section.id);
+      if (element) observer.observe(element);
+    });
+    return () => observer.disconnect();
+  }, [sections]);
+
   const shareArticle = async () => {
     const canonicalOrigin = import.meta.env.VITE_SITE_URL || window.location.origin;
     const url = new URL(window.location.pathname, `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
@@ -216,9 +277,15 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
       relatedServiceUrl = '/services';
     }
   }
+  const serviceRouteSlug = relatedServiceUrl.match(/^\/services\/([a-z0-9-]+)\/?$/i)?.[1] || serviceValue;
+  const relatedService = SERVICES.find((service) => service.slug === serviceRouteSlug);
+  const hasRelatedService = relatedServiceExternal || Boolean(relatedService);
+  const ctaUrl = hasRelatedService ? relatedServiceUrl : '/get-started';
+  const ctaLabel = hasRelatedService ? 'Explore service' : 'Request a consultation';
+  const visibleRelatedPosts = recommendedPosts.slice(0, relatedService ? 2 : 3);
 
   return (
-    <div className="blog-post-page min-h-screen overflow-hidden bg-[#080E16] text-white" data-public-theme={theme}>
+    <div className="blog-post-page min-h-screen overflow-x-clip bg-[#080E16] text-white" data-public-theme={theme}>
       <div ref={progressRef} role="progressbar" aria-label="Article reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className="fixed inset-x-0 top-0 z-[60] h-1 bg-white/5">
         <div ref={progressFillRef} className="h-full origin-left bg-gradient-to-r from-[#008A55] to-[#8FE1A0]" style={{ transform: 'scaleX(0)' }} />
       </div>
@@ -233,63 +300,81 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
         </nav>
       </div>
 
-      <header className="relative isolate overflow-hidden border-b border-white/[0.06]">
+      <header className="blog-article-hero relative isolate overflow-hidden border-b border-white/[0.06]">
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_5%,rgba(0,138,85,0.16),transparent_42%),linear-gradient(180deg,#0B1420,#080E16)]" />
         <HeroOrbitBackground ambient />
-        <div className="relative z-10 mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-          <div className="mx-auto max-w-4xl">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-white/55">
-              <span className="rounded-full border border-[#67D8B7]/20 bg-[#67D8B7]/[0.07] px-3 py-1.5 font-bold uppercase tracking-[0.12em] text-[#A8EBD6]">{post.category}</span>
+        <div className={`blog-article-hero__grid relative z-10${hasFeaturedImage ? ' has-featured-image' : ''}`}>
+          <div className="min-w-0">
+            <div className="blog-article-meta flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-white/55">
+              <span className="blog-article-category rounded-full border border-[#67D8B7]/20 bg-[#67D8B7]/[0.07] px-3 py-1.5 font-bold uppercase tracking-[0.12em] text-[#A8EBD6]">{post.category}</span>
               <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-[#8FE1A0]" />{post.publishedDate}</span>
               <span aria-hidden="true" className="text-white/25">·</span>
               <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-[#8FE1A0]" />{post.readTime}</span>
             </div>
-            <h1 className="mt-6 max-w-4xl text-3xl font-extrabold leading-[1.12] tracking-tight text-white [text-wrap:balance] sm:text-4xl md:text-5xl lg:text-6xl">{post.title}</h1>
-            <p className="mt-5 max-w-3xl text-base leading-7 text-white/60 sm:text-lg sm:leading-8">{post.excerpt}</p>
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-5 border-t border-white/10 pt-6">
+            <h1 className="blog-article-title mt-5 text-3xl font-extrabold leading-[1.12] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[clamp(2.4rem,3.8vw,3.55rem)]">{post.title}</h1>
+            <p className="blog-article-excerpt mt-4 max-w-3xl text-base leading-7 text-white/65 sm:text-lg sm:leading-8">{post.excerpt}</p>
+            <div className="blog-article-author-row mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
               <div className="flex min-w-0 items-center gap-3">
                 {resolveBlogImage(post.author.imageUrl, post.author.name, post.author.imageVariants, theme).image.url
                   ? <img src={resolveBlogImage(post.author.imageUrl, post.author.name, post.author.imageVariants, theme).image.url} alt="" className="h-11 w-11 shrink-0 rounded-full border border-white/10 object-cover" />
                   : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#67D8B7]/20 bg-[#67D8B7]/10 text-xs font-bold text-[#A8EBD6]"><User className="h-5 w-5" /></span>}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white">{post.author.name || initials}</p>
-                  <p className="mt-0.5 truncate text-xs text-white/45">{post.author.role || 'NearGrow Ads'} · NearGrow Ads</p>
+                  <p className="blog-author-name truncate text-sm font-semibold text-white">{post.author.name || initials}</p>
+                  <p className="blog-author-role mt-0.5 truncate text-xs text-white/45">{post.author.role || 'NearGrow Ads'} · NearGrow Ads</p>
                 </div>
               </div>
-              <button type="button" onClick={() => void shareArticle()} className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-semibold text-white/75 transition-colors hover:border-[#67D8B7]/35 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
+              <button type="button" onClick={() => void shareArticle()} className="blog-share-button inline-flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-semibold text-white/75 transition-colors hover:border-[#67D8B7]/35 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
                 {copied ? <Check className="h-4 w-4 text-[#8FE1A0]" /> : <Share2 className="h-4 w-4" />}
                 {copied ? 'Link copied' : 'Share article'}
                 {!navigator.share && <Copy className="h-3.5 w-3.5 text-white/35" />}
               </button>
             </div>
           </div>
+          {hasFeaturedImage && (
+            <figure className="blog-featured-frame">
+              <img
+                src={featuredImage.url}
+                alt={featuredImage.altText ?? ''}
+                fetchPriority="high"
+                className={previewEditing ? BLOG_FEATURED_IMAGE_CLASS_NAME : 'blog-featured-image'}
+                style={publicFeaturedImageStyle}
+                onError={() => setFeaturedImageFailed(true)}
+              />
+            </figure>
+          )}
         </div>
       </header>
 
-      {featuredImage.url && (
-        <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl px-4 pt-8 sm:rounded-3xl sm:px-6 md:pt-12 lg:px-8">
-          <img
-            src={featuredImage.url}
-            alt={featuredImage.altText ?? ''}
-            fetchPriority="high"
-            className={BLOG_FEATURED_IMAGE_CLASS_NAME}
-            style={featuredImageStyle}
-          />
-        </div>
-      )}
-
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[220px_minmax(0,760px)] lg:justify-center lg:gap-14 lg:px-8 lg:py-20">
-        <aside className="lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:self-start">
+      <div className="blog-article-layout mx-auto grid max-w-screen-2xl gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[minmax(220px,270px)_minmax(0,1fr)] lg:gap-10 lg:px-8 lg:py-14">
+        <aside className="blog-toc-column lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start">
           {sections.length > 0 && (
-            <nav aria-label="Table of contents" className="rounded-2xl border border-white/[0.08] bg-[#0D1724] p-4 sm:p-5">
-              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-white/75">
-                <ListTree className="h-4 w-4 text-[#8FE1A0]" /> In this article
+            <nav aria-label="Table of contents" className="blog-toc rounded-2xl border border-white/[0.08] bg-[#0D1724] p-4 sm:p-5">
+              <div className="blog-toc-heading flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white/90">
+                  <ListTree className="h-4 w-4 shrink-0 text-[#45A849]" />
+                  <h2>Table of Contents</h2>
+                </div>
+                <button
+                  type="button"
+                  className="blog-toc-toggle rounded-lg p-2 text-white/70 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#45A849] lg:hidden"
+                  aria-expanded={tableOfContentsOpen}
+                  aria-label={`${tableOfContentsOpen ? 'Collapse' : 'Expand'} table of contents`}
+                  onClick={() => setTableOfContentsOpen((open) => !open)}
+                >
+                  <ChevronDown className={`h-4 w-4 transition-transform${tableOfContentsOpen ? ' rotate-180' : ''}`} />
+                </button>
               </div>
-              <ol className="flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible">
+              <ol className={`blog-toc-list mt-4 space-y-1${tableOfContentsOpen ? ' is-open' : ''}`}>
                 {sections.map((section, index) => (
-                  <li key={section.id} className="shrink-0 lg:shrink">
-                    <a href={`#${section.id}`} className="block max-w-56 rounded-lg px-2.5 py-2 text-xs leading-relaxed text-white/50 transition-colors hover:bg-white/[0.04] hover:text-[#A8EBD6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
-                      <span className="mr-2 text-[#8FE1A0]/70">{String(index + 1).padStart(2, '0')}</span>{section.heading}
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      aria-current={activeSectionId === section.id ? 'location' : undefined}
+                      onClick={() => setTableOfContentsOpen(false)}
+                      className={`blog-toc-link flex items-start gap-2 rounded-lg px-2.5 py-2.5 text-sm leading-snug text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#45A849]${activeSectionId === section.id ? ' is-active' : ''}`}
+                    >
+                      <span className="blog-toc-number shrink-0">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="min-w-0">{displayBlogSectionHeading(section.heading)}</span>
                     </a>
                   </li>
                 ))}
@@ -299,7 +384,7 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
         </aside>
 
         <article
-          className="min-w-0"
+          className="blog-article-main min-w-0"
           onClick={(event) => {
             if (!previewEditing || !(event.target instanceof HTMLElement)) return;
             const image = event.target.closest<HTMLElement>('[data-blog-image-id], [data-blog-image-index]');
@@ -311,15 +396,15 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
             }
           }}
         >
-          <div className="space-y-12">
+          <div className="blog-article-content space-y-12">
             {sections.map((section, sectionIndex) => (
-              <section key={section.id} id={section.id} className={`scroll-mt-8 space-y-5 ${inlineImages.some((image) => image.sectionId === section.contentId && (image.layout === 'wrap-left' || image.layout === 'wrap-right')) ? 'flow-root' : ''}`}>
+              <section key={section.id} id={section.id} className={`blog-content-section scroll-mt-24 space-y-5 ${inlineImages.some((image) => image.sectionId === section.contentId && (image.layout === 'wrap-left' || image.layout === 'wrap-right')) ? 'flow-root' : ''}`}>
                 {renderPlacedImages(placedImage(section.contentId, 'before-heading'))}
                 {previewEditing && <button type="button" onClick={() => previewEditing.onPosition(sectionIndex, 'before-heading')} className="w-full rounded-lg border border-dashed border-[#67D8B7]/50 bg-[#67D8B7]/5 px-3 py-2 text-left text-[11px] font-semibold text-[#67D8B7]">＋ Insert before heading · {section.heading}</button>}
-                <h2 className="border-b border-white/[0.08] pb-4 text-2xl font-bold leading-tight tracking-tight text-white [text-wrap:balance] sm:text-3xl">{section.heading}</h2>
+                <h2 className="blog-content-heading border-b border-white/[0.08] pb-4 text-2xl font-bold leading-tight tracking-tight text-white [text-wrap:balance] sm:text-3xl">{section.heading}</h2>
                 {renderPlacedImages(placedImage(section.contentId, 'after-heading'))}
                 {previewEditing && <button type="button" onClick={() => previewEditing.onPosition(sectionIndex, 'after-heading')} className="w-full rounded-lg border border-dashed border-[#67D8B7]/50 bg-[#67D8B7]/5 px-3 py-2 text-left text-[11px] font-semibold text-[#67D8B7]">＋ Insert after heading · {section.heading}</button>}
-                <div className="space-y-5">
+                <div className="blog-section-paragraphs space-y-5">
                   {section.paragraphs.map((paragraph, paragraphIndex) => (
                     <div key={paragraphIndex}>
                       {previewEditing && <button type="button" onClick={() => previewEditing.onPosition(sectionIndex, `paragraph-start:${paragraphIndex}`)} className="mb-2 w-full rounded-lg border border-dashed border-[#67D8B7]/40 px-3 py-1.5 text-left text-[10px] font-semibold text-[#67D8B7]">＋ Insert before: {paragraph.replace(/<[^>]*>/g, '').slice(0, 90) || 'Empty content block'}</button>}
@@ -329,9 +414,12 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
                   ))}
                 </div>
                 {section.callout && (
-                  <aside className="relative overflow-hidden rounded-r-2xl border-l-2 border-[#67D8B7] bg-[#0D1C20] px-5 py-5 sm:px-7 sm:py-6">
-                    <div aria-hidden="true" className="absolute inset-y-0 left-0 -z-0 w-40 bg-gradient-to-r from-[#008A55]/10 to-transparent" />
-                    <p className="relative text-sm leading-7 text-[#C4E9DB] sm:text-base">{section.callout}</p>
+                  <aside className="blog-takeaway" aria-label="Key takeaway">
+                    <span className="blog-takeaway-icon" aria-hidden="true"><Zap className="h-5 w-5" /></span>
+                    <div>
+                      <h3>Key Takeaway</h3>
+                      <p>{section.callout}</p>
+                    </div>
                   </aside>
                 )}
                 {renderPlacedImages([
@@ -343,42 +431,125 @@ export const BlogPostPage = ({ post, onNavigate, theme, previewEditing }: BlogPo
             ))}
           </div>
 
-          {post.faqs && post.faqs.length > 0 && (
-            <section className="mt-14 space-y-4" aria-labelledby="article-faq-heading">
-              <h2 id="article-faq-heading" className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Frequently asked questions</h2>
-              <div className="divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#0D1724] px-5 sm:px-7">
-                {post.faqs.map((faq, index) => (
-                  <details key={`${faq.question}-${index}`} className="group py-5">
-                    <summary className="cursor-pointer list-none pr-6 text-base font-semibold text-white marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
-                      {faq.question}
-                    </summary>
-                    <p className="pt-3 text-sm leading-7 text-white/60">{faq.answer}</p>
-                  </details>
-                ))}
+          {faqItems.length > 0 && (
+            <section className="blog-faq-section mt-16" aria-labelledby="article-faq-heading">
+              <div className="blog-faq-heading mb-6">
+                <span className="blog-section-eyebrow">FAQ</span>
+                <h2 id="article-faq-heading" className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">Frequently Asked Questions</h2>
+              </div>
+              <div className="blog-faq-list divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#0D1724] p-2 sm:p-3">
+                {faqItems.map((faq, index) => {
+                  const expanded = openFaqIndex === index;
+                  const questionId = `article-faq-${post.slug}-${index}`;
+                  const answerId = `${questionId}-answer`;
+                  return (
+                    <div key={`${faq.question}-${index}`} className={`blog-faq-item${expanded ? ' is-open' : ''}`}>
+                      <h3>
+                        <button
+                          id={questionId}
+                          type="button"
+                          className="blog-faq-question"
+                          aria-expanded={expanded}
+                          aria-controls={answerId}
+                          onClick={() => setOpenFaqIndex((current) => current === index ? null : index)}
+                        >
+                          <span className="blog-faq-icon" aria-hidden="true"><MessageCircle className="h-4 w-4" /></span>
+                          <span className="min-w-0 flex-1 text-left">{faq.question}</span>
+                          <ChevronDown className="blog-faq-chevron h-4 w-4 shrink-0" aria-hidden="true" />
+                        </button>
+                      </h3>
+                      <div
+                        id={answerId}
+                        role="region"
+                        aria-labelledby={questionId}
+                        aria-hidden={!expanded}
+                        inert={!expanded}
+                        className={`blog-faq-answer${expanded ? ' is-open' : ''}`}
+                      >
+                        <div><p>{faq.answer}</p></div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
 
-          <section className="mt-14 rounded-3xl border border-white/10 bg-[#101A2A] p-6 sm:mt-20 sm:p-8">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8FE1A0]">Put the insight into action</p>
-            <div className="mt-3 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-white sm:text-2xl">Need help applying this strategy?</h2>
-                <p className="mt-2 text-sm leading-relaxed text-white/55">Explore practical support from the NearGrow Ads growth team.</p>
+          <section className="blog-article-cta mt-16" aria-labelledby="blog-article-cta-heading">
+            <div className="blog-article-cta__content">
+              <p className="blog-section-eyebrow">Put the insight into action</p>
+              <h2 id="blog-article-cta-heading" className="mt-2 text-2xl font-bold text-white sm:text-3xl">Need help applying this strategy?</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75 sm:text-base">Turn these insights into practical next steps with support from the NearGrow Ads team.</p>
+              <div className="mt-5">
+                {relatedServiceExternal ? (
+                  <a href={relatedServiceUrl} target="_blank" rel="noopener noreferrer" className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    {ctaLabel} <ArrowRight className="h-4 w-4" />
+                  </a>
+                ) : (
+                  <button type="button" onClick={() => onNavigate(ctaUrl)} className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    {ctaLabel} <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
               </div>
-              {relatedServiceExternal ? (
-                <a href={relatedServiceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#45A849] px-5 text-xs font-bold text-white transition-colors hover:bg-[#378E3B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
-                  Explore service <ArrowRight className="h-4 w-4" />
-                </a>
-              ) : (
-                <button type="button" onClick={() => onNavigate(relatedServiceUrl)} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#45A849] px-5 text-xs font-bold text-white transition-colors hover:bg-[#378E3B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]">
-                  Explore service <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
             </div>
+            <svg className="blog-article-cta__decoration" viewBox="0 0 260 170" fill="none" aria-hidden="true">
+              <path d="M12 142C62 128 91 136 127 104C161 74 188 85 245 22" stroke="currentColor" strokeWidth="2" />
+              <path d="M12 157C76 145 100 149 143 122C183 97 202 103 252 60" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="127" cy="104" r="5" fill="currentColor" />
+              <circle cx="195" cy="78" r="4" fill="currentColor" />
+              <path d="m233 24 13-2-2 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </section>
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6">
+          {(visibleRelatedPosts.length > 0 || relatedService) && (
+            <section className="blog-related-section mt-16" aria-labelledby="blog-related-heading">
+              <div className="mb-5">
+                <p className="blog-section-eyebrow inline-flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> Explore more</p>
+                <h2 id="blog-related-heading" className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Related Insights &amp; Services</h2>
+              </div>
+              <div className="blog-related-grid">
+                {visibleRelatedPosts.map((relatedPost) => {
+                  const image = resolveBlogImage(relatedPost.featuredImage, relatedPost.featuredImageAltText || relatedPost.title, relatedPost.featuredImageVariants, theme).image;
+                  return (
+                    <a
+                      key={relatedPost.slug}
+                      href={`/blog/${encodeURIComponent(relatedPost.slug)}`}
+                      onClick={(event) => { if (previewEditing) event.preventDefault(); }}
+                      className="blog-related-card"
+                    >
+                      {image.url
+                        ? <img src={image.url} alt={image.altText || relatedPost.title} loading="lazy" />
+                        : <span className="blog-related-card__placeholder" aria-hidden="true"><MessageCircle className="h-6 w-6" /></span>}
+                      <span className="blog-related-card__body">
+                        <span className="blog-related-card__category">{relatedPost.category}</span>
+                        <span className="blog-related-card__title">{relatedPost.title}</span>
+                        <span className="blog-related-card__meta"><Clock className="h-3.5 w-3.5" /> {relatedPost.readTime} <ArrowRight className="ml-auto h-4 w-4" /></span>
+                      </span>
+                    </a>
+                  );
+                })}
+                {relatedService && (
+                  <a
+                    href={relatedServiceUrl}
+                    target={relatedServiceExternal ? '_blank' : undefined}
+                    rel={relatedServiceExternal ? 'noopener noreferrer' : undefined}
+                    onClick={(event) => { if (previewEditing) event.preventDefault(); }}
+                    className="blog-related-card blog-related-service-card"
+                  >
+                    <span className="blog-related-card__placeholder" aria-hidden="true"><ArrowUpRight className="h-6 w-6" /></span>
+                    <span className="blog-related-card__body">
+                      <span className="blog-related-card__category">Related service</span>
+                      <span className="blog-related-card__title">{relatedService.title}</span>
+                      <span className="blog-related-card__description">{relatedService.shortDescription}</span>
+                      <span className="blog-related-card__meta">Explore service <ArrowRight className="ml-auto h-4 w-4" /></span>
+                    </span>
+                  </a>
+                )}
+              </div>
+            </section>
+          )}
+
+          <div className="blog-article-ending mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6">
             <button type="button" onClick={() => onNavigate('/blog')} className="inline-flex items-center gap-2 text-xs font-semibold text-white/55 transition-colors hover:text-white">
               <ArrowLeft className="h-4 w-4" /> Back to insights
             </button>

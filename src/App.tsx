@@ -633,7 +633,7 @@ export default function App() {
       const slug = currentPath.replace('/blog/', '');
       const post = blogPosts.find((p) => p.slug === slug);
       if (post) {
-        return <BlogPostPage post={post} onNavigate={navigate} theme={theme} />;
+        return <BlogPostPage post={post} onNavigate={navigate} theme={theme} relatedPosts={blogPosts} />;
       }
     }
 
