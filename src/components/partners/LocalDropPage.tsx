@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Bike,
   Building2,
@@ -19,7 +18,6 @@ import {
   PackageCheck,
   Play,
   RotateCcw,
-  Smartphone,
   Store,
   Tag,
 } from 'lucide-react';
@@ -37,9 +35,9 @@ interface LocalDropPageProps {
 type InterestKind = 'partner' | 'business';
 
 const serviceStages = [
-  { title: 'Businesses share their offer', description: 'A local business shares a clear offer for nearby customers.', icon: Store },
-  { title: 'Partners distribute locally', description: 'Participating delivery partners carry cards along agreed routes.', icon: Bike },
-  { title: 'Interested people take the next step', description: 'People can follow the offer and contact the business directly.', icon: Smartphone },
+  { title: 'Businesses share their offer', description: 'A local business shares a clear offer for nearby customers.', image: '/images/localdrop/wildcard-business-stage.webp' },
+  { title: 'Partners distribute locally', description: 'Participating delivery partners carry cards along agreed routes.', image: '/images/localdrop/wildcard-partner-stage.webp' },
+  { title: 'Interested people take the next step', description: 'People can follow the offer and contact the business directly.', image: '/images/localdrop/wildcard-customer-stage.webp' },
 ];
 
 const processSteps = [
@@ -191,7 +189,6 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
       ? 'partner'
       : 'business',
   );
-  const [businessPurchaseOpen, setBusinessPurchaseOpen] = useState(false);
 
   useLayoutEffect(() => {
     onBusinessModeChange?.(interestKind === 'business');
@@ -233,11 +230,9 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
           <div className="localdrop-actions">
             <a className="localdrop-button localdrop-button-primary" href="#partner-interest" onClick={() => {
               setInterestKind('business');
-              setBusinessPurchaseOpen(false);
             }}>Promote my business <ArrowRight aria-hidden="true" size={18} /></a>
             <a className="localdrop-button localdrop-button-outline" href="#partner-interest" onClick={() => {
               setInterestKind('partner');
-              setBusinessPurchaseOpen(false);
             }}>Become a delivery partner</a>
           </div>
         </div>
@@ -269,9 +264,9 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
             <p>A local promotional-card distribution service connecting businesses and delivery partners.</p>
           </div>
           <div className="localdrop-stage-flow">
-            {serviceStages.map(({ title, description, icon: Icon }, index) => (
+            {serviceStages.map(({ title, description, image }, index) => (
               <article className="localdrop-stage-card" key={title}>
-                <span className="localdrop-stage-icon"><Icon aria-hidden="true" size={38} /></span>
+                <img className="localdrop-stage-art" src={image} alt="" aria-hidden="true" loading="lazy" />
                 <div><h3>{title}</h3><p>{description}</p></div>
                 {index < serviceStages.length - 1 && <ArrowRight className="localdrop-stage-arrow" aria-hidden="true" size={24} />}
               </article>
@@ -308,7 +303,6 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
                 </div>
                 <a className="localdrop-button localdrop-button-primary localdrop-audience-cta" href="#partner-interest" onClick={() => {
                   setInterestKind(kind);
-                  setBusinessPurchaseOpen(false);
                 }}>{cta}<ArrowRight aria-hidden="true" size={18} /></a>
               </article>
             ))}
@@ -395,34 +389,22 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
               ))}
             </div>
           </div>
-          <div className="localdrop-interest-panel" data-mascot-obstacle>
-            <h2>Let's build your next local connection.</h2>
-            <p>Share your interest and our team will get in touch with the next steps.</p>
+          <div className={`localdrop-interest-panel${interestKind === 'business' ? ' localdrop-interest-panel--business' : ''}`} data-mascot-obstacle>
+            {interestKind === 'partner' && <>
+              <h2>Let's build your next local connection.</h2>
+              <p>Share your interest and our team will get in touch with the next steps.</p>
+            </>}
             <div className="localdrop-form-tabs" role="group" aria-label="Choose your interest type">
-              <button type="button" aria-pressed={interestKind === 'business'} onClick={() => {
-                setInterestKind('business');
-                setBusinessPurchaseOpen(false);
-              }}><Store aria-hidden="true" size={18} />Local business</button>
               <button type="button" aria-pressed={interestKind === 'partner'} onClick={() => {
                 setInterestKind('partner');
-                setBusinessPurchaseOpen(false);
-              }}><Bike aria-hidden="true" size={19} />Delivery partner</button>
+              }}><Bike aria-hidden="true" size={19} />Delivery Partner</button>
+              <button type="button" aria-pressed={interestKind === 'business'} onClick={() => {
+                setInterestKind('business');
+              }}><Store aria-hidden="true" size={18} />Local Business</button>
             </div>
-            <h3>{interestKind === 'business' ? 'Promote your business locally.' : 'Become a delivery partner.'}</h3>
-            {businessPurchaseOpen && interestKind === 'business' ? (
-              <div className="localdrop-purchase-flow">
-                <button type="button" className="localdrop-purchase-back" onClick={() => setBusinessPurchaseOpen(false)}><ArrowLeft aria-hidden="true" size={16} />Back to interest form</button>
-                <LocalDropBusinessPurchase />
-              </div>
-            ) : (
-              <InterestForm key={interestKind} kind={interestKind} onNavigate={onNavigate} />
-            )}
-            {interestKind === 'business' && !businessPurchaseOpen && (
-              <button type="button" className="localdrop-purchase-link" onClick={() => setBusinessPurchaseOpen(true)}>Ready to order cards? View card options</button>
-            )}
-            {businessPurchaseOpen && (
-              <button type="button" className="localdrop-login-button localdrop-login-button--purchase" onClick={() => onNavigate('/partners/login')}>Partner Login <ArrowRight aria-hidden="true" size={16} /></button>
-            )}
+            {interestKind === 'business'
+              ? <><h3>Grow Your Business with NearGrow WildCard</h3><LocalDropBusinessPurchase /></>
+              : <><h3>Become a delivery partner</h3><InterestForm key={interestKind} kind={interestKind} onNavigate={onNavigate} /></>}
           </div>
         </div>
       </section>
