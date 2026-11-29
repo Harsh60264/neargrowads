@@ -312,6 +312,10 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           setInitialSessionCheckFailed(false);
           setError('');
           setSession(data);
+          if (!data.authenticated) {
+            setSessionExpired(true);
+            broadcastAdminSessionEvent('expired');
+          }
         }
       })
       .catch((err: unknown) => {
