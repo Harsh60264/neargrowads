@@ -16,6 +16,11 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
   };
 
   assert.deepEqual(config.redirects, [
+    {
+      source: '/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+      destination: 'https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+      statusCode: 301,
+    },
     { source: '/google-ads-delhi', destination: '/services/google-ads', statusCode: 301 },
     { source: '/catalogue/gmb-audit', destination: '/gmb-audit', statusCode: 301 },
     { source: '/catalogue/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },

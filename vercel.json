@@ -43,6 +43,11 @@
   ],
   "redirects": [
     {
+      "source": "/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+      "destination": "https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+      "statusCode": 301
+    },
+    {
       "source": "/google-ads-delhi",
       "destination": "/services/google-ads",
       "statusCode": 301
