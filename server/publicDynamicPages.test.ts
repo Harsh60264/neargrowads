@@ -10,7 +10,12 @@ import {
 
 test('configures exact 301 redirects and validates dynamic routes before SPA fallbacks', async () => {
   const config = JSON.parse(await readFile(`${process.cwd()}/vercel.json`, 'utf8')) as {
-    redirects: { source: string; destination: string; statusCode: number }[];
+    redirects: {
+      source: string;
+      destination: string;
+      statusCode: number;
+      has?: { type: string; value: string }[];
+    }[];
     functions: Record<string, { includeFiles: string }>;
     rewrites: { source: string; destination: string }[];
   };
@@ -20,6 +25,12 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
       source: '/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
       destination: 'https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
       statusCode: 301,
+    },
+    {
+      source: '/:path*',
+      has: [{ type: 'host', value: 'neargrowads\\.com' }],
+      destination: 'https://www.neargrowads.com/:path*',
+      statusCode: 308,
     },
     { source: '/google-ads-delhi', destination: '/services/google-ads', statusCode: 301 },
     { source: '/catalogue/gmb-audit', destination: '/gmb-audit', statusCode: 301 },

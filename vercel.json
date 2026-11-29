@@ -48,6 +48,17 @@
       "statusCode": 301
     },
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "neargrowads\\.com"
+        }
+      ],
+      "destination": "https://www.neargrowads.com/:path*",
+      "statusCode": 308
+    },
+    {
       "source": "/google-ads-delhi",
       "destination": "/services/google-ads",
       "statusCode": 301
