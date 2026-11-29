@@ -53,6 +53,12 @@ test('overview pairs the timeline with compact activity and keeps visual bars ti
   assert.match(styles, /html\[data-theme='light'\] \.admin-portal \.admin-security-monitoring \{\s*--smc-surface: #fff/);
   assert.match(styles, /\.smc-overview-grid \{\s*display: grid;\s*grid-template-columns: minmax\(0, 3fr\) minmax\(18rem, 2fr\)/);
   assert.match(styles, /@media \(max-width: 900px\) \{\s*\.smc-overview-grid \{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(styles, /@media \(min-width: 1100px\) \{\s*\.smc-metric-grid \{\s*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.smc-window-grid \{\s*display: grid/);
+  assert.match(source, /className="smc-window-grid"/);
+  assert.match(source, /smc-threat-intelligence/);
+  assert.match(source, /smc-history-disclosure/);
+  assert.match(styles, /\.smc-endpoint-list code \{\s*min-width: 0;\s*flex: 1 1 auto;\s*overflow-wrap: anywhere/);
 });
 
 test('detection rules remain hidden for delegated admins', () => {
@@ -65,13 +71,13 @@ test('detection rules remain hidden for delegated admins', () => {
 });
 
 test('existing refresh, filters, detection-rule saves, alert permissions, and alert updates remain wired', () => {
-  assert.match(source, /fetch\(`\/api\/admin\/security-monitoring\?\$\{query\}`/);
-  assert.match(source, /fetch\('\/api\/admin\/security-monitoring\/website-activity'/);
+  assert.match(source, /securityFetch\(`\/api\/admin\/security-monitoring\?\$\{query\}`/);
+  assert.match(source, /securityFetch\('\/api\/admin\/security-monitoring\/website-activity'/);
   assert.match(source, /setEventSearch\('api\.unauthorized'\)/);
-  assert.match(source, /method: 'PUT'[\s\S]*body: JSON\.stringify\(rulesDraft\)/);
+  assert.match(source, /method: 'PUT'[\s\S]*body: JSON\.stringify\(nextRules\)/);
   assert.match(source, /canManageAlerts && alert\.status !== 'resolved'/);
   assert.match(source, /method: 'PATCH'[\s\S]*body: JSON\.stringify\(\{ status \}\)/);
-  assert.match(source, /onClick=\{\(\) => \{ void load\(\); void refreshWebsiteActivity\(\); \}\}/);
+  assert.match(source, /onClick=\{\(\) => \{ void load\(\); void loadProtection\(\); void refreshWebsiteActivity\(\); \}\}/);
 });
 
 test('unauthorized event rows expose sanitized expandable threat details', () => {
@@ -79,7 +85,11 @@ test('unauthorized event rows expose sanitized expandable threat details', () =>
   assert.match(source, /Masked source/);
   assert.match(source, /Approximate location/);
   assert.match(source, /Target endpoint/);
-  assert.match(source, /Monitoring only · no automatic block currently enforced/);
+  assert.match(source, /Reveal · audited/);
+  assert.match(source, /Exact source IP · Primary Owner only/);
+  assert.match(source, /Monitoring only · automatic restrictions are disabled/);
+  assert.doesNotMatch(source, /event\.details\.sourceIp/);
+  assert.match(source, /smc-history-disclosure/);
   assert.doesNotMatch(source, /Bearer\s+[A-Za-z0-9]|password\s*:|cookie\s*:/i);
 });
 
@@ -87,9 +97,17 @@ test('renders live source, geographic, endpoint, and monitoring-only protection 
   assert.match(source, /Live Threat Sources/);
   assert.match(source, /Geographic Source Distribution/);
   assert.match(source, /Top Targeted API Endpoints/);
-  assert.match(source, /Record temporary block · 15 min/);
-  assert.match(source, /Protection remains in monitoring mode/);
+  assert.match(source, /Temporary block/);
+  assert.match(source, /Monitoring only · automatic restrictions are disabled/);
   assert.match(source, /unauthorizedRequests60Seconds/);
   assert.match(source, /unauthorizedRequests5MinutesHigh/);
   assert.match(source, /unauthorizedRequests5MinutesCritical/);
+});
+
+test('threat source endpoints render masked metadata and preserve unavailable network intelligence', () => {
+  assert.match(source, /Masked source/);
+  assert.match(source, /Network provider \/ ASN/);
+  assert.match(source, /source\.networkProvider, source\.asn/);
+  assert.match(source, /Temporary block/);
+  assert.match(styles, /\.smc-endpoint-list code \{\s*min-width: 0;\s*flex: 1 1 auto;\s*overflow-wrap: anywhere/);
 });

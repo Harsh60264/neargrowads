@@ -182,6 +182,8 @@ import {
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  securityWindowRateLimitQuery,
+  SECURITY_WINDOW_KEYS,
   shouldNotifySecurityIndicator,
   validateSecurityRules,
   type SecurityAlertStatus,
@@ -6603,11 +6605,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         req.path === '/security-monitoring/website-activity' ||
         req.path === '/security-monitoring/rules' ||
         req.path === '/security-monitoring/protection' ||
+        /^\/security-monitoring\/events\/[^/]+\/source-ip$/.test(req.path) ||
         /^\/security-monitoring\/sources\/[^/]+$/.test(req.path) ||
         /^\/security-monitoring\/alerts\/[^/]+(?:\/notes)?$/.test(req.path)) {
         const action = (req.path === '/security-monitoring' ||
           req.path === '/security-monitoring/website-activity' ||
-          req.path === '/security-monitoring/protection') && req.method === 'GET' ? 'view' : 'edit';
+          req.path === '/security-monitoring/protection' ||
+          /^\/security-monitoring\/events\/[^/]+\/source-ip$/.test(req.path)) && req.method === 'GET' ? 'view' : 'edit';
         if (req.path === '/security-monitoring/rules' && !identity.isPrimaryOwner) {
           res.status(403).json({ message: 'Only the Primary Owner can configure security detection rules.' });
           return;
@@ -11878,9 +11882,12 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           requestCount: ordered.length,
           firstSeenAt: String(ordered[0]?.occurred_at || new Date(0).toISOString()),
           lastSeenAt: String(ordered.at(-1)?.occurred_at || new Date(0).toISOString()),
+          maskedSourceIp: typeof latestDetails.maskedSourceIp === 'string' ? latestDetails.maskedSourceIp : null,
           country: typeof location.country === 'string' ? location.country : null,
           region: typeof location.region === 'string' ? location.region : null,
           city: typeof location.city === 'string' ? location.city : null,
+          networkProvider: typeof latestDetails.networkProvider === 'string' ? latestDetails.networkProvider : null,
+          asn: typeof latestDetails.asn === 'string' ? latestDetails.asn : null,
           deviceType: typeof latestDetails.deviceType === 'string' ? latestDetails.deviceType : null,
           browser: typeof latestDetails.browser === 'string' ? latestDetails.browser : null,
           operatingSystem: typeof latestDetails.operatingSystem === 'string' ? latestDetails.operatingSystem : null,
@@ -12070,9 +12077,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       const alertCountParams = new URLSearchParams({ select: 'id' });
       if (alertStatus !== 'all') alertCountParams.set('status', `eq.${alertStatus}`);
 
+      const rateLimitWindowCountsPromise = Promise.all(SECURITY_WINDOW_KEYS.map(async (windowKey) => ({
+        windowKey,
+        count: await countFrom(securityWindowRateLimitQuery(windowKey)),
+      })));
       const [
         totalEvents, failedLogins, unauthorizedRequests, activeSessions, alertCount, eventTotal, filteredAlertTotal,
-        events, alerts, recentAccessChanges, securityWindowStats,
+        events, alerts, recentAccessChanges, securityWindowStats, rateLimitWindowCounts,
       ] = await Promise.all([
         countFrom(`rest/v1/security_monitoring_feed?select=id&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
         countFrom(`rest/v1/security_events?select=id&event_type=eq.auth.login.failed&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
@@ -12085,12 +12096,16 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         tableRows<Array<Record<string, unknown>>>(`rest/v1/security_alerts?${alertParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/admin_audit_logs?${accessParams}`),
         readSupabaseJson<Array<{
-          window_key: string;
+          window_key: typeof SECURITY_WINDOW_KEYS[number];
           unauthorized_requests: number;
           failed_logins: number;
           rate_limited_requests: number;
         }>>(await supabaseAdminRequest('rest/v1/rpc/get_security_window_counts', { method: 'POST', body: '{}' })),
+        rateLimitWindowCountsPromise,
       ]);
+      const rateLimitCountsByWindow = new Map(
+        rateLimitWindowCounts.map(({ windowKey, count }) => [windowKey, count]),
+      );
       const recentAccessActorReferences = await readAdminIdentityReferences(
         recentAccessChanges.map((event) => String(event.actor_id || '')).filter(Boolean),
       );
@@ -12123,15 +12138,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           actorId: event.actor_id,
           route: event.route,
           statusCode: event.status_code,
-          details: {
-            ...sanitizeSecurityDetails(event.details),
-            ...(mayViewFullSourceIp && typeof event.details === 'object' && event.details
-              ? (() => {
-                const sourceIp = decryptSourceIp((event.details as Record<string, unknown>).encryptedSourceIp);
-                return sourceIp ? { sourceIp } : {};
-              })()
-              : {}),
-          },
+          details: sanitizeSecurityDetails(event.details),
           occurredAt: event.occurred_at,
         })),
         counters: { totalEvents, failedLogins, unauthorizedRequests, suspiciousAlerts: alertCount, activeSessions },
@@ -12139,7 +12146,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           window: row.window_key,
           unauthorizedRequests: row.unauthorized_requests,
           failedLogins: row.failed_logins,
-          rateLimitedRequests: row.rate_limited_requests,
+          rateLimitedRequests: rateLimitCountsByWindow.get(row.window_key) ?? 0,
         })),
         alerts,
         alertPage,
@@ -12174,6 +12181,61 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         message: securityMonitoringFailureMessage(databaseStatus, databaseCode),
         databaseCode,
       });
+    }
+  });
+
+  app.get('/api/admin/security-monitoring/events/:id/source-ip', async (req: Request, res: Response): Promise<void> => {
+    if (!requireOwner(req, res)) return;
+    const eventId = req.params.id;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)) {
+      res.status(400).json({ message: 'Provide a valid security event ID.' });
+      return;
+    }
+    try {
+      const eventParams = new URLSearchParams({
+        select: 'id,event_type,subject_hash,details',
+        id: `eq.${eventId}`,
+        event_type: 'eq.api.unauthorized',
+        limit: '1',
+      });
+      const events = await readSupabaseJson<Array<{
+        id: string;
+        event_type: string;
+        subject_hash: string | null;
+        details: Record<string, unknown> | null;
+      }>>(await supabaseAdminRequest(`rest/v1/security_events?${eventParams}`));
+      const event = events[0];
+      const sourceIp = decryptSourceIp(event?.details?.encryptedSourceIp);
+      if (!event || !sourceIp) {
+        res.status(404).json({ message: 'An exact source IP is not available for this event.' });
+        return;
+      }
+
+      const actor = currentAdmin(res)!;
+      const sourceHash = event.subject_hash || undefined;
+      await writeAdminAudit(actor.id, 'security.source_ip.viewed', 'security', undefined, {
+        eventId: event.id,
+        ...(sourceHash ? { sourceHash } : {}),
+      });
+      recordSecurityEventSafely({
+        eventType: 'security.source_ip.viewed',
+        severity: 'low',
+        actorId: actor.id,
+        ...(sourceHash ? { subjectHash: sourceHash } : {}),
+        route: 'security-monitoring',
+        details: { eventId: event.id, ...(sourceHash ? { sourceHash } : {}) },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.json({ sourceIp });
+    } catch (error) {
+      console.error('[NearGrow Ads] Exact security source IP could not be revealed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({ message: 'The exact source IP could not be retrieved or audited.' });
     }
   });
 

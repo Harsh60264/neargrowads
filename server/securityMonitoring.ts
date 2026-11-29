@@ -1,5 +1,25 @@
 export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical';
 export type SecurityAlertStatus = 'new' | 'investigating' | 'resolved';
+export const SECURITY_WINDOW_KEYS = ['1m', '5m', '15m', '1h', '24h', '30d'] as const;
+export type SecurityWindowKey = typeof SECURITY_WINDOW_KEYS[number];
+
+const SECURITY_WINDOW_MILLISECONDS: Record<SecurityWindowKey, number> = {
+  '1m': 60_000,
+  '5m': 5 * 60_000,
+  '15m': 15 * 60_000,
+  '1h': 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+  '30d': 30 * 24 * 60 * 60_000,
+};
+
+export function securityWindowRateLimitQuery(window: SecurityWindowKey, now = Date.now()): string {
+  const params = new URLSearchParams({
+    select: 'id',
+    status_code: 'eq.429',
+    occurred_at: `gte.${new Date(now - SECURITY_WINDOW_MILLISECONDS[window]).toISOString()}`,
+  });
+  return `rest/v1/security_events?${params}`;
+}
 
 export interface SecurityRuleSettings {
   windowMinutes: number;

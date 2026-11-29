@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   DEFAULT_SECURITY_RULES,
@@ -7,6 +8,8 @@ import {
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  securityWindowRateLimitQuery,
+  SECURITY_WINDOW_KEYS,
   shouldNotifySecurityIndicator,
   validateSecurityRules,
   type SecuritySourceEvent,
@@ -169,6 +172,45 @@ test('validates bounded owner-configurable thresholds and paginates safely', () 
   assert.equal(securityEventPageOffset(3, 50), 100);
   assert.throws(() => securityEventPageOffset(0, 50));
   assert.throws(() => securityEventPageOffset(1, 101));
+});
+
+test('counts HTTP 429s across legacy and current event types in each dashboard window', () => {
+  const now = Date.parse('2026-11-29T17:00:00.000Z');
+  const durations = {
+    '1m': 60_000,
+    '5m': 5 * 60_000,
+    '15m': 15 * 60_000,
+    '1h': 60 * 60_000,
+    '24h': 24 * 60 * 60_000,
+    '30d': 30 * 24 * 60 * 60_000,
+  };
+
+  assert.deepEqual(SECURITY_WINDOW_KEYS, ['1m', '5m', '15m', '1h', '24h', '30d']);
+  for (const window of SECURITY_WINDOW_KEYS) {
+    const query = securityWindowRateLimitQuery(window, now).split('?')[1];
+    const params = new URLSearchParams(query);
+    assert.equal(params.get('status_code'), 'eq.429');
+    assert.equal(params.has('event_type'), false);
+    assert.equal(Date.parse(params.get('occurred_at')?.slice(4) || ''), now - durations[window]);
+  }
+});
+
+test('exact source IP reveal is owner-only, audited before response, and non-cacheable', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const routeStart = serverSource.indexOf("app.get('/api/admin/security-monitoring/events/:id/source-ip'");
+  const routeEnd = serverSource.indexOf("\n  app.put('/api/admin/security-monitoring/rules'", routeStart);
+  const route = serverSource.slice(routeStart, routeEnd);
+
+  assert.ok(routeStart >= 0);
+  assert.ok(routeEnd > routeStart);
+  assert.match(route, /if \(!requireOwner\(req, res\)\) return;/);
+  assert.match(route, /event_type: 'eq\.api\.unauthorized'/);
+  assert.match(route, /await writeAdminAudit\(actor\.id, 'security\.source_ip\.viewed'/);
+  assert.ok(route.indexOf("await writeAdminAudit(actor.id, 'security.source_ip.viewed'") <
+    route.indexOf('res.json({ sourceIp })'));
+  assert.match(route, /Cache-Control', 'no-store'/);
+  assert.match(route, /Pragma', 'no-cache'/);
+  assert.match(route, /Referrer-Policy', 'no-referrer'/);
 });
 
 test('distinguishes missing schema, database grants, expired sessions, and connection errors', () => {
