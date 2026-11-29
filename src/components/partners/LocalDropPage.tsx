@@ -287,8 +287,13 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
             {processSteps.map(({ title, description, icon: Icon }, index) => (
               <article className="localdrop-process-card" key={title}>
                 <span className="localdrop-process-icon"><Icon aria-hidden="true" size={34} /></span>
-                <span className="localdrop-process-number">{index + 1}</span>
-                <div><h3>{title}</h3><p>{description}</p></div>
+                <div className="localdrop-process-content">
+                  <div className="localdrop-process-title">
+                    <span className="localdrop-process-number">{index + 1}</span>
+                    <h3>{title}</h3>
+                  </div>
+                  <p>{description}</p>
+                </div>
               </article>
             ))}
           </div>
@@ -317,8 +322,11 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
             <p>Get a simple promotional card that introduces your local offer and guides nearby customers to your business.</p>
           </div>
           <div className="localdrop-product-stage">
-            <img src="/images/wildcard/partner-card.webp" alt="Approved NearGrow WildCard promotional card artwork" loading="lazy" />
-            <span>Your local offer</span>
+            <img
+              src="/images/localdrop/wildcard-tabletop-reference.webp"
+              alt="NearGrow WildCard promotional card displayed on a wooden tabletop"
+              loading="lazy"
+            />
           </div>
           <div className="localdrop-card-points">
             <article><span><Tag aria-hidden="true" size={22} /></span><div><h3>Offer</h3><p>Share a clear reason to visit or get in touch.</p></div></article>
@@ -336,19 +344,19 @@ export const LocalDropPage: React.FC<LocalDropPageProps> = ({ onNavigate, onBusi
           </div>
           <div className="localdrop-dashboard">
             <div className="localdrop-dashboard-top">
-              <div><NearGrowLogo size="sm" variant="light" /><span></span><strong>Wildcard Service Dashboard</strong></div>
+              <div><NearGrowLogo size="md" variant="light" /><span></span><strong>Wildcard Service Dashboard</strong></div>
               <span className="localdrop-illustrative-label">Illustrative Preview</span>
             </div>
             <div className="localdrop-dashboard-statuses">
-              <article><PackageCheck aria-hidden="true" /><span>Cards received</span></article>
-              <article><ArrowRight aria-hidden="true" /><span>Submitted</span></article>
-              <article><Clock3 aria-hidden="true" /><span>Under review</span></article>
-              <article><CheckCircle2 aria-hidden="true" /><span>Approved</span></article>
+              <article className="localdrop-dashboard-status--received"><PackageCheck aria-hidden="true" /><span>Cards received</span></article>
+              <article className="localdrop-dashboard-status--submitted"><ArrowRight aria-hidden="true" /><span>Submitted</span></article>
+              <article className="localdrop-dashboard-status--review"><Clock3 aria-hidden="true" /><span>Under review</span></article>
+              <article className="localdrop-dashboard-status--approved"><CheckCircle2 aria-hidden="true" /><span>Approved</span></article>
             </div>
             <div className="localdrop-dashboard-details">
               <article className="localdrop-preview-photo">
                 <img src="/images/wildcard/handover-clear-example.webp" alt="Illustrative storefront photo proof" loading="lazy" />
-                <div><ClipboardCheck aria-hidden="true" /><span><strong>Photo proof</strong><small>Upload delivery proof for each drop.</small></span></div>
+                <div className="localdrop-preview-photo-copy"><ClipboardCheck aria-hidden="true" /><span><strong>Photo proof</strong><small>Upload delivery proof for each drop.</small></span></div>
               </article>
               <article><MapPin aria-hidden="true" /><span><strong>Captured location</strong><small>See where promotional cards were distributed.</small></span></article>
               <article><FileCheck2 aria-hidden="true" /><span><strong>Review history</strong><small>See submission and review status for each campaign.</small></span></article>

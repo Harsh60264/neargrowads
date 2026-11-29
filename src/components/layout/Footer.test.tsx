@@ -27,3 +27,16 @@ test('keeps the public contact actions and collapsible footer groups available',
   assert.match(markup, /aria-controls="footer-links-tech-strategy"/);
   assert.match(markup, /aria-controls="footer-links-agency"/);
 });
+
+test('keeps brand details, three navigation columns, and legal actions in the shared footer', () => {
+  const markup = renderToStaticMarkup(
+    <Footer onNavigate={() => undefined} onOpenCookieSettings={() => undefined} />,
+  );
+
+  assert.match(markup, /class="ng-footer-main"/);
+  assert.equal((markup.match(/class="ng-footer-group"/g) || []).length, 3);
+  assert.match(markup, /class="ng-footer-company"/);
+  assert.match(markup, /class="ng-footer-legal-meta"/);
+  assert.match(markup, /class="ng-footer-copyright"/);
+  assert.match(markup, /class="ng-footer-legal-links"/);
+});

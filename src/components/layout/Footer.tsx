@@ -125,7 +125,7 @@ export const Footer: React.FC<FooterProps> = ({
 
         <div className="ng-footer-main">
           <div className="ng-footer-company">
-            <NearGrowLogo size="lg" variant="dark" />
+            <NearGrowLogo size="xl" variant="dark" />
             <p className="ng-footer-description">{text('footer.description')}</p>
             <div className="ng-footer-contact-list">
               {phoneDestination && <a href={phoneDestination}><Phone aria-hidden="true" size={17} /><span>{settings.phone}</span></a>}
@@ -172,13 +172,15 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         <div className="ng-footer-legal">
+          <div className="ng-footer-legal-meta">
+            <span className="ng-footer-copyright">© {new Date().getFullYear()} {text('footer.copyright')}</span>
+            <div className="ng-footer-disclaimer"><ShieldCheck aria-hidden="true" size={17} /><span>{text('footer.disclaimer')}</span></div>
+          </div>
           <div className="ng-footer-legal-links">
-            <span>© {new Date().getFullYear()} {text('footer.copyright')}</span>
             <button type="button" onClick={() => navigateTo('/privacy-policy')}>{text('footer.privacy')}</button>
             <button type="button" onClick={onOpenCookieSettings}>Cookie Settings</button>
             <button type="button" onClick={() => navigateTo('/terms-and-conditions')}>{text('footer.terms')}</button>
           </div>
-          <div className="ng-footer-disclaimer"><ShieldCheck aria-hidden="true" size={17} /><span>{text('footer.disclaimer')}</span></div>
         </div>
       </div>
     </footer>
