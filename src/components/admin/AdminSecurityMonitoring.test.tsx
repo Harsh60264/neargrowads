@@ -98,6 +98,9 @@ test('renders live source, geographic, endpoint, and monitoring-only protection 
   assert.match(source, /Geographic Source Distribution/);
   assert.match(source, /Top Targeted API Endpoints/);
   assert.match(source, /Temporary block/);
+  assert.match(source, /Permanent block…/);
+  assert.match(source, /permanentConfirmed: true/);
+  assert.match(source, /7-day retention/);
   assert.match(source, /Monitoring only · automatic restrictions are disabled/);
   assert.match(source, /unauthorizedRequests60Seconds/);
   assert.match(source, /unauthorizedRequests5MinutesHigh/);

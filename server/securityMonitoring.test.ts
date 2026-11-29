@@ -211,6 +211,39 @@ test('exact source IP reveal is owner-only, audited before response, and non-cac
   assert.match(route, /Cache-Control', 'no-store'/);
   assert.match(route, /Pragma', 'no-cache'/);
   assert.match(route, /Referrer-Policy', 'no-referrer'/);
+  assert.match(route, /Date\.now\(\) - 7 \* 24 \* 60 \* 60 \* 1000/);
+});
+
+test('permanent blocks require owner confirmation and exact-source lockout protection', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const routeStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/permanent-block'");
+  const routeEnd = serverSource.indexOf("\n  app.post('/api/admin/security-monitoring/sources/:sourceHash/unblock'", routeStart);
+  const route = serverSource.slice(routeStart, routeEnd);
+
+  assert.ok(routeStart >= 0);
+  assert.ok(routeEnd > routeStart);
+  assert.match(route, /if \(!requireOwner\(req, res\)\) return;/);
+  assert.match(route, /req\.body\?\.permanentConfirmed !== true/);
+  assert.match(route, /requestSourceHash === sourceHash\.toLowerCase\(\)/);
+  assert.match(route, /manage_security_source_permanent_block/);
+  assert.match(route, /event_type: 'eq\.api\.unauthorized'/);
+});
+
+test('seven-day IP cleanup preserves security event rows and only redacts encrypted IP fields', () => {
+  const migration = readFileSync(
+    new URL('../supabase/migrations/20261129224500_security_permanent_blocks_and_ip_retention.sql', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(migration, /check \(mode in \('monitor', 'temporary', 'permanent'\)\)/);
+  assert.match(migration, /sources\.mode = ''permanent''/);
+  assert.match(migration, /cannot be converted to temporary; unblock it first/);
+  assert.match(migration, /current_setting\('app\.security_retention', true\) = 'on'/);
+  assert.match(migration, /new\.details = old\.details - 'encryptedSourceIp' - 'encryptedSourceIpExpiresAt'/);
+  assert.match(migration, /events\.occurred_at <= clock_timestamp\(\) - interval '7 days'/);
+  assert.match(migration, /details = events\.details - 'encryptedSourceIp' - 'encryptedSourceIpExpiresAt'/);
+  assert.doesNotMatch(migration, /delete\s+from\s+public\.security_events/i);
+  assert.match(migration, /grant execute on function public\.redact_expired_security_source_ips\(integer\)\s+to service_role/i);
 });
 
 test('distinguishes missing schema, database grants, expired sessions, and connection errors', () => {

@@ -6368,6 +6368,36 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.get('/api/cron/redact-expired-security-source-ips', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = process.env.CRON_SECRET;
+    if (!secret) {
+      res.status(503).json({ message: 'The security retention job is not configured.' });
+      return;
+    }
+    const expected = Buffer.from(`Bearer ${secret}`, 'utf8');
+    const received = Buffer.from(req.get('authorization') || '', 'utf8');
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
+      res.status(401).json({ message: 'The scheduled retention request is not authorized.' });
+      return;
+    }
+    try {
+      const redactedEvents = await readSupabaseJson<number>(await supabaseAdminRequest(
+        'rest/v1/rpc/redact_expired_security_source_ips',
+        { method: 'POST', body: JSON.stringify({}) },
+      ));
+      if (!Number.isSafeInteger(redactedEvents) || redactedEvents < 0 || redactedEvents > 10_000) {
+        throw new Error('The exact-IP retention function returned an invalid row count.');
+      }
+      res.json({ redactedEvents });
+    } catch (error) {
+      console.error('[NearGrow Ads] Security source IP retention cleanup failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({ message: 'Security source IP retention cleanup could not be completed.' });
+    }
+  });
+
   app.get('/api/gtm-noscript', (req: Request, res: Response): void => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -12193,7 +12223,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     try {
       const eventParams = new URLSearchParams({
-        select: 'id,event_type,subject_hash,details',
+        select: 'id,event_type,subject_hash,details,occurred_at',
         id: `eq.${eventId}`,
         event_type: 'eq.api.unauthorized',
         limit: '1',
@@ -12203,8 +12233,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         event_type: string;
         subject_hash: string | null;
         details: Record<string, unknown> | null;
+        occurred_at: string;
       }>>(await supabaseAdminRequest(`rest/v1/security_events?${eventParams}`));
       const event = events[0];
+      if (event && Date.parse(event.occurred_at) <= Date.now() - 7 * 24 * 60 * 60 * 1000) {
+        res.status(404).json({ message: 'Exact source IP access has expired under the seven-day retention policy.' });
+        return;
+      }
       const sourceIp = decryptSourceIp(event?.details?.encryptedSourceIp);
       if (!event || !sourceIp) {
         res.status(404).json({ message: 'An exact source IP is not available for this event.' });
@@ -12282,8 +12317,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       const blockQuery = new URLSearchParams({
         active: 'eq.true',
-        expires_at: `gt.${new Date().toISOString()}`,
-        order: 'expires_at.asc',
+        or: `(expires_at.is.null,expires_at.gt.${new Date().toISOString()})`,
+        order: 'blocked_at.desc',
         select: 'id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at',
       });
       const [blocks, ruleRows] = await Promise.all([
@@ -12371,6 +12406,70 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       });
       res.status(503).json({
         message: 'The temporary block could not be recorded. Persistent protection storage is unavailable.',
+      });
+    }
+  });
+
+  app.post('/api/admin/security-monitoring/sources/:sourceHash/permanent-block', async (req: Request, res: Response): Promise<void> => {
+    if (!requireOwner(req, res)) return;
+    const sourceHash = req.params.sourceHash;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+    if (!/^[a-f0-9]{64}$/i.test(sourceHash) || reason.length < 3 || req.body?.permanentConfirmed !== true) {
+      res.status(400).json({ message: 'Confirm the permanent restriction and provide a valid source and review reason.' });
+      return;
+    }
+    const requestSourceHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
+    if (requestSourceHash && requestSourceHash === sourceHash.toLowerCase()) {
+      res.status(409).json({ message: 'You cannot permanently block the source address currently used for this owner action.' });
+      return;
+    }
+    try {
+      const actor = currentAdmin(res)!;
+      const evidenceQuery = new URLSearchParams({
+        select: 'details',
+        event_type: 'eq.api.unauthorized',
+        subject_hash: `eq.${sourceHash.toLowerCase()}`,
+        order: 'occurred_at.desc',
+        limit: '1',
+      });
+      const evidenceRows = await readSupabaseJson<Array<{ details?: Record<string, unknown> }>>(
+        await supabaseAdminRequest(`rest/v1/security_events?${evidenceQuery}`),
+      );
+      if (!evidenceRows[0]) {
+        res.status(404).json({ message: 'No matching unauthorized-request evidence is available for this source.' });
+        return;
+      }
+      const latestDetails = evidenceRows[0].details || {};
+      const location = latestDetails.approximateLocation &&
+        typeof latestDetails.approximateLocation === 'object'
+        ? latestDetails.approximateLocation as Record<string, unknown>
+        : {};
+      const result = await readSupabaseJson<{ block?: Record<string, unknown> }>(
+        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_permanent_block', {
+          method: 'POST',
+          body: JSON.stringify({
+            p_source_hash: sourceHash.toLowerCase(),
+            p_reason: reason,
+            p_actor_id: actor.id,
+            p_masked_source_ip: typeof latestDetails.maskedSourceIp === 'string' ? latestDetails.maskedSourceIp : null,
+            p_country: typeof location.country === 'string' ? location.country : null,
+          }),
+        }),
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({
+        action: 'permanent-block',
+        block: result.block,
+        message: 'A Primary Owner-reviewed permanent restriction was recorded for the exact pseudonymous source.',
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] The owner permanent source block could not be recorded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({
+        message: 'The permanent block could not be recorded. Persistent protection storage is unavailable.',
       });
     }
   });

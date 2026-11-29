@@ -97,8 +97,9 @@ interface ProtectionData {
     masked_source_ip: string | null;
     country: string | null;
     reason: string;
+    mode: 'monitor' | 'temporary' | 'permanent';
     blocked_at: string;
-    expires_at: string;
+    expires_at: string | null;
   }>;
 }
 
@@ -461,6 +462,35 @@ export function AdminSecurityMonitoring({
     }
   };
 
+  const permanentlyBlockSource = async (sourceHash: string) => {
+    if (!isPrimaryOwner) return;
+    const reason = window.prompt('Enter the review reason for permanently blocking this exact source.');
+    if (reason === null) return;
+    const reviewedReason = reason.trim();
+    if (reviewedReason.length < 3 || reviewedReason.length > 300) {
+      setError('The permanent-block review reason must be between 3 and 300 characters.');
+      return;
+    }
+    if (!window.confirm(`Permanently block exact source ${sourceHash.slice(0, 12)}…? This will not block a subnet. You can unblock it later.`)) return;
+    setBusySource(sourceHash);
+    setError('');
+    setNotice('');
+    try {
+      await readResponse(await securityFetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/permanent-block`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reviewedReason, permanentConfirmed: true }),
+      }));
+      setNotice('Permanent restriction recorded with the Primary Owner review reason.');
+      await load();
+      await loadProtection();
+    } catch (reasonValue) {
+      setError(reasonValue instanceof Error ? reasonValue.message : 'The permanent block could not be recorded.');
+    } finally {
+      setBusySource('');
+    }
+  };
+
   const revealSourceIp = async (eventId: string) => {
     if (!isPrimaryOwner || !window.confirm('Reveal this exact source IP? This owner-only access is recorded in the security audit log.')) return;
     setRevealingSourceIp(eventId);
@@ -702,6 +732,7 @@ export function AdminSecurityMonitoring({
                           <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
                         </select>
                         <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Temporary block</button>
+                        <button type="button" disabled={busySource === source.sourceHash} onClick={() => void permanentlyBlockSource(source.sourceHash)} className="smc-button smc-button--resolve">Permanent block…</button>
                         <button type="button" disabled={busySource === source.sourceHash} onClick={() => void unblockSource(source.sourceHash)} className="smc-button smc-button--subtle">Unblock</button>
                       </div>
                     )}
@@ -749,19 +780,24 @@ export function AdminSecurityMonitoring({
             {protection.automaticProtectionEnabled
               ? 'Enforcement is enabled by the Primary Owner.'
               : 'Monitoring only · automatic restrictions are disabled.'}
-            {' '}Active temporary blocks: {protection.blocks.length}.
+            {' '}Active source blocks: {protection.blocks.length}.
           </p>
           {protection.blocks.length > 0 && <div className="smc-live-threat-list">
             {protection.blocks.map((block) => (
               <article key={block.id} className="smc-threat-source">
                 <strong>{block.masked_source_ip || 'Masked source unavailable'}</strong>
                 <p>{block.reason}</p>
-                <p className="smc-muted">Approximate country: {block.country || 'Unavailable'} · Expires {dateTime(block.expires_at)}</p>
+                <p className="smc-muted">
+                  Approximate country: {block.country || 'Unavailable'} ·
+                  {' '}{block.mode === 'permanent' ? 'Permanent · no automatic expiry' : `Expires ${block.expires_at ? dateTime(block.expires_at) : 'Unavailable'}`}
+                </p>
                 {isPrimaryOwner && <div className="smc-source-actions">
-                  <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label="Temporary block duration">
-                    <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
-                  </select>
-                  <button type="button" disabled={busySource === block.source_hash} onClick={() => void blockSource(block.source_hash, blockDurationMinutes)} className="smc-button smc-button--subtle">Extend</button>
+                  {block.mode !== 'permanent' && <>
+                    <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label="Temporary block duration">
+                      <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+                    </select>
+                    <button type="button" disabled={busySource === block.source_hash} onClick={() => void blockSource(block.source_hash, blockDurationMinutes)} className="smc-button smc-button--subtle">Extend</button>
+                  </>}
                   <button type="button" disabled={busySource === block.source_hash} onClick={() => void unblockSource(block.source_hash)} className="smc-button smc-button--resolve">Unblock</button>
                 </div>}
               </article>
@@ -947,7 +983,7 @@ export function AdminSecurityMonitoring({
                             <div><dt>Response status</dt><dd>{event.statusCode ?? 'Unavailable'}</dd></div>
                             <div><dt>Incident ID</dt><dd>{String(event.details.incidentId || 'No grouped incident')}</dd></div>
                             <div><dt>Request correlation ID</dt><dd>{String(event.details.requestCorrelationId || 'Unavailable')}</dd></div>
-                            {isPrimaryOwner && <div><dt>Exact source IP · Primary Owner only</dt><dd>
+                            {isPrimaryOwner && <div><dt>Exact source IP · Primary Owner only · 7-day retention</dt><dd>
                               {revealedSourceIps[event.id]
                                 ? <><span>{revealedSourceIps[event.id]}</span>{' '}<button type="button" className="smc-inline-action" onClick={() => setRevealedSourceIps((current) => {
                                   const next = { ...current };
