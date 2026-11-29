@@ -205,6 +205,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const [deliveryTeamOverviewError, setDeliveryTeamOverviewError] = useState('');
   const deliveryTeamRefreshRef = useRef<() => Promise<void>>(async () => undefined);
   const [refreshingDeliveryTeam, setRefreshingDeliveryTeam] = useState(false);
+  const [deliveryPartnerProfileOpen, setDeliveryPartnerProfileOpen] = useState(false);
   const [storage, setStorage] = useState<LeadStorage | null>(null);
   const [loadingLeads, setLoadingLeads] = useState(false);
   const [identifier, setIdentifier] = useState('');
@@ -943,7 +944,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           : section === 'categories'
           ? <AdminBlogCategories onNavigate={navigate} embedded canCreate={hasAction('categories', 'create')} canEdit={hasAction('categories', 'edit')} canDelete={hasAction('categories', 'delete')} canCreateBlog={hasAction('blogs', 'create')} />
           : section === 'deliveryTeam'
-            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} />
+            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} />
           : section === 'securityMonitoring'
             ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} />
           : section === 'settings'
@@ -1056,7 +1057,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
         </aside>
 
         <section className={`min-w-0 w-full max-w-full flex-1 px-4 py-6 transition-[margin] duration-200 sm:px-7 lg:px-10 lg:py-9 xl:px-12 ${sidebarCollapsed ? 'lg:ml-0' : ''}`}>
-          <header className={`admin-workspace-header${section === 'deliveryTeam' ? ' admin-delivery-team-header' : ''} flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9E3] pb-6`}>
+          <header className={`admin-workspace-header${section === 'deliveryTeam' ? ' admin-delivery-team-header' : ''}${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? ' admin-delivery-profile-header' : ''} flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9E3] pb-6`}>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#78907D]">NearGrow Ads · CMS</p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
@@ -1067,7 +1068,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               {(!section || section === 'leads') && canViewLeads && <button type="button" onClick={() => void loadLeads()} disabled={loadingLeads} className="inline-flex h-10 items-center gap-2 rounded-xl border-[#DFE6DF] bg-white px-3 text-xs font-semibold text-[#546258] shadow-sm transition hover:border-[#B7CCBA] disabled:opacity-50">
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingLeads ? 'animate-spin' : ''}`} /> Refresh
               </button>}
-              {section === 'deliveryTeam' && hasView('deliveryTeam') && <button type="button" onClick={() => {
+              {section === 'deliveryTeam' && !deliveryPartnerProfileOpen && hasView('deliveryTeam') && <button type="button" onClick={() => {
                 setRefreshingDeliveryTeam(true);
                 void deliveryTeamRefreshRef.current().finally(() => setRefreshingDeliveryTeam(false));
               }} disabled={refreshingDeliveryTeam} className="inline-flex h-10 items-center gap-2 rounded-xl border-[#DFE6DF] bg-white px-3 text-xs font-semibold text-[#546258] shadow-sm transition hover:border-[#B7CCBA] disabled:opacity-50">
@@ -1081,7 +1082,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           {!sectionAllowed ? (
             <div role="alert" className="mt-8 rounded-2xl border border-rose-300/20 bg-rose-950/20 p-5 text-sm text-rose-200">Your administrator role does not include permission to view this section.</div>
           ) : moduleContent ? (
-            <div className="mt-6 min-w-0">{moduleContent}</div>
+            <div className={`${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? 'mt-0' : 'mt-6'} min-w-0`}>{moduleContent}</div>
           ) : <>
           {!section && <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <section aria-labelledby="cms-welcome-title" className="admin-dashboard-welcome relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#13271B] via-[#1F5933] to-[#328148] p-6 text-white shadow-lg sm:p-8">
