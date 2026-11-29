@@ -300,7 +300,7 @@ export function detectSecurityIndicators(
     let windowLabel = '';
     let threshold = 0;
     if (sixtySecondEvents.length >= rules.unauthorizedRequests60Seconds) {
-      severity = 'high';
+      severity = 'medium';
       windowLabel = '60 seconds';
       threshold = rules.unauthorizedRequests60Seconds;
     }
@@ -320,7 +320,7 @@ export function detectSecurityIndicators(
       severity,
       severity === 'critical' ? 'Critical unauthorized request burst'
         : severity === 'high' ? 'High-risk unauthorized request burst'
-          : 'Repeated unauthorized requests',
+          : 'Unauthorized request warning',
       `${fiveMinuteEvents.length} unauthorized API requests from one pseudonymous source in 5 minutes; ${sixtySecondEvents.length} occurred in 60 seconds. Threshold: ${threshold} in ${windowLabel}. This may reflect an expired session or misconfigured client, not a confirmed attack.`,
       fiveMinuteEvents.length ? fiveMinuteEvents : sixtySecondEvents,
     ));

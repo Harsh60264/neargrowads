@@ -102,14 +102,17 @@ test('raises severity only as thresholds increase and groups failed attempts by 
   assert.equal(results[0].severity, 'critical');
 });
 
-test('groups unauthorized bursts by source and endpoint at high and critical thresholds', () => {
+test('classifies unauthorized bursts as warning, high, and critical at configured thresholds', () => {
   const warning = Array.from({ length: 10 }, (_, index) => event({
     eventType: 'api.unauthorized',
     subjectHash: 'burst-source',
     occurredAt: new Date(now - (9 - index) * 5_000).toISOString(),
   }));
   const warningResult = detectSecurityIndicators(warning, DEFAULT_SECURITY_RULES, now);
-  assert.equal(warningResult.some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'high'), true);
+  assert.equal(warningResult.some((result) =>
+    result.ruleId === 'unauthorized_request_burst' &&
+    result.severity === 'medium' &&
+    result.title === 'Unauthorized request warning'), true);
   assert.equal(detectSecurityIndicators(warning.slice(0, 9), DEFAULT_SECURITY_RULES, now)
     .some((result) => result.ruleId === 'unauthorized_request_burst'), false);
 
@@ -118,7 +121,8 @@ test('groups unauthorized bursts by source and endpoint at high and critical thr
     subjectHash: 'burst-source',
     occurredAt: new Date(now - (24 - index) * 10_000).toISOString(),
   }));
-  assert.equal(detectSecurityIndicators(high, DEFAULT_SECURITY_RULES, now).some((result) => result.severity === 'high'), true);
+  assert.equal(detectSecurityIndicators(high, DEFAULT_SECURITY_RULES, now)
+    .some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'high'), true);
 
   const critical = Array.from({ length: 50 }, (_, index) => event({
     eventType: 'api.unauthorized',
