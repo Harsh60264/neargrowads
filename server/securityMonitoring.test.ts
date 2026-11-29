@@ -7,6 +7,7 @@ import {
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  shouldNotifySecurityIndicator,
   validateSecurityRules,
   type SecuritySourceEvent,
 } from './securityMonitoring';
@@ -31,7 +32,16 @@ test('sanitizes security metadata and removes credentials and personal details',
     email: 'person@example.test',
     phone: '123456',
     recordCount: 24,
-  }), { route: 'leads', recordCount: 24 });
+    sourceIp: '203.0.113.12',
+    encryptedSourceIp: 'v1.encrypted.value',
+    maskedSourceIp: '203.0.113.0/24',
+    approximateLocation: { country: 'IN', city: 'Delhi', untrustedField: 'ignored' },
+  }), {
+    route: 'leads',
+    recordCount: 24,
+    maskedSourceIp: '203.0.113.0/24',
+    approximateLocation: { country: 'IN', city: 'Delhi' },
+  });
 });
 
 test('detection thresholds group only recent events and identify indicators, not attack claims', () => {
@@ -89,14 +99,16 @@ test('raises severity only as thresholds increase and groups failed attempts by 
   assert.equal(results[0].severity, 'critical');
 });
 
-test('groups unauthorized bursts into warning, high and critical rolling windows', () => {
+test('groups unauthorized bursts by source and endpoint at high and critical thresholds', () => {
   const warning = Array.from({ length: 10 }, (_, index) => event({
     eventType: 'api.unauthorized',
     subjectHash: 'burst-source',
     occurredAt: new Date(now - (9 - index) * 5_000).toISOString(),
   }));
   const warningResult = detectSecurityIndicators(warning, DEFAULT_SECURITY_RULES, now);
-  assert.equal(warningResult.some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'medium'), true);
+  assert.equal(warningResult.some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'high'), true);
+  assert.equal(detectSecurityIndicators(warning.slice(0, 9), DEFAULT_SECURITY_RULES, now)
+    .some((result) => result.ruleId === 'unauthorized_request_burst'), false);
 
   const high = Array.from({ length: 25 }, (_, index) => event({
     eventType: 'api.unauthorized',
@@ -111,6 +123,8 @@ test('groups unauthorized bursts into warning, high and critical rolling windows
     occurredAt: new Date(now - (49 - index) * 5_000).toISOString(),
   }));
   assert.equal(detectSecurityIndicators(critical, DEFAULT_SECURITY_RULES, now).some((result) => result.severity === 'critical'), true);
+  assert.equal(detectSecurityIndicators(critical.slice(0, 49), DEFAULT_SECURITY_RULES, now)
+    .some((result) => result.severity === 'critical'), false);
 });
 
 test('surfaces delegated privileged changes only when the audit actor is known non-owner', () => {
@@ -123,6 +137,21 @@ test('surfaces delegated privileged changes only when the audit actor is known n
   const alerts = results.filter((result) => result.ruleId === 'non_owner_privileged_change');
   assert.equal(alerts.length, 1);
   assert.match(alerts[0].summary, /not proof of misuse/);
+});
+
+test('notifies only configured alert types and detects explicitly confirmed vulnerabilities', () => {
+  const vulnerability = event({ eventType: 'security.vulnerability.confirmed' });
+  const alerts = detectSecurityIndicators([vulnerability], DEFAULT_SECURITY_RULES, now);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].ruleId, 'confirmed_security_vulnerability');
+  assert.equal(shouldNotifySecurityIndicator(alerts[0], DEFAULT_SECURITY_RULES), true);
+
+  const disabled = { ...DEFAULT_SECURITY_RULES, notifyConfirmedVulnerabilities: false };
+  assert.equal(detectSecurityIndicators([vulnerability], disabled, now).length, 0);
+  assert.equal(shouldNotifySecurityIndicator(
+    { ruleId: 'unauthorized_request_burst', severity: 'high' },
+    DEFAULT_SECURITY_RULES,
+  ), false);
 });
 
 test('requires Primary Owner or explicit view permission, with edit separately required for alert actions', () => {

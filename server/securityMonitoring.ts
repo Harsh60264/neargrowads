@@ -11,7 +11,13 @@ export interface SecurityRuleSettings {
   unauthorizedRequests60Seconds: number;
   unauthorizedRequests5MinutesHigh: number;
   unauthorizedRequests5MinutesCritical: number;
-  protectionMode: 'monitor';
+  protectionMode: 'monitor' | 'enforce';
+  notifyCriticalUnauthorizedSpikes: boolean;
+  notifyRepeatedFailedLogins: boolean;
+  notifyAutomaticBlocks: boolean;
+  notifyPrivilegedChanges: boolean;
+  notifyUnusualDataAccess: boolean;
+  notifyConfirmedVulnerabilities: boolean;
 }
 
 export interface SecuritySourceEvent {
@@ -48,6 +54,18 @@ export interface SecurityIndicator {
   lastSeenAt: string;
 }
 
+export function shouldNotifySecurityIndicator(
+  alert: Pick<SecurityIndicator, 'ruleId' | 'severity'>,
+  rules: SecurityRuleSettings,
+): boolean {
+  return (alert.ruleId === 'unauthorized_request_burst' &&
+      alert.severity === 'critical' && rules.notifyCriticalUnauthorizedSpikes) ||
+    (alert.ruleId.startsWith('repeated_failed_login') && rules.notifyRepeatedFailedLogins) ||
+    (alert.ruleId === 'non_owner_privileged_change' && rules.notifyPrivilegedChanges) ||
+    (alert.ruleId === 'unusual_bulk_lead_export' && rules.notifyUnusualDataAccess) ||
+    (alert.ruleId === 'confirmed_security_vulnerability' && rules.notifyConfirmedVulnerabilities);
+}
+
 export const DEFAULT_SECURITY_RULES: SecurityRuleSettings = Object.freeze({
   windowMinutes: 15,
   failedLogins: 5,
@@ -59,9 +77,18 @@ export const DEFAULT_SECURITY_RULES: SecurityRuleSettings = Object.freeze({
   unauthorizedRequests5MinutesHigh: 25,
   unauthorizedRequests5MinutesCritical: 50,
   protectionMode: 'monitor',
+  notifyCriticalUnauthorizedSpikes: true,
+  notifyRepeatedFailedLogins: true,
+  notifyAutomaticBlocks: true,
+  notifyPrivilegedChanges: true,
+  notifyUnusualDataAccess: true,
+  notifyConfirmedVulnerabilities: true,
 });
 
 export function securityMonitoringFailureMessage(status?: number, code?: string): string {
+  if (code === 'PGRST202' || code === '42883') {
+    return 'Persistent Security Protection is unavailable. Verify that the reviewed security protection migration is applied to the configured database.';
+  }
   if (code === 'PGRST205' || code === '42P01') {
     return 'The configured database does not expose the Security Monitoring schema. Verify the Supabase project and apply supabase/migrations/20261027130000_create_security_monitoring.sql, or refresh the PostgREST schema cache if it was already applied.';
   }
@@ -77,13 +104,28 @@ export function securityMonitoringFailureMessage(status?: number, code?: string)
   return 'Security Monitoring data is unavailable. Check the server database connection, schema and access configuration, then retry.';
 }
 
-const SECRET_KEY = /password|passwd|token|secret|api.?key|credential|cookie|authorization|jwt/i;
+const SECRET_KEY = /password|passwd|token|secret|api.?key|credential|cookie|authorization|jwt|source.?ip/i;
 const PII_KEY = /email|phone|mobile|address|name|message|contact/i;
 
 export function sanitizeSecurityDetails(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const safe: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'maskedSourceIp' && typeof raw === 'string' &&
+      (/^(?:\d{1,3}\.){3}0\/24$/.test(raw) || /^[0-9a-f:]+::\/64$/i.test(raw))) {
+      safe[key] = raw;
+      continue;
+    }
+    if (key === 'approximateLocation' && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const location = raw as Record<string, unknown>;
+      const sanitizedLocation: Record<string, string> = {};
+      for (const field of ['country', 'region', 'city']) {
+        const entry = location[field];
+        if (typeof entry === 'string' && entry.length <= 100) sanitizedLocation[field] = entry;
+      }
+      if (Object.keys(sanitizedLocation).length) safe[key] = sanitizedLocation;
+      continue;
+    }
     if (SECRET_KEY.test(key) || PII_KEY.test(key)) continue;
     if (typeof raw === 'string') safe[key.slice(0, 48)] = raw.slice(0, 160);
     else if (typeof raw === 'number' && Number.isFinite(raw)) safe[key.slice(0, 48)] = raw;
@@ -112,10 +154,25 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
   const critical = candidate.unauthorizedRequests5MinutesCritical === undefined
     ? DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesCritical
     : candidate.unauthorizedRequests5MinutesCritical;
+  const protectionMode = candidate.protectionMode === undefined
+    ? DEFAULT_SECURITY_RULES.protectionMode
+    : candidate.protectionMode;
   if (!Number.isInteger(sixty) || Number(sixty) < 2 || Number(sixty) > 500 ||
     !Number.isInteger(high) || Number(high) < 2 || Number(high) > 500 ||
     !Number.isInteger(critical) || Number(critical) < 2 || Number(critical) > 500 ||
-    Number(critical) < Number(high) || Number(high) < Number(sixty)) return undefined;
+    Number(critical) < Number(high) || Number(high) < Number(sixty) ||
+    (protectionMode !== 'monitor' && protectionMode !== 'enforce')) return undefined;
+  const notificationKeys = [
+    'notifyCriticalUnauthorizedSpikes',
+    'notifyRepeatedFailedLogins',
+    'notifyAutomaticBlocks',
+    'notifyPrivilegedChanges',
+    'notifyUnusualDataAccess',
+    'notifyConfirmedVulnerabilities',
+  ] as const;
+  if (notificationKeys.some((key) => candidate[key] !== undefined && typeof candidate[key] !== 'boolean')) return undefined;
+  const notificationSetting = (key: typeof notificationKeys[number]) =>
+    typeof candidate[key] === 'boolean' ? candidate[key] : DEFAULT_SECURITY_RULES[key];
   return {
     windowMinutes: Number(candidate.windowMinutes),
     failedLogins: Number(candidate.failedLogins),
@@ -132,7 +189,13 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
     unauthorizedRequests5MinutesCritical: Number.isInteger(candidate.unauthorizedRequests5MinutesCritical)
       ? Number(candidate.unauthorizedRequests5MinutesCritical)
       : DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesCritical,
-    protectionMode: 'monitor',
+    protectionMode,
+    notifyCriticalUnauthorizedSpikes: notificationSetting('notifyCriticalUnauthorizedSpikes'),
+    notifyRepeatedFailedLogins: notificationSetting('notifyRepeatedFailedLogins'),
+    notifyAutomaticBlocks: notificationSetting('notifyAutomaticBlocks'),
+    notifyPrivilegedChanges: notificationSetting('notifyPrivilegedChanges'),
+    notifyUnusualDataAccess: notificationSetting('notifyUnusualDataAccess'),
+    notifyConfirmedVulnerabilities: notificationSetting('notifyConfirmedVulnerabilities'),
   };
 }
 
@@ -206,7 +269,10 @@ export function detectSecurityIndicators(
 
   for (const [subject, events] of groupBy(
     recent.filter((event) => event.eventType === 'api.unauthorized'),
-    (event) => event.subjectHash || event.actorId || undefined,
+    (event) => {
+      const source = event.subjectHash || event.actorId;
+      return source ? `${source}:${event.route || 'unknown'}` : undefined;
+    },
   )) {
     const fiveMinuteEvents = events.filter((event) => eventTime(event) >= now - 5 * 60_000);
     const sixtySecondEvents = events.filter((event) => eventTime(event) >= now - 60_000);
@@ -214,7 +280,7 @@ export function detectSecurityIndicators(
     let windowLabel = '';
     let threshold = 0;
     if (sixtySecondEvents.length >= rules.unauthorizedRequests60Seconds) {
-      severity = 'medium';
+      severity = 'high';
       windowLabel = '60 seconds';
       threshold = rules.unauthorizedRequests60Seconds;
     }
@@ -260,6 +326,19 @@ export function detectSecurityIndicators(
       'Unusually large lead export', `A single export included ${Number(event.details?.recordCount)} records, meeting the configured ${rules.bulkLeadExportRecords}-record threshold.`,
       [event],
     ));
+  }
+
+  if (rules.notifyConfirmedVulnerabilities) {
+    for (const event of recent.filter((candidate) => candidate.eventType === 'security.vulnerability.confirmed')) {
+      indicators.push(indicator(
+        'confirmed_security_vulnerability',
+        event.id,
+        'critical',
+        'Confirmed security vulnerability',
+        'A security vulnerability was explicitly recorded as confirmed. Review its evidence and remediation status.',
+        [event],
+      ));
+    }
   }
 
   if (rules.alertNonOwnerPrivilegeChanges) {

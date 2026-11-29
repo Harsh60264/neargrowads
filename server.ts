@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createNetServer, isIP } from 'node:net';
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   createCashfreeAdminReadinessHandler,
   createCashfreeAvailabilityHandler,
@@ -182,6 +182,7 @@ import {
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  shouldNotifySecurityIndicator,
   validateSecurityRules,
   type SecurityAlertStatus,
   type SecurityRuleSettings,
@@ -242,8 +243,6 @@ const partnerLoginAttempts = new Map<string, number[]>();
 const partnerRecoveryAttempts = new Map<string, number[]>();
 const serviceEnquiryAttempts = new Map<string, number[]>();
 const serviceOrderAttempts = new Map<string, number[]>();
-const securityEventWriteAttempts = new Map<string, number[]>();
-const adminUnauthorizedBurstAttempts = new Map<string, number[]>();
 const SERVICE_ENQUIRY_WINDOW_MS = 60 * 1000;
 const SERVICE_ENQUIRY_MAX_ATTEMPTS = 5;
 let warnedAdminAccountMigrationMissing = false;
@@ -5182,6 +5181,18 @@ function adminApiModule(route: string): string {
   return /^[a-z-]{1,40}$/.test(module) ? module : 'other';
 }
 
+function adminApiEndpoint(route: string): string {
+  const stableSegments = route.split('/').filter(Boolean).filter((segment) =>
+    !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(segment) && !/^\d+$/.test(segment));
+  const endpoint = stableSegments.slice(0, 2).join('-')
+    .toLowerCase()
+    .replace(/[^a-z-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  return /^[a-z-]{1,40}$/.test(endpoint) ? endpoint : 'other';
+}
+
 function maskSourceIp(value: string): string | undefined {
   if (!value) return undefined;
   if (isIP(value) === 4) {
@@ -5194,6 +5205,37 @@ function maskSourceIp(value: string): string | undefined {
     return `${groups.join(':')}::/64`;
   }
   return undefined;
+}
+
+function sourceIpEncryptionKey(): Buffer {
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret || secret.length < 32) throw new Error('ADMIN_SESSION_SECRET is unavailable for source IP encryption.');
+  return createHmac('sha256', secret).update('security-source-ip-v1').digest();
+}
+
+function encryptSourceIp(value: string): string | undefined {
+  if (!value || isIP(value) === 0) return undefined;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', sourceIpEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${ciphertext.toString('base64url')}`;
+}
+
+function decryptSourceIp(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const [version, encodedIv, encodedTag, encodedCiphertext, extra] = value.split('.');
+  if (version !== 'v1' || !encodedIv || !encodedTag || !encodedCiphertext || extra) return undefined;
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', sourceIpEncryptionKey(), Buffer.from(encodedIv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(encodedCiphertext, 'base64url')),
+      decipher.final(),
+    ]).toString('utf8');
+    return isIP(plaintext) ? plaintext : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function describeRequestUserAgent(userAgent: string): Record<string, unknown> {
@@ -5213,33 +5255,80 @@ function describeRequestUserAgent(userAgent: string): Record<string, unknown> {
         : /mac os/.test(ua) ? 'macOS'
           : /linux/.test(ua) ? 'Linux'
             : 'Other';
-  result.suspectedAutomatedTraffic = /bot|crawler|spider|headless|phantom|selenium|playwright|puppeteer/i.test(userAgent);
+  result.suspectedAutomatedTraffic = /bot|crawler|spider|headless|phantom|selenium|playwright|puppeteer|python-requests|curl\/|wget\//i.test(userAgent);
   return result;
 }
 
 function recordSecurityEventSafely(input: SecurityEventInput): void {
-  const details = input.details || {};
-  const sourceKey = typeof details.sourceHash === 'string'
-    ? details.sourceHash
-    : input.subjectHash;
-  if (sourceKey) {
-    const now = Date.now();
-    const recent = (securityEventWriteAttempts.get(sourceKey) || []).filter((time) => now - time < 60_000);
-    if (recent.length >= 300) return;
-    recent.push(now);
-    securityEventWriteAttempts.set(sourceKey, recent);
-    if (securityEventWriteAttempts.size > 10_000) {
-      for (const [key, timestamps] of securityEventWriteAttempts) {
-        if (!timestamps.some((time) => now - time < 60_000)) securityEventWriteAttempts.delete(key);
-        if (securityEventWriteAttempts.size <= 8_000) break;
-      }
-    }
-  }
   void writeSecurityEvent(input).catch((error: unknown) => {
     console.error('[NearGrow Ads] Security event persistence failed.', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
     });
   });
+}
+
+async function sendOwnerSecurityNotification({
+  dedupeKey,
+  title,
+  summary,
+  alreadyClaimed = false,
+}: {
+  dedupeKey: string;
+  title: string;
+  summary: string;
+  alreadyClaimed?: boolean;
+}): Promise<void> {
+  try {
+    if (!alreadyClaimed) {
+      const claimed = await readSupabaseJson<boolean>(await supabaseAdminRequest(
+        'rest/v1/rpc/claim_security_notification',
+        {
+          method: 'POST',
+          body: JSON.stringify({ p_notification_key: dedupeKey, p_min_interval_seconds: 900 }),
+        },
+      ));
+      if (!claimed) return;
+    }
+
+    const ownerRows = await readSupabaseJson<Array<{ email?: unknown }>>(await supabaseAdminRequest(
+      'rest/v1/admin_users?select=email&is_primary_owner=eq.true&status=eq.active&limit=1',
+      { signal: AbortSignal.timeout(2500) },
+    ));
+    const recipient = ownerRows[0]?.email;
+    const apiKey = process.env.RESEND_API_KEY || '';
+    const from = process.env.ADMIN_INVITATION_EMAIL_FROM || '';
+    if (typeof recipient !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient) ||
+      !apiKey || !from || /[\r\n]/.test(from)) {
+      console.error('[NearGrow Ads] Security notification delivery is not configured for the Primary Owner.');
+      return;
+    }
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [recipient],
+        subject: `NearGrow Ads security alert: ${title.replace(/[\r\n]/g, ' ').slice(0, 120)}`,
+        text: `${title}\n\n${summary.slice(0, 2000)}\n\nReview this incident in the Security Monitoring Center.`,
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      console.error('[NearGrow Ads] Security owner notification delivery failed.', { status: response.status });
+      return;
+    }
+    await response.text();
+  } catch (error) {
+    console.error('[NearGrow Ads] Security owner notification delivery failed.', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+      databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+    });
+  }
 }
 
 async function reauthenticateAdmin(identity: AdminIdentity, password: unknown): Promise<string | undefined> {
@@ -6361,14 +6450,19 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
   app.use('/api/admin', async (req: Request, res: Response, next) => {
     res.setHeader('Cache-Control', 'no-store');
+    const requestId = randomUUID();
+    res.setHeader('X-Request-ID', requestId);
+    res.locals.securityRequestId = requestId;
     if (req.path !== '/login') {
       res.once('finish', () => {
         if (res.statusCode !== 401 && res.statusCode !== 403) return;
+        if (res.locals.securityEventRecorded === true) return;
         const identity = currentAdmin(res);
         const sourceIp = req.ip || req.socket.remoteAddress || '';
-        const country = req.get('x-vercel-ip-country');
-        const region = req.get('x-vercel-ip-country-region');
-        const city = req.get('x-vercel-ip-city');
+        const trustedVercelMetadata = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+        const country = trustedVercelMetadata ? req.get('x-vercel-ip-country') : undefined;
+        const region = trustedVercelMetadata ? req.get('x-vercel-ip-country-region') : undefined;
+        const city = trustedVercelMetadata ? req.get('x-vercel-ip-city') : undefined;
         const userAgent = req.get('user-agent') || '';
         recordSecurityEventSafely({
           eventType: 'api.unauthorized',
@@ -6389,17 +6483,9 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
               ...(city ? { city } : {}),
             },
             ...describeRequestUserAgent(userAgent),
+            requestCorrelationId: requestId,
           },
         });
-        void supabaseAdminRequest('rest/v1/rpc/consume_security_rate_limit', {
-          method: 'POST',
-          body: JSON.stringify({
-            p_source_hash: securityPseudonym(sourceIp),
-            p_endpoint_key: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
-            p_limit: 100,
-            p_window_seconds: 300,
-          }),
-        }).catch(() => undefined);
       });
     }
     const authExemptPaths = ['/login', '/session', '/activity', '/logout', '/auth/recovery', '/auth/complete'];
@@ -6416,39 +6502,91 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         const sourceIp = req.ip || req.socket.remoteAddress || '';
         const sourceHash = securityPseudonym(sourceIp);
         const module = adminApiModule(req.path);
-        const burstKey = sourceHash ? `${sourceHash}:${module}` : `unknown:${module}`;
-        const now = Date.now();
-        const recent = (adminUnauthorizedBurstAttempts.get(burstKey) || [])
-          .filter((timestamp) => now - timestamp < 60_000);
-        recent.push(now);
-        adminUnauthorizedBurstAttempts.set(burstKey, recent);
-        if (adminUnauthorizedBurstAttempts.size > 10_000) {
-          for (const [key, timestamps] of adminUnauthorizedBurstAttempts) {
-            if (!timestamps.some((timestamp) => now - timestamp < 60_000)) {
-              adminUnauthorizedBurstAttempts.delete(key);
-            }
-            if (adminUnauthorizedBurstAttempts.size <= 8_000) break;
+        const endpoint = adminApiEndpoint(req.path);
+        const userAgent = req.get('user-agent') || '';
+        const requestMetadata = describeRequestUserAgent(userAgent);
+        const trustedVercelMetadata = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+        const country = trustedVercelMetadata ? req.get('x-vercel-ip-country') : undefined;
+        const region = trustedVercelMetadata ? req.get('x-vercel-ip-country-region') : undefined;
+        const city = trustedVercelMetadata ? req.get('x-vercel-ip-city') : undefined;
+
+        try {
+          if (!sourceHash) throw new Error('The request source could not be pseudonymized.');
+          const protectionResponse = await supabaseAdminRequest('rest/v1/rpc/consume_security_rate_limit', {
+            method: 'POST',
+            signal: AbortSignal.timeout(3000),
+            body: JSON.stringify({
+              p_source_hash: sourceHash,
+              p_endpoint_key: endpoint,
+              p_route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
+              p_method: req.method,
+              p_masked_source_ip: maskSourceIp(sourceIp) || null,
+              p_encrypted_source_ip: encryptSourceIp(sourceIp) || null,
+              p_country: country || null,
+              p_region: region || null,
+              p_city: city || null,
+              p_user_agent: userAgent.slice(0, 200),
+              p_device_type: requestMetadata.deviceType,
+              p_browser: requestMetadata.browser,
+              p_operating_system: requestMetadata.operatingSystem,
+              p_suspected_automation: requestMetadata.suspectedAutomatedTraffic === true,
+              p_request_id: requestId,
+            }),
+          });
+          const outcomes = await readSupabaseJson<Array<{
+            allowed: boolean;
+            retry_after_seconds: number;
+            protection_mode: 'monitor' | 'enforce';
+            notification_type: 'automatic_block' | 'critical_unauthorized' | null;
+          }>>(protectionResponse);
+          const outcome = outcomes[0];
+          if (!outcome || typeof outcome.allowed !== 'boolean') {
+            throw new Error('Persistent rate limiting returned an invalid decision.');
           }
-        }
-        if (recent.length >= 10) {
+          res.locals.securityEventRecorded = true;
+          if (outcome.notification_type === 'automatic_block') {
+            await sendOwnerSecurityNotification({
+              dedupeKey: `automatic-block:${sourceHash}`,
+              title: 'Automated unauthorized traffic temporarily blocked',
+              summary: 'The shared protection rule temporarily restricted a source after a critical unauthorized-request threshold and corroborating automation indicators.',
+              alreadyClaimed: true,
+            });
+          } else if (outcome.notification_type === 'critical_unauthorized') {
+            await sendOwnerSecurityNotification({
+              dedupeKey: `critical-unauthorized:${sourceHash}:${endpoint}`,
+              title: 'Critical unauthorized request spike',
+              summary: `A pseudonymous source reached the critical threshold while targeting the ${endpoint} API route. A 401 alone is not proof of an attack.`,
+              alreadyClaimed: true,
+            });
+          }
+          res.setHeader('X-Request-ID', requestId);
+          if (!outcome.allowed) {
+            res.setHeader('Retry-After', String(Math.max(1, Math.min(86_400, outcome.retry_after_seconds || 300))));
+            res.status(429).json({
+              code: 'SECURITY_RATE_LIMITED',
+              message: 'Unauthorized admin requests are temporarily restricted. Reauthenticate or wait before retrying.',
+            });
+            return;
+          }
+        } catch (error) {
+          console.error('[NearGrow Ads] Persistent admin protection could not make a safe decision.', {
+            requestId,
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+            databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+            databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+          });
           recordSecurityEventSafely({
-            eventType: 'api.rate_limited',
-            severity: recent.length >= 50 ? 'critical'
-              : recent.length >= 25 ? 'high'
-                : 'medium',
+            eventType: 'security.protection.store_unavailable',
+            severity: 'high',
             subjectHash: sourceHash,
             route: module,
-            statusCode: 429,
-            details: {
-              route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
-              method: req.method,
-              sourceHash,
-              requestCount60Seconds: recent.length,
-              protectionMode: 'monitor',
-            },
+            details: { requestCorrelationId: requestId, databaseUnavailable: true },
           });
-          res.setHeader('Retry-After', '60');
-          res.status(429).json({ message: 'Too many unauthorized admin requests. Reauthenticate or wait before retrying.' });
+          res.setHeader('Retry-After', '30');
+          res.status(503).json({
+            code: 'SECURITY_PROTECTION_UNAVAILABLE',
+            message: 'Protected admin access is temporarily unavailable because shared security protection could not be verified.',
+          });
           return;
         }
         res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
@@ -6466,7 +6604,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         req.path === '/security-monitoring/rules' ||
         req.path === '/security-monitoring/protection' ||
         /^\/security-monitoring\/sources\/[^/]+$/.test(req.path) ||
-        /^\/security-monitoring\/alerts\/[^/]+$/.test(req.path)) {
+        /^\/security-monitoring\/alerts\/[^/]+(?:\/notes)?$/.test(req.path)) {
         const action = (req.path === '/security-monitoring' ||
           req.path === '/security-monitoring/website-activity' ||
           req.path === '/security-monitoring/protection') && req.method === 'GET' ? 'view' : 'edit';
@@ -11658,6 +11796,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
   app.get('/api/admin/security-monitoring', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
+    const mayViewFullSourceIp = currentAdmin(res)?.isPrimaryOwner === true;
     const page = Number(req.query.eventPage || 1);
     const alertPage = Number(req.query.alertPage || 1);
     const pageSize = 50;
@@ -11697,15 +11836,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       );
       const rules = validateSecurityRules(rulesRows[0]?.settings);
       if (!rules) throw new Error('Security detection rules are missing or invalid.');
-      await tableRows<unknown>('rest/v1/rpc/prune_expired_security_events', {
-        method: 'POST',
-        body: JSON.stringify({ p_retention_days: 180, p_batch_size: 500 }),
-      });
 
       const detectionStart = new Date(Date.now() - Math.max(rules.windowMinutes, 24 * 60) * 60_000).toISOString();
       const detectionParams = new URLSearchParams({
         select: 'id,event_type,occurred_at,actor_id,subject_hash,route,status_code,details',
-        event_type: 'in.(auth.login.failed,api.unauthorized)',
+        event_type: 'in.(auth.login.failed,api.unauthorized,security.vulnerability.confirmed)',
         occurred_at: `gte.${detectionStart}`,
         order: 'occurred_at.desc,id.desc',
         limit: '5000',
@@ -11714,18 +11849,21 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         `rest/v1/security_events?${detectionParams}`,
       );
       const unauthorizedDetectionEvents = detectionEvents.filter((event) => event.event_type === 'api.unauthorized');
+      const liveSourceStart = Date.now() - 15 * 60_000;
       const threatSourceGroups = new Map<string, Array<Record<string, unknown>>>();
-      unauthorizedDetectionEvents.forEach((event) => {
-        const source = typeof event.subject_hash === 'string'
-          ? event.subject_hash
-          : typeof event.details === 'object' && event.details && typeof (event.details as Record<string, unknown>).sourceHash === 'string'
-            ? String((event.details as Record<string, unknown>).sourceHash)
-            : '';
-        if (!source) return;
-        const group = threatSourceGroups.get(source) || [];
-        group.push(event);
-        threatSourceGroups.set(source, group);
-      });
+      unauthorizedDetectionEvents
+        .filter((event) => Date.parse(String(event.occurred_at)) >= liveSourceStart)
+        .forEach((event) => {
+          const source = typeof event.subject_hash === 'string'
+            ? event.subject_hash
+            : typeof event.details === 'object' && event.details && typeof (event.details as Record<string, unknown>).sourceHash === 'string'
+              ? String((event.details as Record<string, unknown>).sourceHash)
+              : '';
+          if (!source) return;
+          const group = threatSourceGroups.get(source) || [];
+          group.push(event);
+          threatSourceGroups.set(source, group);
+        });
       const threatSources = [...threatSourceGroups.entries()].map(([sourceHash, sourceEvents]) => {
         const ordered = [...sourceEvents].sort((left, right) =>
           Date.parse(String(left.occurred_at)) - Date.parse(String(right.occurred_at)));
@@ -11757,7 +11895,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         .map(([country, count]) => ({ country, count }))
         .sort((left, right) => right.count - left.count);
       const endpointCounter = new Map<string, { count: number; unauthorizedCount: number }>();
-      for (const event of detectionEvents) {
+      for (const event of unauthorizedDetectionEvents) {
         const route = typeof event.route === 'string' ? event.route : 'unknown';
         const details = typeof event.details === 'object' && event.details
           ? event.details as Record<string, unknown>
@@ -11852,6 +11990,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
             severity: indicator.severity,
             details: { ruleId: indicator.ruleId, alertId: created[0].id },
           });
+          if (shouldNotifySecurityIndicator(indicator, rules)) {
+            await sendOwnerSecurityNotification({
+              dedupeKey: `alert:${String(created[0].id)}`,
+              title: indicator.title,
+              summary: indicator.summary,
+            });
+          }
         } else {
           const wasResolved = existing.status === 'resolved';
           const updateQuery = new URLSearchParams({ id: `eq.${String(existing.id)}` });
@@ -11871,11 +12016,20 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           });
           await readSupabaseJson<unknown>(updateResponse);
           existing.status = wasResolved ? 'new' : existing.status;
-          if (wasResolved) recordSecurityEventSafely({
-            eventType: 'security.alert.reopened',
-            severity: indicator.severity,
-            details: { ruleId: indicator.ruleId, alertId: existing.id },
-          });
+          if (wasResolved) {
+            recordSecurityEventSafely({
+              eventType: 'security.alert.reopened',
+              severity: indicator.severity,
+              details: { ruleId: indicator.ruleId, alertId: existing.id },
+            });
+            if (shouldNotifySecurityIndicator(indicator, rules)) {
+              await sendOwnerSecurityNotification({
+                dedupeKey: `alert:${String(existing.id)}`,
+                title: indicator.title,
+                summary: indicator.summary,
+              });
+            }
+          }
         }
       }
 
@@ -11907,7 +12061,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         expires_at: `gt.${new Date().toISOString()}`,
       });
       const alertParams = new URLSearchParams({
-        select: 'id,rule_id,severity,status,title,summary,event_ids,first_seen_at,last_seen_at,acknowledged_by,acknowledged_at,resolved_by,resolved_at',
+        select: `id,rule_id,severity,status,title,summary,event_ids,first_seen_at,last_seen_at,acknowledged_by,acknowledged_at,resolved_by,resolved_at${mayViewFullSourceIp ? ',investigation_notes' : ''}`,
         order: 'last_seen_at.desc,id.desc',
         limit: String(pageSize),
         offset: String(securityEventPageOffset(alertPage, pageSize)),
@@ -11918,7 +12072,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
       const [
         totalEvents, failedLogins, unauthorizedRequests, activeSessions, alertCount, eventTotal, filteredAlertTotal,
-        events, alerts, recentAccessChanges,
+        events, alerts, recentAccessChanges, securityWindowStats,
       ] = await Promise.all([
         countFrom(`rest/v1/security_monitoring_feed?select=id&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
         countFrom(`rest/v1/security_events?select=id&event_type=eq.auth.login.failed&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
@@ -11930,6 +12084,12 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         tableRows<Array<Record<string, unknown>>>(`rest/v1/security_monitoring_feed?${eventParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/security_alerts?${alertParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/admin_audit_logs?${accessParams}`),
+        readSupabaseJson<Array<{
+          window_key: string;
+          unauthorized_requests: number;
+          failed_logins: number;
+          rate_limited_requests: number;
+        }>>(await supabaseAdminRequest('rest/v1/rpc/get_security_window_counts', { method: 'POST', body: '{}' })),
       ]);
       const recentAccessActorReferences = await readAdminIdentityReferences(
         recentAccessChanges.map((event) => String(event.actor_id || '')).filter(Boolean),
@@ -11963,10 +12123,24 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           actorId: event.actor_id,
           route: event.route,
           statusCode: event.status_code,
-          details: sanitizeSecurityDetails(event.details),
+          details: {
+            ...sanitizeSecurityDetails(event.details),
+            ...(mayViewFullSourceIp && typeof event.details === 'object' && event.details
+              ? (() => {
+                const sourceIp = decryptSourceIp((event.details as Record<string, unknown>).encryptedSourceIp);
+                return sourceIp ? { sourceIp } : {};
+              })()
+              : {}),
+          },
           occurredAt: event.occurred_at,
         })),
         counters: { totalEvents, failedLogins, unauthorizedRequests, suspiciousAlerts: alertCount, activeSessions },
+        securityWindowStats: securityWindowStats.map((row) => ({
+          window: row.window_key,
+          unauthorizedRequests: row.unauthorized_requests,
+          failedLogins: row.failed_logins,
+          rateLimitedRequests: row.rate_limited_requests,
+        })),
         alerts,
         alertPage,
         alertTotal: filteredAlertTotal,
@@ -12011,6 +12185,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       return;
     }
     try {
+      if (rules.protectionMode === 'enforce') {
+        await readSupabaseJson<Array<Record<string, unknown>>>(
+          await supabaseAdminRequest('rest/v1/rpc/get_security_window_counts', { method: 'POST', body: '{}' }),
+        );
+      }
       const actor = currentAdmin(res)!;
       const response = await supabaseAdminRequest('rest/v1/rpc/save_security_detection_rules', {
         method: 'POST',
@@ -12025,22 +12204,45 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     } catch (error) {
       console.error('[NearGrow Ads] Security detection rules could not be saved.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
       });
-      res.status(503).json({ message: 'Security detection rules could not be saved.' });
+      res.status(rules.protectionMode === 'enforce' ? 409 : 503).json({
+        message: rules.protectionMode === 'enforce'
+          ? 'Enforcement cannot be enabled until persistent protection storage is verified and available.'
+          : 'Security detection rules could not be saved.',
+      });
     }
   });
 
   app.get('/api/admin/security-monitoring/protection', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     try {
-      const blocks = await readSupabaseJson<Array<Record<string, unknown>>>(
-        await supabaseAdminRequest(
-          'rest/v1/security_blocked_sources?active=eq.true&order=blocked_at.desc&select=id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at',
-        ),
-      );
+      const blockQuery = new URLSearchParams({
+        active: 'eq.true',
+        expires_at: `gt.${new Date().toISOString()}`,
+        order: 'expires_at.asc',
+        select: 'id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at',
+      });
+      const [blocks, ruleRows] = await Promise.all([
+        readSupabaseJson<Array<Record<string, unknown>>>(await supabaseAdminRequest(
+          `rest/v1/security_blocked_sources?${blockQuery}`,
+        )),
+        readSupabaseJson<Array<{ settings?: unknown }>>(await supabaseAdminRequest(
+          'rest/v1/security_detection_rules?select=settings&id=eq.default&limit=1',
+        )),
+      ]);
+      const currentRules = validateSecurityRules(ruleRows[0]?.settings);
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ protectionMode: 'monitor', blocks });
+      res.json({
+        protectionMode: currentRules?.protectionMode || 'monitor',
+        automaticProtectionEnabled: currentRules?.protectionMode === 'enforce',
+        blocks,
+      });
     } catch (error) {
+      console.error('[NearGrow Ads] Persistent protection status could not be loaded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
       res.status(503).json({
         message: 'Persistent protection storage is not available. Apply the reviewed security protection migration first.',
       });
@@ -12053,41 +12255,58 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
     const durationMinutes = Number(req.body?.durationMinutes);
     if (!/^[a-f0-9]{64}$/i.test(sourceHash) || reason.length < 3 ||
-      !Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 1440) {
-      res.status(400).json({ message: 'Provide a valid pseudonymous source, review reason and temporary duration from 5 to 1440 minutes.' });
+      ![5, 15, 60, 1440].includes(durationMinutes)) {
+      res.status(400).json({ message: 'Choose a valid source, review reason, and temporary duration of 5 minutes, 15 minutes, 1 hour, or 24 hours.' });
+      return;
+    }
+    const requestSourceHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
+    if (requestSourceHash && requestSourceHash === sourceHash.toLowerCase()) {
+      res.status(409).json({ message: 'You cannot block the source address currently used for this owner action.' });
       return;
     }
     try {
       const actor = currentAdmin(res)!;
-      const expiresAt = new Date(Date.now() + durationMinutes * 60_000).toISOString();
-      const response = await supabaseAdminRequest(
-        'rest/v1/security_blocked_sources?select=id,source_hash,reason,mode,blocked_at,expires_at',
-        {
-          method: 'POST',
-          headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({
-            source_hash: sourceHash.toLowerCase(),
-            reason,
-            mode: 'temporary',
-            blocked_by: actor.id,
-            blocked_at: new Date().toISOString(),
-            expires_at: expiresAt,
-            active: true,
-          }),
-        },
-      );
-      const blocks = await readSupabaseJson<Array<Record<string, unknown>>>(response);
-      recordSecurityEventSafely({
-        eventType: 'security.source.blocked',
-        severity: 'high',
-        actorId: actor.id,
-        subjectHash: sourceHash.toLowerCase(),
-        route: 'security-monitoring',
-        details: { monitoringOnly: true, durationMinutes, reason },
+      const evidenceQuery = new URLSearchParams({
+        select: 'details',
+        event_type: 'eq.api.unauthorized',
+        subject_hash: `eq.${sourceHash.toLowerCase()}`,
+        order: 'occurred_at.desc',
+        limit: '1',
       });
+      const evidenceRows = await readSupabaseJson<Array<{ details?: Record<string, unknown> }>>(
+        await supabaseAdminRequest(`rest/v1/security_events?${evidenceQuery}`),
+      );
+      const latestDetails = evidenceRows[0]?.details || {};
+      const location = latestDetails.approximateLocation &&
+        typeof latestDetails.approximateLocation === 'object'
+        ? latestDetails.approximateLocation as Record<string, unknown>
+        : {};
+      const result = await readSupabaseJson<{ block?: Record<string, unknown> }>(
+        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block', {
+          method: 'POST',
+          body: JSON.stringify({
+            p_action: 'block',
+            p_source_hash: sourceHash.toLowerCase(),
+            p_reason: reason,
+            p_duration_minutes: durationMinutes,
+            p_actor_id: actor.id,
+            p_masked_source_ip: typeof latestDetails.maskedSourceIp === 'string' ? latestDetails.maskedSourceIp : null,
+            p_country: typeof location.country === 'string' ? location.country : null,
+          }),
+        }),
+      );
       res.setHeader('Cache-Control', 'no-store');
-      res.status(201).json({ protectionMode: 'monitor', block: blocks[0] });
+      res.status(201).json({
+        action: 'block',
+        block: result.block,
+        message: 'The exact pseudonymous source was temporarily blocked. Automatic threshold enforcement remains controlled by the owner-selected protection mode.',
+      });
     } catch (error) {
+      console.error('[NearGrow Ads] The owner temporary source block could not be recorded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
       res.status(503).json({
         message: 'The temporary block could not be recorded. Persistent protection storage is unavailable.',
       });
@@ -12103,29 +12322,26 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     try {
       const actor = currentAdmin(res)!;
-      await supabaseAdminRequest(
-        `rest/v1/security_blocked_sources?source_hash=eq.${sourceHash.toLowerCase()}&active=eq.true`,
-        {
-          method: 'PATCH',
-          headers: { Prefer: 'return=minimal' },
+      const result = await readSupabaseJson<{ changed?: boolean }>(
+        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block', {
+          method: 'POST',
           body: JSON.stringify({
-            active: false,
-            unblocked_by: actor.id,
-            unblocked_at: new Date().toISOString(),
+            p_action: 'unblock',
+            p_source_hash: sourceHash.toLowerCase(),
+            p_reason: 'Owner requested source unblock',
+            p_duration_minutes: null,
+            p_actor_id: actor.id,
           }),
-        },
-      ).then((response) => readSupabaseJson<unknown>(response));
-      recordSecurityEventSafely({
-        eventType: 'security.source.unblocked',
-        severity: 'medium',
-        actorId: actor.id,
-        subjectHash: sourceHash.toLowerCase(),
-        route: 'security-monitoring',
-        details: { monitoringOnly: true },
-      });
+        }),
+      );
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ protectionMode: 'monitor', unblocked: true });
+      res.json({ action: 'unblock', changed: result.changed === true });
     } catch (error) {
+      console.error('[NearGrow Ads] The owner source unblock could not be recorded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
       res.status(503).json({
         message: 'The source could not be unblocked. Persistent protection storage is unavailable.',
       });
@@ -12157,6 +12373,48 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       res.status(503).json({ message: 'The alert status could not be updated.' });
+    }
+  });
+
+  app.post('/api/admin/security-monitoring/alerts/:id/notes', async (req: Request, res: Response): Promise<void> => {
+    if (!requireOwner(req, res)) return;
+    const alertId = req.params.id;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(alertId)) {
+      res.status(400).json({ message: 'Provide a valid security incident ID.' });
+      return;
+    }
+    const rawNote = typeof req.body?.note === 'string' ? req.body.note : '';
+    const note = rawNote
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+      .replace(/\b(password|passwd|token|secret|api[\s_-]?key|cookie|authorization)\b\s*[:=]\s*([^\s,;]+)/gi, '$1=[redacted]')
+      .trim();
+    if (note.length < 3 || note.length > 1000) {
+      res.status(400).json({ message: 'Enter an investigation note between 3 and 1000 characters. Do not include credentials or raw request payloads.' });
+      return;
+    }
+    try {
+      const actor = currentAdmin(res)!;
+      const alert = await readSupabaseJson<Record<string, unknown> | null>(
+        await supabaseAdminRequest('rest/v1/rpc/add_security_alert_note', {
+          method: 'POST',
+          body: JSON.stringify({ p_alert_id: alertId, p_note: note, p_actor_id: actor.id }),
+        }),
+      );
+      if (!alert) {
+        res.status(404).json({ message: 'The security incident could not be found.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ alert });
+    } catch (error) {
+      console.error('[NearGrow Ads] Security incident note could not be recorded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({ message: 'The investigation note could not be saved.' });
     }
   });
 

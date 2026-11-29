@@ -13,6 +13,7 @@ import { AdminMascotSettings } from './AdminMascotSettings';
 import { AdminLeadExport } from './AdminLeadExport';
 import { AdminSecurityMonitoring } from './AdminSecurityMonitoring';
 import { AdminDeliveryTeam, DeliveryTeamOverviewWidget, type DeliveryTeamOverview } from './AdminDeliveryTeam';
+import { retryAfterSeconds } from './deliveryTeamApi';
 import type { SiteContent } from '../../data/siteContent';
 import {
   ArrowLeft,
@@ -201,10 +202,13 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const [initialSessionCheckFailed, setInitialSessionCheckFailed] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [protectionRateLimited, setProtectionRateLimited] = useState(false);
+  const [leadsAccessDenied, setLeadsAccessDenied] = useState(false);
   const [leads, setLeads] = useState<AdminLead[]>([]);
   const [deliveryTeamOverview, setDeliveryTeamOverview] = useState<DeliveryTeamOverview | null>(null);
   const [deliveryTeamOverviewError, setDeliveryTeamOverviewError] = useState('');
+  const [deliveryTeamOverviewAccessDenied, setDeliveryTeamOverviewAccessDenied] = useState(false);
   const deliveryTeamRefreshRef = useRef<() => Promise<void>>(async () => undefined);
+  const protectionRateLimitTimer = useRef<number | null>(null);
   const [refreshingDeliveryTeam, setRefreshingDeliveryTeam] = useState(false);
   const [deliveryPartnerProfileOpen, setDeliveryPartnerProfileOpen] = useState(false);
   const [storage, setStorage] = useState<LeadStorage | null>(null);
@@ -237,6 +241,24 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const leadsRequest = useRef<Promise<void> | null>(null);
   const navigate = onNavigate || ((path: string) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
   sessionAuthenticated.current = Boolean(session?.authenticated);
+  const handleProtectionRateLimited = useCallback((retrySeconds?: number) => {
+    setProtectionRateLimited(true);
+    if (protectionRateLimitTimer.current !== null) window.clearTimeout(protectionRateLimitTimer.current);
+    const wait = Math.max(1, Math.min(86_400, retrySeconds || 60));
+    protectionRateLimitTimer.current = window.setTimeout(() => {
+      protectionRateLimitTimer.current = null;
+      setProtectionRateLimited(false);
+    }, wait * 1000);
+  }, []);
+  const clearProtectionRateLimit = useCallback(() => {
+    if (protectionRateLimitTimer.current !== null) window.clearTimeout(protectionRateLimitTimer.current);
+    protectionRateLimitTimer.current = null;
+    setProtectionRateLimited(false);
+  }, []);
+
+  useEffect(() => () => {
+    if (protectionRateLimitTimer.current !== null) window.clearTimeout(protectionRateLimitTimer.current);
+  }, []);
 
   useEffect(() => {
     if (!mobileNavOpen) {
@@ -284,6 +306,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
         if (response.status === 401) {
           setSessionExpired(true);
           broadcastAdminSessionEvent('expired');
+          return;
+        }
+        if (response.status === 403) {
+          setLeadsAccessDenied(true);
+          setLeads([]);
           return;
         }
         if (!response.ok) throw new Error(await responseMessage(response));
@@ -379,21 +406,39 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   ));
 
   useEffect(() => {
-    if (!session?.authenticated || sessionExpired || !canViewDeliveryTeam) {
+    if (!session?.authenticated || sessionExpired || protectionRateLimited ||
+      deliveryTeamOverviewAccessDenied || !canViewDeliveryTeam) {
       setDeliveryTeamOverview(null);
-      setDeliveryTeamOverviewError('');
+      if (!protectionRateLimited) setDeliveryTeamOverviewError('');
       return;
     }
     let active = true;
     let requestPending = false;
+    let timer: number | undefined;
+    const controller = new AbortController();
     const loadOverview = async () => {
-      if (requestPending) return;
+      if (!active || controller.signal.aborted || requestPending) return;
       requestPending = true;
       try {
-        const response = await fetch('/api/admin/delivery-team/overview', { credentials: 'same-origin' });
+        const response = await fetch('/api/admin/delivery-team/overview', {
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
         if (response.status === 401) {
           setSessionExpired(true);
           broadcastAdminSessionEvent('expired');
+          return;
+        }
+        if (response.status === 403) {
+          setDeliveryTeamOverviewAccessDenied(true);
+          setDeliveryTeamOverviewError('Your account does not have permission to access Delivery Team data.');
+          if (timer !== undefined) window.clearInterval(timer);
+          return;
+        }
+        if (response.status === 429) {
+          setDeliveryTeamOverviewError('Delivery Team requests are temporarily rate-limited.');
+          if (timer !== undefined) window.clearInterval(timer);
+          handleProtectionRateLimited(retryAfterSeconds(response.headers.get('Retry-After')));
           return;
         }
         if (!response.ok) throw new Error(await responseMessage(response));
@@ -404,7 +449,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           setDeliveryTeamOverviewError('');
         }
       } catch (requestError) {
-        if (active) {
+        if (active && !(requestError instanceof DOMException && requestError.name === 'AbortError')) {
           setDeliveryTeamOverviewError(requestError instanceof Error
             ? requestError.message
             : 'Delivery Team activity could not be loaded.');
@@ -414,21 +459,22 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       }
     };
     void loadOverview();
-    const timer = window.setInterval(() => void loadOverview(), 30_000);
+    timer = window.setInterval(() => void loadOverview(), 30_000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      controller.abort();
+      if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [session?.authenticated, sessionExpired, canViewDeliveryTeam]);
+  }, [session?.authenticated, sessionExpired, protectionRateLimited, deliveryTeamOverviewAccessDenied, canViewDeliveryTeam, handleProtectionRateLimited]);
 
   useEffect(() => {
-    if (!session?.authenticated || sessionExpired || !canViewLeads || section !== 'leads') return;
+    if (!session?.authenticated || sessionExpired || leadsAccessDenied || !canViewLeads || section !== 'leads') return;
     lastLeadsFetchedAt.current = 0;
     void loadLeads();
-  }, [search, statusFilter, leadPage, sessionExpired]);
+  }, [search, statusFilter, leadPage, sessionExpired, leadsAccessDenied, section, canViewLeads]);
 
   useEffect(() => {
-    if (!session?.authenticated || sessionExpired || !canViewLeads || section !== 'leads') return;
+    if (!session?.authenticated || sessionExpired || leadsAccessDenied || !canViewLeads || section !== 'leads') return;
     const refreshLeads = () => {
       if (shouldRefreshLeads({
         authenticated: true,
@@ -444,7 +490,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
     refreshLeads();
     const timer = window.setInterval(refreshLeads, LEADS_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [session?.authenticated, sessionExpired, canViewLeads, section, loadLeads]);
+  }, [session?.authenticated, sessionExpired, leadsAccessDenied, canViewLeads, section, loadLeads]);
 
   useEffect(() => {
     if (!session?.authenticated) return;
@@ -646,7 +692,8 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       lastSessionValidatedAt.current = Date.now();
       setSession({ configured: true, authenticated: true, user: data.user });
       setSessionExpired(false);
-      setProtectionRateLimited(false);
+      clearProtectionRateLimit();
+      setLeadsAccessDenied(false);
       setInitialSessionCheckFailed(false);
       if (!returningToWorkspace) navigate('/admin');
     } catch (err) {
@@ -726,6 +773,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       lastLeadsFetchedAt.current = 0;
       setSession({ configured: true, authenticated: false });
       setSessionExpired(false);
+      clearProtectionRateLimit();
       broadcastAdminSessionEvent('logout');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign out.');
@@ -960,12 +1008,15 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           : section === 'categories'
           ? <AdminBlogCategories onNavigate={navigate} embedded canCreate={hasAction('categories', 'create')} canEdit={hasAction('categories', 'edit')} canDelete={hasAction('categories', 'delete')} canCreateBlog={hasAction('blogs', 'create')} />
           : section === 'deliveryTeam'
-            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} sessionExpired={sessionExpired} protectionRateLimited={protectionRateLimited} onProtectionRateLimited={() => setProtectionRateLimited(true)} onSessionExpired={() => {
+            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} sessionExpired={sessionExpired} protectionRateLimited={protectionRateLimited} onProtectionRateLimited={handleProtectionRateLimited} onSessionExpired={() => {
               setSessionExpired(true);
               broadcastAdminSessionEvent('expired');
             }} />
           : section === 'securityMonitoring'
-            ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} sessionExpired={sessionExpired} />
+            ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} sessionExpired={sessionExpired} onSessionExpired={() => {
+              setSessionExpired(true);
+              broadcastAdminSessionEvent('expired');
+            }} />
           : section === 'settings'
             ? <AdminSettings onNavigate={navigate} />
             : null;

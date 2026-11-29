@@ -28,6 +28,11 @@ interface SecurityAlert {
   last_seen_at: string;
   acknowledged_at: string | null;
   resolved_at: string | null;
+  investigation_notes?: Array<{
+    actorId: string;
+    note: string;
+    createdAt: string;
+  }>;
 }
 
 interface MonitoringData {
@@ -43,6 +48,12 @@ interface MonitoringData {
     suspiciousAlerts: number;
     activeSessions: number;
   };
+  securityWindowStats: Array<{
+    window: '1m' | '5m' | '15m' | '1h' | '24h' | '30d';
+    unauthorizedRequests: number;
+    failedLogins: number;
+    rateLimitedRequests: number;
+  }>;
   alerts: SecurityAlert[];
   alertPage: number;
   alertTotal: number;
@@ -72,6 +83,20 @@ interface MonitoringData {
   }>;
   geographicDistribution: Array<{ country: string; count: number }>;
   topTargetedEndpoints: Array<{ endpoint: string; count: number; unauthorizedCount: number }>;
+}
+
+interface ProtectionData {
+  protectionMode: 'monitor' | 'enforce';
+  automaticProtectionEnabled: boolean;
+  blocks: Array<{
+    id: string;
+    source_hash: string;
+    masked_source_ip: string | null;
+    country: string | null;
+    reason: string;
+    blocked_at: string;
+    expires_at: string;
+  }>;
 }
 
 interface WebsiteActivityData {
@@ -112,7 +137,9 @@ async function readResponse<T>(response: Response): Promise<T> {
       : response.status === 403
         ? 'Your account does not have permission to access this Security Monitoring action.'
         : data.message || `Security Monitoring request failed (${response.status}).`;
-    throw new Error(message);
+    const error = new Error(message) as Error & { status: number };
+    error.status = response.status;
+    throw error;
   }
   return data as T;
 }
@@ -121,10 +148,12 @@ export function AdminSecurityMonitoring({
   isPrimaryOwner,
   canManageAlerts,
   sessionExpired = false,
+  onSessionExpired,
 }: {
   isPrimaryOwner: boolean;
   canManageAlerts: boolean;
   sessionExpired?: boolean;
+  onSessionExpired?: () => void;
 }) {
   const [data, setData] = useState<MonitoringData | null>(null);
   const [eventPage, setEventPage] = useState(1);
@@ -137,6 +166,8 @@ export function AdminSecurityMonitoring({
   const [loading, setLoading] = useState(true);
   const [savingRules, setSavingRules] = useState(false);
   const [busyAlert, setBusyAlert] = useState('');
+  const [busyNote, setBusyNote] = useState('');
+  const [incidentNoteDrafts, setIncidentNoteDrafts] = useState<Record<string, string>>({});
   const [busySource, setBusySource] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -144,12 +175,78 @@ export function AdminSecurityMonitoring({
   const [websiteActivityLoading, setWebsiteActivityLoading] = useState(true);
   const [websiteActivityRefreshing, setWebsiteActivityRefreshing] = useState(false);
   const [websiteActivityError, setWebsiteActivityError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [protection, setProtection] = useState<ProtectionData | null>(null);
+  const [protectionError, setProtectionError] = useState('');
+  const [blockDurationMinutes, setBlockDurationMinutes] = useState(15);
+  const rateLimited = useRef(false);
+  const rateLimitTimer = useRef<number | null>(null);
   const websiteActivityRequest = useRef(false);
+  const monitoringRequest = useRef(false);
+  const protectionRequest = useRef(false);
+  const rulesDirty = useRef(false);
+  const activeRequests = useRef(new Set<AbortController>());
 
-  const load = useCallback(async () => {
-    if (sessionExpired) return;
-    setLoading(true);
-    setError('');
+  const cancelRequests = useCallback((except?: AbortController) => {
+    for (const controller of activeRequests.current) {
+      if (controller !== except) controller.abort();
+    }
+  }, []);
+
+  const securityFetch = useCallback(async (url: string, init?: RequestInit): Promise<Response> => {
+    if (sessionExpired) throw Object.assign(new Error('The admin session has expired.'), { status: 401 });
+    if (accessDenied) throw Object.assign(new Error('Security Monitoring access is denied.'), { status: 403 });
+    if (rateLimited.current) throw Object.assign(new Error('Security Monitoring is temporarily rate-limited.'), { status: 429 });
+    const controller = new AbortController();
+    activeRequests.current.add(controller);
+    try {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...init, signal: controller.signal });
+      if (response.status === 401 || response.status === 403) {
+        cancelRequests(controller);
+        if (response.status === 401) onSessionExpired?.();
+        else setAccessDenied(true);
+      } else if (response.status === 429) {
+        cancelRequests(controller);
+        rateLimited.current = true;
+        if (rateLimitTimer.current !== null) window.clearTimeout(rateLimitTimer.current);
+        const retryAfter = response.headers.get('Retry-After');
+        const retrySeconds = Number(retryAfter);
+        const retryAt = retryAfter && !Number.isFinite(retrySeconds) ? Date.parse(retryAfter) : NaN;
+        const delay = Number.isFinite(retrySeconds) && retrySeconds > 0
+          ? retrySeconds * 1000
+          : Number.isFinite(retryAt)
+            ? Math.max(1000, retryAt - Date.now())
+            : 60_000;
+        rateLimitTimer.current = window.setTimeout(() => {
+          rateLimited.current = false;
+          rateLimitTimer.current = null;
+        }, Math.min(delay, 24 * 60 * 60 * 1000));
+      } else if (response.status === 503) {
+        const body = await response.clone().json().catch(() => ({})) as { code?: unknown };
+        if (body.code === 'SECURITY_PROTECTION_UNAVAILABLE') {
+          cancelRequests(controller);
+          setAccessDenied(true);
+        }
+      }
+      return response;
+    } finally {
+      activeRequests.current.delete(controller);
+    }
+  }, [accessDenied, cancelRequests, onSessionExpired, sessionExpired]);
+
+  useEffect(() => {
+    if (sessionExpired || accessDenied) cancelRequests();
+    return () => {
+      cancelRequests();
+      if (rateLimitTimer.current !== null) window.clearTimeout(rateLimitTimer.current);
+    };
+  }, [accessDenied, cancelRequests, sessionExpired]);
+
+  const load = useCallback(async (silent = false) => {
+    if (sessionExpired || accessDenied || monitoringRequest.current) return;
+    monitoringRequest.current = true;
+    if (!silent) setLoading(true);
+    if (!silent) setError('');
     try {
       const query = new URLSearchParams({
         eventPage: String(eventPage),
@@ -158,32 +255,29 @@ export function AdminSecurityMonitoring({
         eventSearch,
         eventSeverity,
       });
-      const result = await readResponse<MonitoringData>(await fetch(`/api/admin/security-monitoring?${query}`, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      }));
+      const result = await readResponse<MonitoringData>(await securityFetch(`/api/admin/security-monitoring?${query}`));
       setData(result);
-      setRulesDraft(result.rules);
+      if (!rulesDirty.current) setRulesDraft(result.rules);
     } catch (reason) {
-      setData(null);
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      if (!silent) setData(null);
       setError(reason instanceof Error ? reason.message : 'Security Monitoring could not be loaded.');
     } finally {
-      setLoading(false);
+      monitoringRequest.current = false;
+      if (!silent) setLoading(false);
     }
-  }, [alertPage, alertStatus, eventPage, eventSearch, eventSeverity, sessionExpired]);
+  }, [accessDenied, alertPage, alertStatus, eventPage, eventSearch, eventSeverity, securityFetch, sessionExpired]);
 
   useEffect(() => { void load(); }, [load]);
 
   const refreshWebsiteActivity = useCallback(async () => {
-    if (document.visibilityState !== 'visible' || websiteActivityRequest.current) return;
+    if (sessionExpired || accessDenied || rateLimited.current ||
+      document.visibilityState !== 'visible' || websiteActivityRequest.current) return;
     websiteActivityRequest.current = true;
     setWebsiteActivityRefreshing(true);
     setWebsiteActivityError('');
     try {
-      const result = await readResponse<WebsiteActivityData>(await fetch('/api/admin/security-monitoring/website-activity', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      }));
+      const result = await readResponse<WebsiteActivityData>(await securityFetch('/api/admin/security-monitoring/website-activity'));
       if (!Number.isSafeInteger(result.activeVisitors) || result.activeVisitors < 0 ||
         !Array.isArray(result.pages) || !result.devices ||
         !Number.isFinite(Date.parse(result.generatedAt))) {
@@ -191,16 +285,48 @@ export function AdminSecurityMonitoring({
       }
       setWebsiteActivity(result);
     } catch (reason) {
-      setWebsiteActivityError(reason instanceof Error ? reason.message : 'Live website activity could not be loaded.');
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+        setWebsiteActivityError(reason instanceof Error ? reason.message : 'Live website activity could not be loaded.');
+      }
     } finally {
       websiteActivityRequest.current = false;
       setWebsiteActivityLoading(false);
       setWebsiteActivityRefreshing(false);
     }
-  }, []);
+  }, [accessDenied, securityFetch, sessionExpired]);
+
+  const loadProtection = useCallback(async () => {
+    if (sessionExpired || accessDenied || protectionRequest.current) return;
+    protectionRequest.current = true;
+    try {
+      const current = await readResponse<ProtectionData>(
+        await securityFetch('/api/admin/security-monitoring/protection'),
+      );
+      setProtection(current);
+      setProtectionError('');
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      setProtection(null);
+      setProtectionError(reason instanceof Error ? reason.message : 'Persistent protection status could not be loaded.');
+    } finally {
+      protectionRequest.current = false;
+    }
+  }, [accessDenied, securityFetch, sessionExpired]);
+
+  useEffect(() => { void loadProtection(); }, [loadProtection]);
 
   useEffect(() => {
-    if (sessionExpired) return;
+    if (sessionExpired || accessDenied) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void load(true);
+      void loadProtection();
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [accessDenied, load, loadProtection, sessionExpired]);
+
+  useEffect(() => {
+    if (sessionExpired || accessDenied) return;
     void refreshWebsiteActivity();
     const interval = window.setInterval(() => { void refreshWebsiteActivity(); }, 30_000);
     const handleVisibility = () => {
@@ -211,27 +337,28 @@ export function AdminSecurityMonitoring({
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [refreshWebsiteActivity, sessionExpired]);
+  }, [accessDenied, refreshWebsiteActivity, sessionExpired]);
 
   const applySearch = () => {
     setEventPage(1);
     setEventSearch(searchInput.trim());
   };
 
-  const saveRules = async () => {
+  const saveRules = async (nextRules: SecurityRuleSettings = rulesDraft) => {
     setSavingRules(true);
     setError('');
     setNotice('');
     try {
-      const result = await readResponse<{ rules: SecurityRuleSettings }>(await fetch('/api/admin/security-monitoring/rules', {
+      const result = await readResponse<{ rules: SecurityRuleSettings }>(await securityFetch('/api/admin/security-monitoring/rules', {
         method: 'PUT',
-        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(rulesDraft),
+        body: JSON.stringify(nextRules),
       }));
+      rulesDirty.current = false;
       setRulesDraft(result.rules);
       setNotice('Detection thresholds saved.');
       await load();
+      await loadProtection();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Detection thresholds could not be saved.');
     } finally {
@@ -244,9 +371,8 @@ export function AdminSecurityMonitoring({
     setError('');
     setNotice('');
     try {
-      await readResponse(await fetch(`/api/admin/security-monitoring/alerts/${encodeURIComponent(alert.id)}`, {
+      await readResponse(await securityFetch(`/api/admin/security-monitoring/alerts/${encodeURIComponent(alert.id)}`, {
         method: 'PATCH',
-        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       }));
@@ -259,20 +385,47 @@ export function AdminSecurityMonitoring({
     }
   };
 
-  const blockSource = async (sourceHash: string) => {
+  const addIncidentNote = async (alert: SecurityAlert) => {
     if (!isPrimaryOwner) return;
+    const note = incidentNoteDrafts[alert.id]?.trim() || '';
+    if (note.length < 3 || note.length > 1000) {
+      setError('Investigation notes must be between 3 and 1000 characters.');
+      return;
+    }
+    setBusyNote(alert.id);
+    setError('');
+    setNotice('');
+    try {
+      await readResponse(await securityFetch(`/api/admin/security-monitoring/alerts/${encodeURIComponent(alert.id)}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      }));
+      setIncidentNoteDrafts((current) => ({ ...current, [alert.id]: '' }));
+      setNotice('Investigation note added to the audit history.');
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The investigation note could not be saved.');
+    } finally {
+      setBusyNote('');
+    }
+  };
+
+  const blockSource = async (sourceHash: string, durationMinutes: number) => {
+    if (!isPrimaryOwner) return;
+    if (!window.confirm(`Temporarily restrict this exact source for ${durationMinutes} minute(s)? This will not block the displayed subnet.`)) return;
     setBusySource(sourceHash);
     setError('');
     setNotice('');
     try {
-      await readResponse(await fetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/block`, {
+      await readResponse(await securityFetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/block`, {
         method: 'POST',
-        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Owner temporary source protection action', durationMinutes: 15 }),
+        body: JSON.stringify({ reason: 'Owner temporary source protection action', durationMinutes }),
       }));
-      setNotice('Temporary source protection action recorded. Protection remains in monitoring mode.');
+      setNotice('Temporary restriction recorded for the exact pseudonymous source.');
       await load();
+      await loadProtection();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The source could not be recorded.');
     } finally {
@@ -286,17 +439,23 @@ export function AdminSecurityMonitoring({
     setError('');
     setNotice('');
     try {
-      await readResponse(await fetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/unblock`, {
+      await readResponse(await securityFetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/unblock`, {
         method: 'POST',
-        credentials: 'same-origin',
       }));
       setNotice('Source protection removed.');
       await load();
+      await loadProtection();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The source could not be unblocked.');
     } finally {
       setBusySource('');
     }
+  };
+
+  const emergencyDisableProtection = async () => {
+    if (!isPrimaryOwner || rulesDraft.protectionMode !== 'enforce') return;
+    if (!window.confirm('Emergency disable automatic enforcement now? Detection and evidence collection will continue in monitoring-only mode.')) return;
+    await saveRules({ ...rulesDraft, protectionMode: 'monitor' });
   };
 
   const counters = data?.counters;
@@ -346,7 +505,7 @@ export function AdminSecurityMonitoring({
             <p>Live indicators from administrator authentication, authorization, access audit logs, and sessions. Suspicious patterns are for review, not confirmation of an attack.</p>
           </div>
         </div>
-        <button type="button" onClick={() => { void load(); void refreshWebsiteActivity(); }} disabled={loading || websiteActivityRefreshing} className="smc-button smc-button--hero">
+        <button type="button" onClick={() => { void load(); void loadProtection(); void refreshWebsiteActivity(); }} disabled={loading || websiteActivityRefreshing} className="smc-button smc-button--hero">
           <RefreshCw className={loading || websiteActivityRefreshing ? 'animate-spin' : ''} /> Refresh
         </button>
         <ShieldCheck className="smc-hero-watermark" aria-hidden="true" />
@@ -380,6 +539,23 @@ export function AdminSecurityMonitoring({
         })}
       </div>
 
+      <section className={`${panel} smc-protection-panel`}>
+        <div className="smc-section-heading">
+          <div><h3 className="smc-title">Unauthorized Request Trends</h3><p className="smc-muted">Persistent event counts from production security records; these counts do not infer an attack from HTTP 401 alone</p></div>
+          <span className="smc-section-icon"><Activity aria-hidden="true" /></span>
+        </div>
+        <div className="smc-rules-grid">
+          {(data?.securityWindowStats || []).map((stat) => (
+            <article key={stat.window} className="smc-metric-card">
+              <span className="smc-metric-label">Last {stat.window}</span>
+              <strong className="smc-metric-value">{stat.unauthorizedRequests}</strong>
+              <span className="smc-muted">401/403 · {stat.failedLogins} failed logins · {stat.rateLimitedRequests} rate-limited</span>
+            </article>
+          ))}
+          {!data && <p className="smc-empty-state">{loading ? 'Loading request windows…' : 'Request window counts are unavailable.'}</p>}
+        </div>
+      </section>
+
       <div className="smc-overview-grid">
         <section className={`${panel} smc-timeline-panel`}>
           <div className="smc-section-heading">
@@ -390,7 +566,7 @@ export function AdminSecurityMonitoring({
           <div className="smc-threat-overview-grid">
             <section className={`${panel} smc-live-threats`}>
               <div className="smc-section-heading">
-                <div><h3 className="smc-title">Live Threat Sources</h3><p className="smc-muted">Pseudonymous sources with unauthorized requests in the detection window</p></div>
+                <div><h3 className="smc-title">Live Threat Sources</h3><p className="smc-muted">Pseudonymous sources active in the last 15 minutes</p></div>
                 <span className="smc-section-icon"><ShieldAlert aria-hidden="true" /></span>
               </div>
               {data?.threatSources.length ? (
@@ -408,7 +584,10 @@ export function AdminSecurityMonitoring({
                       </dl>
                       {isPrimaryOwner && (
                         <div className="smc-source-actions">
-                          <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash)} className="smc-button smc-button--resolve">Record temporary block · 15 min</button>
+                          <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label={`Temporary block duration for ${source.sourceHash.slice(0, 12)}`}>
+                            <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+                          </select>
+                          <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Temporary block</button>
                           <button type="button" disabled={busySource === source.sourceHash} onClick={() => void unblockSource(source.sourceHash)} className="smc-button smc-button--subtle">Unblock</button>
                         </div>
                       )}
@@ -524,17 +703,43 @@ export function AdminSecurityMonitoring({
 
       <section className={`${panel} smc-protection-panel`}>
         <div className="smc-section-heading">
-          <div><h3 className="smc-title">Blocked and Rate-Limited Requests</h3><p className="smc-muted">Monitoring-only protection status · no automatic enforcement is active</p></div>
+          <div><h3 className="smc-title">Automatic Protection Status</h3><p className="smc-muted">Exact pseudonymous sources only; expired blocks are not enforced</p></div>
           <span className="smc-section-icon"><LockKeyhole aria-hidden="true" /></span>
         </div>
-        <p className="smc-empty-state">Persistent temporary blocks and rate-limit counters require the prepared migration. No verified abusive source is automatically blocked.</p>
+        {protectionError ? <p role="alert" className="smc-inline-error">{protectionError}</p> : protection ? <>
+          <p className="smc-empty-state">
+            {protection.automaticProtectionEnabled
+              ? 'Enforcement is enabled by the Primary Owner.'
+              : 'Monitoring only · automatic restrictions are disabled.'}
+            {' '}Active temporary blocks: {protection.blocks.length}.
+          </p>
+          {protection.blocks.length > 0 && <div className="smc-live-threat-list">
+            {protection.blocks.map((block) => (
+              <article key={block.id} className="smc-threat-source">
+                <strong>{block.masked_source_ip || 'Masked source unavailable'}</strong>
+                <p>{block.reason}</p>
+                <p className="smc-muted">Approximate country: {block.country || 'Unavailable'} · Expires {dateTime(block.expires_at)}</p>
+                {isPrimaryOwner && <div className="smc-source-actions">
+                  <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label="Temporary block duration">
+                    <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+                  </select>
+                  <button type="button" disabled={busySource === block.source_hash} onClick={() => void blockSource(block.source_hash, blockDurationMinutes)} className="smc-button smc-button--subtle">Extend</button>
+                  <button type="button" disabled={busySource === block.source_hash} onClick={() => void unblockSource(block.source_hash)} className="smc-button smc-button--resolve">Unblock</button>
+                </div>}
+              </article>
+            ))}
+          </div>}
+        </> : <p className="smc-empty-state">{loading ? 'Loading persisted protection status…' : 'Persistent protection status is unavailable.'}</p>}
       </section>
 
       {isPrimaryOwner && (
         <section className={`${panel} smc-rules-panel`}>
           <div className="smc-section-heading">
             <div><h3 className="smc-title">Detection Rules</h3><p className="smc-muted">Owner-controlled thresholds · indicators are for review, not confirmed-attack verdicts</p></div>
-            <button type="button" disabled={!data || savingRules} onClick={() => setRulesDraft(DEFAULT_SECURITY_RULES)} className="smc-button smc-button--subtle">Restore Defaults</button>
+            <button type="button" disabled={!data || savingRules} onClick={() => {
+              rulesDirty.current = true;
+              setRulesDraft(DEFAULT_SECURITY_RULES);
+            }} className="smc-button smc-button--subtle">Restore Defaults</button>
           </div>
           {data ? <>
             <div className="smc-rules-grid">
@@ -549,17 +754,61 @@ export function AdminSecurityMonitoring({
                 ['bulkLeadExportRecords', 'Large export threshold (records)', 10, 100000],
               ] as const).map(([key, label, min, max]) => (
                 <label key={key} className="smc-field">{label}
-                  <input type="number" min={min} max={max} disabled={savingRules} value={rulesDraft[key]} onChange={(event) => setRulesDraft((current) => ({ ...current, [key]: Number(event.target.value) }))} className={`${input} w-full disabled:opacity-50`} />
+                  <input type="number" min={min} max={max} disabled={savingRules} value={rulesDraft[key]} onChange={(event) => {
+                    rulesDirty.current = true;
+                    setRulesDraft((current) => ({ ...current, [key]: Number(event.target.value) }));
+                  }} className={`${input} w-full disabled:opacity-50`} />
                 </label>
               ))}
               <label className="smc-checkbox-field">
-                <input type="checkbox" disabled={savingRules} checked={rulesDraft.alertNonOwnerPrivilegeChanges} onChange={(event) => setRulesDraft((current) => ({ ...current, alertNonOwnerPrivilegeChanges: event.target.checked }))} />
+                <input type="checkbox" disabled={savingRules} checked={rulesDraft.alertNonOwnerPrivilegeChanges} onChange={(event) => {
+                  rulesDirty.current = true;
+                  setRulesDraft((current) => ({ ...current, alertNonOwnerPrivilegeChanges: event.target.checked }));
+                }} />
                 Alert on delegated privileged account changes
               </label>
+              {([
+                ['notifyCriticalUnauthorizedSpikes', 'Email critical unauthorized request spikes'],
+                ['notifyRepeatedFailedLogins', 'Email repeated administrator login failures'],
+                ['notifyAutomaticBlocks', 'Email confirmed automatic source blocks'],
+                ['notifyPrivilegedChanges', 'Email suspicious privileged account changes'],
+                ['notifyUnusualDataAccess', 'Email unusual data access or exports'],
+                ['notifyConfirmedVulnerabilities', 'Email confirmed security vulnerabilities'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="smc-checkbox-field">
+                  <input type="checkbox" disabled={savingRules} checked={rulesDraft[key]} onChange={(event) => {
+                    rulesDirty.current = true;
+                    setRulesDraft((current) => ({ ...current, [key]: event.target.checked }));
+                  }} />
+                  {label}
+                </label>
+              ))}
+              <label className="smc-field">Automatic protection mode
+                <select
+                  disabled={savingRules}
+                  value={rulesDraft.protectionMode}
+                  onChange={(event) => {
+                    const protectionMode = event.target.value as SecurityRuleSettings['protectionMode'];
+                    if (protectionMode === 'enforce' &&
+                      !window.confirm('Enable shared rate limits and temporary source blocks? Only corroborated automated traffic may be blocked.')) return;
+                    rulesDirty.current = true;
+                    setRulesDraft((current) => ({ ...current, protectionMode }));
+                  }}
+                  className={`${input} w-full disabled:opacity-50`}
+                >
+                  <option value="monitor">Monitoring only</option>
+                  <option value="enforce" disabled={!protection || Boolean(protectionError)}>
+                    Enforce rate limits and temporary blocks
+                  </option>
+                </select>
+              </label>
             </div>
-            <button type="button" onClick={() => void saveRules()} disabled={savingRules} className="smc-button smc-button--primary smc-save-button">
-              {savingRules ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Save detection rules
-            </button>
+            <div className="smc-source-actions">
+              <button type="button" onClick={() => void saveRules()} disabled={savingRules} className="smc-button smc-button--primary smc-save-button">
+                {savingRules ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Save detection rules
+              </button>
+              {rulesDraft.protectionMode === 'enforce' && <button type="button" onClick={() => void emergencyDisableProtection()} disabled={savingRules} className="smc-button smc-button--resolve">Emergency disable enforcement</button>}
+            </div>
           </> : <p className="smc-empty-state">{loading ? 'Loading saved detection rules…' : 'Saved detection rules are unavailable. Default values have not been applied.'}</p>}
         </section>
       )}
@@ -580,6 +829,25 @@ export function AdminSecurityMonitoring({
                 <div className="smc-alert-heading"><h4 className="smc-title">{alert.title}</h4><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${severityStyle[alert.severity]}`}>{alert.severity}</span><span className="smc-status-pill">{alert.status}</span></div>
                 <p className="smc-alert-summary">{alert.summary}</p>
                 <p className="smc-muted smc-alert-meta">First seen {dateTime(alert.first_seen_at)} · Last seen {dateTime(alert.last_seen_at)} · {alert.event_ids.length} linked event(s)</p>
+                {isPrimaryOwner && alert.investigation_notes?.map((entry, index) => (
+                  <p key={`${alert.id}-note-${index}`} className="smc-muted smc-alert-meta">
+                    Note · {dateTime(entry.createdAt)} · {entry.note}
+                  </p>
+                ))}
+                {isPrimaryOwner && <div className="smc-source-actions">
+                  <label className="sr-only" htmlFor={`incident-note-${alert.id}`}>Add investigation note for {alert.title}</label>
+                  <textarea
+                    id={`incident-note-${alert.id}`}
+                    maxLength={1000}
+                    value={incidentNoteDrafts[alert.id] || ''}
+                    onChange={(event) => setIncidentNoteDrafts((current) => ({ ...current, [alert.id]: event.target.value }))}
+                    placeholder="Add investigation note · do not include credentials or raw payloads"
+                    className={`${input} min-h-20 w-full`}
+                  />
+                  <button type="button" disabled={busyNote === alert.id} onClick={() => void addIncidentNote(alert)} className="smc-button smc-button--subtle">
+                    {busyNote === alert.id ? 'Saving…' : 'Add note'}
+                  </button>
+                </div>}
               </div>
               {canManageAlerts && alert.status !== 'resolved' && <div className="smc-alert-actions">
                 {alert.status === 'new' && <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'investigating')} className="smc-button smc-button--subtle">Acknowledge</button>}
@@ -601,7 +869,7 @@ export function AdminSecurityMonitoring({
 
       <section id="security-event-list" tabIndex={-1} className={`${panel} smc-events-panel`}>
         <div className="smc-section-heading smc-events-heading">
-          <div><h3 className="smc-title">Incident Investigation History</h3><p className="smc-muted">Sanitized operational events and supporting evidence · 180-day retention · listing defaults to the last 30 days</p></div>
+          <div><h3 className="smc-title">Incident Investigation History</h3><p className="smc-muted">Sanitized operational events and supporting evidence · listing defaults to the last 30 days</p></div>
           <form className="smc-event-filters" onSubmit={(event) => { event.preventDefault(); applySearch(); }}>
             <label className="sr-only" htmlFor="security-event-search">Search event types</label>
             <span className="smc-search-field"><Search aria-hidden="true" /><input id="security-event-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className={input} placeholder="Search event types" /></span>
@@ -633,16 +901,31 @@ export function AdminSecurityMonitoring({
                           <dl className="smc-threat-grid">
                             <div><dt>Masked source</dt><dd>{String(event.details.maskedSourceIp || 'Unavailable')}</dd></div>
                             <div><dt>Approximate location</dt><dd>{approximateLocation(event.details)}</dd></div>
+                            <div><dt>Network provider / ASN</dt><dd>{String(event.details.networkProvider || event.details.asn || 'Unavailable')}</dd></div>
                             <div><dt>Target endpoint</dt><dd>{String(event.details.route || event.route || 'Unavailable')}</dd></div>
                             <div><dt>HTTP method</dt><dd>{String(event.details.method || 'Unavailable')}</dd></div>
                             <div><dt>Response status</dt><dd>{event.statusCode ?? 'Unavailable'}</dd></div>
+                            <div><dt>Incident ID</dt><dd>{String(event.details.incidentId || 'No grouped incident')}</dd></div>
+                            <div><dt>Request correlation ID</dt><dd>{String(event.details.requestCorrelationId || 'Unavailable')}</dd></div>
+                            {typeof event.details.sourceIp === 'string' && <div><dt>Full source IP · Primary Owner only</dt><dd>{event.details.sourceIp}</dd></div>}
+                            <div><dt>User agent</dt><dd>{String(event.details.userAgent || 'Unavailable')}</dd></div>
                             <div><dt>Authentication</dt><dd>{event.actorId ? 'Authenticated actor' : 'No valid authenticated actor'}</dd></div>
                             <div><dt>Device / browser / OS</dt><dd>{`${String(event.details.deviceType || 'Unknown')} · ${String(event.details.browser || 'Unknown')} · ${String(event.details.operatingSystem || 'Unknown')}`}</dd></div>
                             <div><dt>Suspected automated traffic</dt><dd>{event.details.suspectedAutomatedTraffic === true ? 'Yes' : event.details.suspectedAutomatedTraffic === false ? 'No' : 'Unconfirmed'}</dd></div>
-                            <div><dt>Threat classification</dt><dd>{event.statusCode === 401 ? 'Unauthorized session/request; not confirmed attack' : event.statusCode === 403 ? 'Restricted access denial; not confirmed attack' : 'Suspicious indicator; unconfirmed'}</dd></div>
-                            <div><dt>Protection status</dt><dd>Monitoring only · no automatic block currently enforced</dd></div>
+                            <div><dt>Threat classification</dt><dd>{event.statusCode === 401 ? 'Unauthorized session/request; not confirmed attack' : event.statusCode === 403 ? 'Restricted access denial; not confirmed attack' : event.statusCode === 429 ? 'Rate-limited unauthorized request; not confirmed attack' : 'Suspicious indicator; unconfirmed'}</dd></div>
+                            <div><dt>Current protection status</dt><dd>{!protection
+                              ? 'Unavailable'
+                              : protection.blocks.some((block) => block.source_hash === event.details.sourceHash)
+                                ? 'Temporary source block active'
+                                : protection.automaticProtectionEnabled
+                                  ? 'Enforcement enabled; no active source block'
+                                  : 'Monitoring only'}</dd></div>
                             <div><dt>First / last seen</dt><dd>{dateTime(event.occurredAt)} · single event timestamp</dd></div>
-                            <div><dt>Frequency</dt><dd>Use the grouped indicators above for source frequency.</dd></div>
+                            <div><dt>Request frequency</dt><dd>
+                              {typeof event.details.requestCount60Seconds === 'number'
+                                ? `${event.details.requestCount60Seconds} in 60 seconds · ${String(event.details.requestCount5Minutes ?? 'Unavailable')} in 5 minutes`
+                                : 'Use the grouped incident for source frequency.'}
+                            </dd></div>
                           </dl>
                         </details>
                       </td>

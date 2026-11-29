@@ -7,7 +7,11 @@ import {
 } from 'lucide-react';
 import './adminDeliveryTeam.css';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
-import { requestDeliveryTeamJson as requestJson } from './deliveryTeamApi';
+import {
+  cancelDeliveryTeamRequests,
+  requestDeliveryTeamJson as requestJson,
+  subscribeDeliveryTeamRequestFailures,
+} from './deliveryTeamApi';
 import { calculateDeliveryTeamStockMetrics } from './deliveryTeamAccounting';
 import { CardsAndHandover, DeliveryHistory } from './DeliveryTeamOperations';
 
@@ -853,7 +857,7 @@ export function AdminDeliveryTeam({
   sessionExpired?: boolean;
   onSessionExpired?: () => void;
   protectionRateLimited?: boolean;
-  onProtectionRateLimited?: () => void;
+  onProtectionRateLimited?: (retryAfterSeconds?: number) => void;
 }) {
   const [tab, setTab] = useState<TeamTab>(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
@@ -885,9 +889,12 @@ export function AdminDeliveryTeam({
   const [businessOrderPaymentFilter, setBusinessOrderPaymentFilter] = useState('all');
   const [businessOrdersLoading, setBusinessOrdersLoading] = useState(false);
   const [businessOrderError, setBusinessOrderError] = useState('');
+  const [deliveryTeamAccessDenied, setDeliveryTeamAccessDenied] = useState(false);
   const [businessOrderBusyId, setBusinessOrderBusyId] = useState('');
   const businessOrdersRequest = useRef(0);
   const campaignPartnersRequest = useRef(0);
+  const businessOrdersAbort = useRef<AbortController | null>(null);
+  const campaignPartnersAbort = useRef<AbortController | null>(null);
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const thresholdInitialized = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -897,6 +904,23 @@ export function AdminDeliveryTeam({
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const partnerDetailRequest = useRef(0);
   const coinIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+
+  useEffect(() => subscribeDeliveryTeamRequestFailures(({ status, code, retryAfterSeconds }) => {
+    if (status === 401) onSessionExpired?.();
+    else if (status === 403 || code === 'SECURITY_PROTECTION_UNAVAILABLE') {
+      setDeliveryTeamAccessDenied(true);
+      setError(status === 403
+        ? 'Your account does not have permission to access Delivery Team data.'
+        : 'Persistent security protection is unavailable. Delivery Team requests have been stopped.');
+    } else if (status === 429) onProtectionRateLimited?.(retryAfterSeconds);
+  }), [onProtectionRateLimited, onSessionExpired]);
+
+  useEffect(() => {
+    if (sessionExpired || protectionRateLimited || deliveryTeamAccessDenied) {
+      cancelDeliveryTeamRequests();
+    }
+    return () => cancelDeliveryTeamRequests();
+  }, [deliveryTeamAccessDenied, protectionRateLimited, sessionExpired]);
   const stockIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState('');
@@ -979,6 +1003,9 @@ export function AdminDeliveryTeam({
       setStockAccounting({ cards, partners: [...firstPartners.partners, ...additionalPartners.flatMap((pageData) => pageData.partners)] });
       setStockAccountingError('');
     } catch (requestError) {
+      if (requestError instanceof Error && 'status' in requestError &&
+        [401, 403, 429].includes(Number(requestError.status))) throw requestError;
+      if (requestError instanceof DOMException && requestError.name === 'AbortError') throw requestError;
       setStockAccounting(null);
       setStockAccountingError(requestError instanceof Error ? requestError.message : 'Stock accounting could not be loaded.');
     }
@@ -995,7 +1022,11 @@ export function AdminDeliveryTeam({
   }, []);
 
   const fetchBusinessOrders = useCallback(async () => {
+    if (sessionExpired || protectionRateLimited || deliveryTeamAccessDenied) return;
     const requestId = ++businessOrdersRequest.current;
+    businessOrdersAbort.current?.abort();
+    const controller = new AbortController();
+    businessOrdersAbort.current = controller;
     setBusinessOrdersLoading(true);
     setBusinessOrderError('');
     try {
@@ -1005,21 +1036,30 @@ export function AdminDeliveryTeam({
       });
       const response = await requestJson<{ orders: WildcardBusinessOrder[] }>(
         `/api/admin/delivery-team/business-orders?${params.toString()}`,
+        { signal: controller.signal },
       );
       if (requestId === businessOrdersRequest.current) setBusinessOrders(response.orders);
     } catch (requestError) {
-      if (requestId === businessOrdersRequest.current) {
+      if (requestId === businessOrdersRequest.current &&
+        !(requestError instanceof DOMException && requestError.name === 'AbortError')) {
         setBusinessOrderError(requestError instanceof Error
           ? requestError.message
           : 'WildCard Business Orders could not be loaded.');
       }
     } finally {
-      if (requestId === businessOrdersRequest.current) setBusinessOrdersLoading(false);
+      if (requestId === businessOrdersRequest.current) {
+        businessOrdersAbort.current = null;
+        setBusinessOrdersLoading(false);
+      }
     }
-  }, [businessOrderPaymentFilter, businessOrderSearch]);
+  }, [businessOrderPaymentFilter, businessOrderSearch, deliveryTeamAccessDenied, protectionRateLimited, sessionExpired]);
 
   const requestCampaignPartners = useCallback(async () => {
+    if (sessionExpired || protectionRateLimited || deliveryTeamAccessDenied) return;
     const requestId = ++campaignPartnersRequest.current;
+    campaignPartnersAbort.current?.abort();
+    const controller = new AbortController();
+    campaignPartnersAbort.current = controller;
     const params = new URLSearchParams({
       search: campaignPartnerSearch,
       status: 'active',
@@ -1029,17 +1069,21 @@ export function AdminDeliveryTeam({
     try {
       const response = await requestJson<{ partners: DeliveryTeamPartner[] }>(
         `/api/admin/delivery-team/partners?${params.toString()}`,
+        { signal: controller.signal },
       );
       if (requestId === campaignPartnersRequest.current) setCampaignPartners(response.partners);
     } catch (requestError) {
-      if (requestId === campaignPartnersRequest.current) {
+      if (requestId === campaignPartnersRequest.current &&
+        !(requestError instanceof DOMException && requestError.name === 'AbortError')) {
         setError(requestError instanceof Error ? requestError.message : 'Active delivery partners could not be loaded.');
       }
+    } finally {
+      if (requestId === campaignPartnersRequest.current) campaignPartnersAbort.current = null;
     }
-  }, [campaignPartnerSearch]);
+  }, [campaignPartnerSearch, deliveryTeamAccessDenied, protectionRateLimited, sessionExpired]);
 
   const refresh = useCallback(async () => {
-    if (sessionExpired || protectionRateLimited) return;
+    if (sessionExpired || protectionRateLimited || deliveryTeamAccessDenied) return;
     const requestedGeneration = ++refreshRequested.current;
     while (refreshCompleted.current < requestedGeneration) {
       if (refreshInFlight.current) {
@@ -1069,7 +1113,9 @@ export function AdminDeliveryTeam({
             return;
           }
           if (requestError instanceof Error && 'status' in requestError && requestError.status === 429) {
-            onProtectionRateLimited?.();
+            onProtectionRateLimited?.('retryAfterSeconds' in requestError
+              ? Number(requestError.retryAfterSeconds) || undefined
+              : undefined);
             setError('Temporary unauthorized-request protection is active. Wait before retrying.');
             refreshCompleted.current = generation;
             refreshInFlight.current = null;
@@ -1086,7 +1132,7 @@ export function AdminDeliveryTeam({
       refreshInFlight.current = refreshPass;
       await refreshPass;
     }
-  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, sessionExpired, protectionRateLimited, onSessionExpired, onProtectionRateLimited, tab]);
+  }, [deliveryTeamAccessDenied, fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, sessionExpired, protectionRateLimited, onSessionExpired, onProtectionRateLimited, tab]);
 
   useEffect(() => {
     if (sessionExpired || protectionRateLimited) return;
@@ -1101,15 +1147,15 @@ export function AdminDeliveryTeam({
   }, [refresh, refreshRef]);
 
   useEffect(() => {
-    if (tab === 'campaigns') void requestCampaignPartners();
-  }, [requestCampaignPartners, tab]);
-
-  useEffect(() => {
-    if (sessionExpired || protectionRateLimited || tab !== 'businessOrders') return;
+    if (sessionExpired || protectionRateLimited || deliveryTeamAccessDenied || tab !== 'businessOrders') return;
     void fetchBusinessOrders();
     const timer = window.setInterval(() => void fetchBusinessOrders(), 30_000);
-    return () => window.clearInterval(timer);
-  }, [fetchBusinessOrders, tab]);
+    return () => {
+      window.clearInterval(timer);
+      businessOrdersAbort.current?.abort();
+      businessOrdersAbort.current = null;
+    };
+  }, [deliveryTeamAccessDenied, fetchBusinessOrders, protectionRateLimited, sessionExpired, tab]);
 
   useEffect(() => {
     setPage(1);

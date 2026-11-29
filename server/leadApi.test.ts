@@ -168,7 +168,8 @@ test('nested API routes resolve through the Express application', async () => {
     assert.equal(session.authenticated, false);
 
     const leadsResponse = await fetch(`${server.baseUrl}/api/admin/leads?page=1`);
-    assert.equal(leadsResponse.status, 401);
+    assert.equal(leadsResponse.status, 503);
+    assert.equal((await leadsResponse.json() as { code: string }).code, 'SECURITY_PROTECTION_UNAVAILABLE');
 
     const catalogueResponse = await fetch(`${server.baseUrl}/api/catalogue/payment-availability?source=route-test`);
     assert.equal(catalogueResponse.status, 503);
