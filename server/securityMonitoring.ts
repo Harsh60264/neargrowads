@@ -8,6 +8,10 @@ export interface SecurityRuleSettings {
   restrictedDenials: number;
   bulkLeadExportRecords: number;
   alertNonOwnerPrivilegeChanges: boolean;
+  unauthorizedRequests60Seconds: number;
+  unauthorizedRequests5MinutesHigh: number;
+  unauthorizedRequests5MinutesCritical: number;
+  protectionMode: 'monitor';
 }
 
 export interface SecuritySourceEvent {
@@ -51,6 +55,10 @@ export const DEFAULT_SECURITY_RULES: SecurityRuleSettings = Object.freeze({
   restrictedDenials: 5,
   bulkLeadExportRecords: 100,
   alertNonOwnerPrivilegeChanges: true,
+  unauthorizedRequests60Seconds: 10,
+  unauthorizedRequests5MinutesHigh: 25,
+  unauthorizedRequests5MinutesCritical: 50,
+  protectionMode: 'monitor',
 });
 
 export function securityMonitoringFailureMessage(status?: number, code?: string): string {
@@ -95,6 +103,19 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
     !integerWithin('restrictedDenials', 2, 100) ||
     !integerWithin('bulkLeadExportRecords', 10, 100_000) ||
     typeof candidate.alertNonOwnerPrivilegeChanges !== 'boolean') return undefined;
+  const sixty = candidate.unauthorizedRequests60Seconds === undefined
+    ? DEFAULT_SECURITY_RULES.unauthorizedRequests60Seconds
+    : candidate.unauthorizedRequests60Seconds;
+  const high = candidate.unauthorizedRequests5MinutesHigh === undefined
+    ? DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesHigh
+    : candidate.unauthorizedRequests5MinutesHigh;
+  const critical = candidate.unauthorizedRequests5MinutesCritical === undefined
+    ? DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesCritical
+    : candidate.unauthorizedRequests5MinutesCritical;
+  if (!Number.isInteger(sixty) || Number(sixty) < 2 || Number(sixty) > 500 ||
+    !Number.isInteger(high) || Number(high) < 2 || Number(high) > 500 ||
+    !Number.isInteger(critical) || Number(critical) < 2 || Number(critical) > 500 ||
+    Number(critical) < Number(high) || Number(high) < Number(sixty)) return undefined;
   return {
     windowMinutes: Number(candidate.windowMinutes),
     failedLogins: Number(candidate.failedLogins),
@@ -102,6 +123,16 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
     restrictedDenials: Number(candidate.restrictedDenials),
     bulkLeadExportRecords: Number(candidate.bulkLeadExportRecords),
     alertNonOwnerPrivilegeChanges: candidate.alertNonOwnerPrivilegeChanges,
+    unauthorizedRequests60Seconds: Number.isInteger(candidate.unauthorizedRequests60Seconds)
+      ? Number(candidate.unauthorizedRequests60Seconds)
+      : DEFAULT_SECURITY_RULES.unauthorizedRequests60Seconds,
+    unauthorizedRequests5MinutesHigh: Number.isInteger(candidate.unauthorizedRequests5MinutesHigh)
+      ? Number(candidate.unauthorizedRequests5MinutesHigh)
+      : DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesHigh,
+    unauthorizedRequests5MinutesCritical: Number.isInteger(candidate.unauthorizedRequests5MinutesCritical)
+      ? Number(candidate.unauthorizedRequests5MinutesCritical)
+      : DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesCritical,
+    protectionMode: 'monitor',
   };
 }
 
@@ -177,10 +208,35 @@ export function detectSecurityIndicators(
     recent.filter((event) => event.eventType === 'api.unauthorized'),
     (event) => event.subjectHash || event.actorId || undefined,
   )) {
-    if (events.length >= rules.unauthorizedRequests) indicators.push(indicator(
-      'excessive_unauthorized_requests', subject, events.length >= rules.unauthorizedRequests * 3 ? 'critical' : events.length >= rules.unauthorizedRequests * 2 ? 'high' : 'medium',
-      'Excessive unauthorized API requests', `${events.length} unauthorized API requests from one pseudonymous source in ${rules.windowMinutes} minutes. This may also reflect a stale session or misconfigured client.`,
-      events,
+    const fiveMinuteEvents = events.filter((event) => eventTime(event) >= now - 5 * 60_000);
+    const sixtySecondEvents = events.filter((event) => eventTime(event) >= now - 60_000);
+    let severity: SecuritySeverity | undefined;
+    let windowLabel = '';
+    let threshold = 0;
+    if (sixtySecondEvents.length >= rules.unauthorizedRequests60Seconds) {
+      severity = 'medium';
+      windowLabel = '60 seconds';
+      threshold = rules.unauthorizedRequests60Seconds;
+    }
+    if (fiveMinuteEvents.length >= rules.unauthorizedRequests5MinutesHigh) {
+      severity = 'high';
+      windowLabel = '5 minutes';
+      threshold = rules.unauthorizedRequests5MinutesHigh;
+    }
+    if (fiveMinuteEvents.length >= rules.unauthorizedRequests5MinutesCritical) {
+      severity = 'critical';
+      windowLabel = '5 minutes';
+      threshold = rules.unauthorizedRequests5MinutesCritical;
+    }
+    if (severity) indicators.push(indicator(
+      'unauthorized_request_burst',
+      subject,
+      severity,
+      severity === 'critical' ? 'Critical unauthorized request burst'
+        : severity === 'high' ? 'High-risk unauthorized request burst'
+          : 'Repeated unauthorized requests',
+      `${fiveMinuteEvents.length} unauthorized API requests from one pseudonymous source in 5 minutes; ${sixtySecondEvents.length} occurred in 60 seconds. Threshold: ${threshold} in ${windowLabel}. This may reflect an expired session or misconfigured client, not a confirmed attack.`,
+      fiveMinuteEvents.length ? fiveMinuteEvents : sixtySecondEvents,
     ));
   }
 

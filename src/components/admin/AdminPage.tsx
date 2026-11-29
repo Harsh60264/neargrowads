@@ -200,6 +200,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const [session, setSession] = useState<AdminSession | null>(null);
   const [initialSessionCheckFailed, setInitialSessionCheckFailed] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [protectionRateLimited, setProtectionRateLimited] = useState(false);
   const [leads, setLeads] = useState<AdminLead[]>([]);
   const [deliveryTeamOverview, setDeliveryTeamOverview] = useState<DeliveryTeamOverview | null>(null);
   const [deliveryTeamOverviewError, setDeliveryTeamOverviewError] = useState('');
@@ -645,6 +646,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       lastSessionValidatedAt.current = Date.now();
       setSession({ configured: true, authenticated: true, user: data.user });
       setSessionExpired(false);
+      setProtectionRateLimited(false);
       setInitialSessionCheckFailed(false);
       if (!returningToWorkspace) navigate('/admin');
     } catch (err) {
@@ -958,7 +960,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           : section === 'categories'
           ? <AdminBlogCategories onNavigate={navigate} embedded canCreate={hasAction('categories', 'create')} canEdit={hasAction('categories', 'edit')} canDelete={hasAction('categories', 'delete')} canCreateBlog={hasAction('blogs', 'create')} />
           : section === 'deliveryTeam'
-            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} sessionExpired={sessionExpired} onSessionExpired={() => {
+            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} sessionExpired={sessionExpired} protectionRateLimited={protectionRateLimited} onProtectionRateLimited={() => setProtectionRateLimited(true)} onSessionExpired={() => {
               setSessionExpired(true);
               broadcastAdminSessionEvent('expired');
             }} />

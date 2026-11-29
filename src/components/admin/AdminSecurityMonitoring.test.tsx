@@ -24,7 +24,7 @@ test('security monitoring renders the six metrics and responsive dashboard secti
     'Most-Viewed Active Pages',
     'Active Visitor Devices',
     'Detection Rules',
-    'Suspicious Activity Indicators',
+    'Active Security Incidents',
     'Security Events',
   ]) {
     assert.ok(markup.includes(label), `expected dashboard to render ${label}`);
@@ -81,4 +81,15 @@ test('unauthorized event rows expose sanitized expandable threat details', () =>
   assert.match(source, /Target endpoint/);
   assert.match(source, /Monitoring only · no automatic block currently enforced/);
   assert.doesNotMatch(source, /Bearer\s+[A-Za-z0-9]|password\s*:|cookie\s*:/i);
+});
+
+test('renders live source, geographic, endpoint, and monitoring-only protection sections', () => {
+  assert.match(source, /Live Threat Sources/);
+  assert.match(source, /Geographic Source Distribution/);
+  assert.match(source, /Top Targeted API Endpoints/);
+  assert.match(source, /Record temporary block · 15 min/);
+  assert.match(source, /Protection remains in monitoring mode/);
+  assert.match(source, /unauthorizedRequests60Seconds/);
+  assert.match(source, /unauthorizedRequests5MinutesHigh/);
+  assert.match(source, /unauthorizedRequests5MinutesCritical/);
 });

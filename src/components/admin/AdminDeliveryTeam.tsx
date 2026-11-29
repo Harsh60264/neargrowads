@@ -842,6 +842,8 @@ export function AdminDeliveryTeam({
   onProfileViewChange,
   sessionExpired = false,
   onSessionExpired,
+  protectionRateLimited = false,
+  onProtectionRateLimited,
 }: {
   canCreate: boolean;
   canEdit: boolean;
@@ -850,6 +852,8 @@ export function AdminDeliveryTeam({
   onProfileViewChange?: (active: boolean) => void;
   sessionExpired?: boolean;
   onSessionExpired?: () => void;
+  protectionRateLimited?: boolean;
+  onProtectionRateLimited?: () => void;
 }) {
   const [tab, setTab] = useState<TeamTab>(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
@@ -1035,7 +1039,7 @@ export function AdminDeliveryTeam({
   }, [campaignPartnerSearch]);
 
   const refresh = useCallback(async () => {
-    if (sessionExpired) return;
+    if (sessionExpired || protectionRateLimited) return;
     const requestedGeneration = ++refreshRequested.current;
     while (refreshCompleted.current < requestedGeneration) {
       if (refreshInFlight.current) {
@@ -1064,6 +1068,13 @@ export function AdminDeliveryTeam({
             refreshInFlight.current = null;
             return;
           }
+          if (requestError instanceof Error && 'status' in requestError && requestError.status === 429) {
+            onProtectionRateLimited?.();
+            setError('Temporary unauthorized-request protection is active. Wait before retrying.');
+            refreshCompleted.current = generation;
+            refreshInFlight.current = null;
+            return;
+          }
           setError(requestError instanceof Error ? requestError.message : 'Delivery Team data could not be loaded.');
         } finally {
           setLoading(false);
@@ -1075,10 +1086,10 @@ export function AdminDeliveryTeam({
       refreshInFlight.current = refreshPass;
       await refreshPass;
     }
-  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, sessionExpired, onSessionExpired, tab]);
+  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, sessionExpired, protectionRateLimited, onSessionExpired, onProtectionRateLimited, tab]);
 
   useEffect(() => {
-    if (sessionExpired) return;
+    if (sessionExpired || protectionRateLimited) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30_000);
     return () => window.clearInterval(timer);
@@ -1094,7 +1105,7 @@ export function AdminDeliveryTeam({
   }, [requestCampaignPartners, tab]);
 
   useEffect(() => {
-    if (sessionExpired || tab !== 'businessOrders') return;
+    if (sessionExpired || protectionRateLimited || tab !== 'businessOrders') return;
     void fetchBusinessOrders();
     const timer = window.setInterval(() => void fetchBusinessOrders(), 30_000);
     return () => window.clearInterval(timer);

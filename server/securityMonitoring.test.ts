@@ -54,7 +54,7 @@ test('detects access denial and bulk export signals without treating normal expo
     statusCode: 403,
     route: 'users',
   }));
-  const unauthorized = Array.from({ length: DEFAULT_SECURITY_RULES.unauthorizedRequests }, () => event({
+  const unauthorized = Array.from({ length: DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesHigh }, () => event({
     eventType: 'api.unauthorized',
     subjectHash: 'same-source',
     statusCode: 401,
@@ -72,8 +72,8 @@ test('detects access denial and bulk export signals without treating normal expo
   });
   const results = detectSecurityIndicators([...denied, ...unauthorized, bulk, ordinaryExport], DEFAULT_SECURITY_RULES, now);
   assert.deepEqual(results.map((result) => result.ruleId).sort(), [
-    'excessive_unauthorized_requests',
     'repeated_restricted_access_denials',
+    'unauthorized_request_burst',
     'unusual_bulk_lead_export',
   ]);
 });
@@ -87,6 +87,30 @@ test('raises severity only as thresholds increase and groups failed attempts by 
   assert.equal(results.length, 1);
   assert.equal(results[0].ruleId, 'repeated_failed_login_source');
   assert.equal(results[0].severity, 'critical');
+});
+
+test('groups unauthorized bursts into warning, high and critical rolling windows', () => {
+  const warning = Array.from({ length: 10 }, (_, index) => event({
+    eventType: 'api.unauthorized',
+    subjectHash: 'burst-source',
+    occurredAt: new Date(now - (9 - index) * 5_000).toISOString(),
+  }));
+  const warningResult = detectSecurityIndicators(warning, DEFAULT_SECURITY_RULES, now);
+  assert.equal(warningResult.some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'medium'), true);
+
+  const high = Array.from({ length: 25 }, (_, index) => event({
+    eventType: 'api.unauthorized',
+    subjectHash: 'burst-source',
+    occurredAt: new Date(now - (24 - index) * 10_000).toISOString(),
+  }));
+  assert.equal(detectSecurityIndicators(high, DEFAULT_SECURITY_RULES, now).some((result) => result.severity === 'high'), true);
+
+  const critical = Array.from({ length: 50 }, (_, index) => event({
+    eventType: 'api.unauthorized',
+    subjectHash: 'burst-source',
+    occurredAt: new Date(now - (49 - index) * 5_000).toISOString(),
+  }));
+  assert.equal(detectSecurityIndicators(critical, DEFAULT_SECURITY_RULES, now).some((result) => result.severity === 'critical'), true);
 });
 
 test('surfaces delegated privileged changes only when the audit actor is known non-owner', () => {

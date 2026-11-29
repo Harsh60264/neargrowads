@@ -243,6 +243,7 @@ const partnerRecoveryAttempts = new Map<string, number[]>();
 const serviceEnquiryAttempts = new Map<string, number[]>();
 const serviceOrderAttempts = new Map<string, number[]>();
 const securityEventWriteAttempts = new Map<string, number[]>();
+const adminUnauthorizedBurstAttempts = new Map<string, number[]>();
 const SERVICE_ENQUIRY_WINDOW_MS = 60 * 1000;
 const SERVICE_ENQUIRY_MAX_ATTEMPTS = 5;
 let warnedAdminAccountMigrationMissing = false;
@@ -5014,6 +5015,8 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
   if (pathName === '/security-monitoring/website-activity') return { section: 'securityMonitoring', action: 'view' };
   if (pathName === '/security-monitoring/rules') return { section: 'securityMonitoring', action: 'edit' };
   if (/^\/security-monitoring\/alerts\/[^/]+$/.test(pathName)) return { section: 'securityMonitoring', action: 'edit' };
+  if (pathName === '/security-monitoring/protection') return { section: 'securityMonitoring', action: 'view' };
+  if (/^\/security-monitoring\/sources\/[^/]+$/.test(pathName)) return { section: 'securityMonitoring', action: 'edit' };
   if (pathName === '/mascot-settings' || pathName === '/mascot-settings/revisions') {
     return { section: 'mascot', action: 'view' };
   }
@@ -6388,6 +6391,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
             ...describeRequestUserAgent(userAgent),
           },
         });
+        void supabaseAdminRequest('rest/v1/rpc/consume_security_rate_limit', {
+          method: 'POST',
+          body: JSON.stringify({
+            p_source_hash: securityPseudonym(sourceIp),
+            p_endpoint_key: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
+            p_limit: 100,
+            p_window_seconds: 300,
+          }),
+        }).catch(() => undefined);
       });
     }
     const authExemptPaths = ['/login', '/session', '/activity', '/logout', '/auth/recovery', '/auth/complete'];
@@ -6401,6 +6413,44 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       const identity = await authenticateAdminSession(req);
       if (!identity) {
+        const sourceIp = req.ip || req.socket.remoteAddress || '';
+        const sourceHash = securityPseudonym(sourceIp);
+        const module = adminApiModule(req.path);
+        const burstKey = sourceHash ? `${sourceHash}:${module}` : `unknown:${module}`;
+        const now = Date.now();
+        const recent = (adminUnauthorizedBurstAttempts.get(burstKey) || [])
+          .filter((timestamp) => now - timestamp < 60_000);
+        recent.push(now);
+        adminUnauthorizedBurstAttempts.set(burstKey, recent);
+        if (adminUnauthorizedBurstAttempts.size > 10_000) {
+          for (const [key, timestamps] of adminUnauthorizedBurstAttempts) {
+            if (!timestamps.some((timestamp) => now - timestamp < 60_000)) {
+              adminUnauthorizedBurstAttempts.delete(key);
+            }
+            if (adminUnauthorizedBurstAttempts.size <= 8_000) break;
+          }
+        }
+        if (recent.length >= 10) {
+          recordSecurityEventSafely({
+            eventType: 'api.rate_limited',
+            severity: recent.length >= 50 ? 'critical'
+              : recent.length >= 25 ? 'high'
+                : 'medium',
+            subjectHash: sourceHash,
+            route: module,
+            statusCode: 429,
+            details: {
+              route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
+              method: req.method,
+              sourceHash,
+              requestCount60Seconds: recent.length,
+              protectionMode: 'monitor',
+            },
+          });
+          res.setHeader('Retry-After', '60');
+          res.status(429).json({ message: 'Too many unauthorized admin requests. Reauthenticate or wait before retrying.' });
+          return;
+        }
         res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
         return;
       }
@@ -6414,9 +6464,12 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       if (req.path === '/security-monitoring' ||
         req.path === '/security-monitoring/website-activity' ||
         req.path === '/security-monitoring/rules' ||
+        req.path === '/security-monitoring/protection' ||
+        /^\/security-monitoring\/sources\/[^/]+$/.test(req.path) ||
         /^\/security-monitoring\/alerts\/[^/]+$/.test(req.path)) {
         const action = (req.path === '/security-monitoring' ||
-          req.path === '/security-monitoring/website-activity') && req.method === 'GET' ? 'view' : 'edit';
+          req.path === '/security-monitoring/website-activity' ||
+          req.path === '/security-monitoring/protection') && req.method === 'GET' ? 'view' : 'edit';
         if (req.path === '/security-monitoring/rules' && !identity.isPrimaryOwner) {
           res.status(403).json({ message: 'Only the Primary Owner can configure security detection rules.' });
           return;
@@ -11660,6 +11713,65 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       const detectionEvents = await tableRows<Array<Record<string, unknown>>>(
         `rest/v1/security_events?${detectionParams}`,
       );
+      const unauthorizedDetectionEvents = detectionEvents.filter((event) => event.event_type === 'api.unauthorized');
+      const threatSourceGroups = new Map<string, Array<Record<string, unknown>>>();
+      unauthorizedDetectionEvents.forEach((event) => {
+        const source = typeof event.subject_hash === 'string'
+          ? event.subject_hash
+          : typeof event.details === 'object' && event.details && typeof (event.details as Record<string, unknown>).sourceHash === 'string'
+            ? String((event.details as Record<string, unknown>).sourceHash)
+            : '';
+        if (!source) return;
+        const group = threatSourceGroups.get(source) || [];
+        group.push(event);
+        threatSourceGroups.set(source, group);
+      });
+      const threatSources = [...threatSourceGroups.entries()].map(([sourceHash, sourceEvents]) => {
+        const ordered = [...sourceEvents].sort((left, right) =>
+          Date.parse(String(left.occurred_at)) - Date.parse(String(right.occurred_at)));
+        const latestDetails = typeof ordered.at(-1)?.details === 'object'
+          ? ordered.at(-1)?.details as Record<string, unknown>
+          : {};
+        const location = latestDetails.approximateLocation && typeof latestDetails.approximateLocation === 'object'
+          ? latestDetails.approximateLocation as Record<string, unknown>
+          : {};
+        return {
+          sourceHash,
+          requestCount: ordered.length,
+          firstSeenAt: String(ordered[0]?.occurred_at || new Date(0).toISOString()),
+          lastSeenAt: String(ordered.at(-1)?.occurred_at || new Date(0).toISOString()),
+          country: typeof location.country === 'string' ? location.country : null,
+          region: typeof location.region === 'string' ? location.region : null,
+          city: typeof location.city === 'string' ? location.city : null,
+          deviceType: typeof latestDetails.deviceType === 'string' ? latestDetails.deviceType : null,
+          browser: typeof latestDetails.browser === 'string' ? latestDetails.browser : null,
+          operatingSystem: typeof latestDetails.operatingSystem === 'string' ? latestDetails.operatingSystem : null,
+        };
+      }).sort((left, right) => right.requestCount - left.requestCount).slice(0, 50);
+      const geographicCounter = new Map<string, number>();
+      threatSources.forEach((source) => {
+        if (!source.country) return;
+        geographicCounter.set(source.country, (geographicCounter.get(source.country) || 0) + source.requestCount);
+      });
+      const geographicDistribution = [...geographicCounter.entries()]
+        .map(([country, count]) => ({ country, count }))
+        .sort((left, right) => right.count - left.count);
+      const endpointCounter = new Map<string, { count: number; unauthorizedCount: number }>();
+      for (const event of detectionEvents) {
+        const route = typeof event.route === 'string' ? event.route : 'unknown';
+        const details = typeof event.details === 'object' && event.details
+          ? event.details as Record<string, unknown>
+          : {};
+        const endpoint = typeof details.route === 'string' ? details.route : route;
+        const current = endpointCounter.get(endpoint) || { count: 0, unauthorizedCount: 0 };
+        current.count += 1;
+        if (event.event_type === 'api.unauthorized') current.unauthorizedCount += 1;
+        endpointCounter.set(endpoint, current);
+      }
+      const topTargetedEndpoints = [...endpointCounter.entries()]
+        .map(([endpoint, counts]) => ({ endpoint, ...counts }))
+        .sort((left, right) => right.unauthorizedCount - left.unauthorizedCount || right.count - left.count)
+        .slice(0, 20);
       const privilegedActions = [
         'admin.created_with_temporary_password',
         'admin.invited',
@@ -11862,6 +11974,9 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         timelineDaily,
         rules,
         rulesUpdatedAt: rulesRows[0].updated_at,
+        threatSources,
+        geographicDistribution,
+        topTargetedEndpoints,
         recentAccessChanges: recentAccessChanges.map((event) => ({
           id: event.id,
           actorId: event.actor_id,
@@ -11912,6 +12027,108 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       res.status(503).json({ message: 'Security detection rules could not be saved.' });
+    }
+  });
+
+  app.get('/api/admin/security-monitoring/protection', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const blocks = await readSupabaseJson<Array<Record<string, unknown>>>(
+        await supabaseAdminRequest(
+          'rest/v1/security_blocked_sources?active=eq.true&order=blocked_at.desc&select=id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at',
+        ),
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ protectionMode: 'monitor', blocks });
+    } catch (error) {
+      res.status(503).json({
+        message: 'Persistent protection storage is not available. Apply the reviewed security protection migration first.',
+      });
+    }
+  });
+
+  app.post('/api/admin/security-monitoring/sources/:sourceHash/block', async (req: Request, res: Response): Promise<void> => {
+    if (!requireOwner(req, res)) return;
+    const sourceHash = req.params.sourceHash;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+    const durationMinutes = Number(req.body?.durationMinutes);
+    if (!/^[a-f0-9]{64}$/i.test(sourceHash) || reason.length < 3 ||
+      !Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 1440) {
+      res.status(400).json({ message: 'Provide a valid pseudonymous source, review reason and temporary duration from 5 to 1440 minutes.' });
+      return;
+    }
+    try {
+      const actor = currentAdmin(res)!;
+      const expiresAt = new Date(Date.now() + durationMinutes * 60_000).toISOString();
+      const response = await supabaseAdminRequest(
+        'rest/v1/security_blocked_sources?select=id,source_hash,reason,mode,blocked_at,expires_at',
+        {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({
+            source_hash: sourceHash.toLowerCase(),
+            reason,
+            mode: 'temporary',
+            blocked_by: actor.id,
+            blocked_at: new Date().toISOString(),
+            expires_at: expiresAt,
+            active: true,
+          }),
+        },
+      );
+      const blocks = await readSupabaseJson<Array<Record<string, unknown>>>(response);
+      recordSecurityEventSafely({
+        eventType: 'security.source.blocked',
+        severity: 'high',
+        actorId: actor.id,
+        subjectHash: sourceHash.toLowerCase(),
+        route: 'security-monitoring',
+        details: { monitoringOnly: true, durationMinutes, reason },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({ protectionMode: 'monitor', block: blocks[0] });
+    } catch (error) {
+      res.status(503).json({
+        message: 'The temporary block could not be recorded. Persistent protection storage is unavailable.',
+      });
+    }
+  });
+
+  app.post('/api/admin/security-monitoring/sources/:sourceHash/unblock', async (req: Request, res: Response): Promise<void> => {
+    if (!requireOwner(req, res)) return;
+    const sourceHash = req.params.sourceHash;
+    if (!/^[a-f0-9]{64}$/i.test(sourceHash)) {
+      res.status(400).json({ message: 'Provide a valid pseudonymous source identifier.' });
+      return;
+    }
+    try {
+      const actor = currentAdmin(res)!;
+      await supabaseAdminRequest(
+        `rest/v1/security_blocked_sources?source_hash=eq.${sourceHash.toLowerCase()}&active=eq.true`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            active: false,
+            unblocked_by: actor.id,
+            unblocked_at: new Date().toISOString(),
+          }),
+        },
+      ).then((response) => readSupabaseJson<unknown>(response));
+      recordSecurityEventSafely({
+        eventType: 'security.source.unblocked',
+        severity: 'medium',
+        actorId: actor.id,
+        subjectHash: sourceHash.toLowerCase(),
+        route: 'security-monitoring',
+        details: { monitoringOnly: true },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ protectionMode: 'monitor', unblocked: true });
+    } catch (error) {
+      res.status(503).json({
+        message: 'The source could not be unblocked. Persistent protection storage is unavailable.',
+      });
     }
   });
 

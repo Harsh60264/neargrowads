@@ -8994,6 +8994,80 @@ html[data-theme='light'] [data-public-theme='light'] .home-page > section:not(.n
   gap: 0.85rem;
 }
 
+.smc-threat-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.smc-live-threat-list,
+.smc-geo-list,
+.smc-endpoint-list {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+  list-style: none;
+  padding: 0;
+}
+
+.smc-threat-source {
+  border: 1px solid var(--smc-border);
+  border-radius: 0.65rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--smc-surface-subtle);
+}
+
+.smc-threat-source summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+}
+
+.smc-threat-source dl {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.65rem 0 0;
+  font-size: 0.64rem;
+}
+
+.smc-threat-source dt {
+  color: var(--smc-muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.smc-threat-source dd {
+  margin: 0.15rem 0 0;
+}
+
+.smc-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.smc-geo-list li,
+.smc-endpoint-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--smc-border);
+  padding: 0.45rem 0;
+  font-size: 0.68rem;
+}
+
+.smc-endpoint-list code {
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .smc-activity-grid {
   display: grid;
   min-width: 0;
@@ -9510,6 +9584,10 @@ html[data-theme='light'] .admin-portal .admin-security-monitoring .smc-button--r
 
 @media (max-width: 900px) {
   .smc-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .smc-threat-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
