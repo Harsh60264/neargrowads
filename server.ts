@@ -5179,6 +5179,41 @@ function adminApiModule(route: string): string {
   return /^[a-z-]{1,40}$/.test(module) ? module : 'other';
 }
 
+function maskSourceIp(value: string): string | undefined {
+  if (!value) return undefined;
+  if (isIP(value) === 4) {
+    const octets = value.split('.');
+    return `${octets.slice(0, 3).join('.')}.0/24`;
+  }
+  if (isIP(value) === 6) {
+    const normalized = value.toLowerCase().split('%')[0];
+    const groups = normalized.split(':').slice(0, 4);
+    return `${groups.join(':')}::/64`;
+  }
+  return undefined;
+}
+
+function describeRequestUserAgent(userAgent: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  const ua = userAgent.toLowerCase();
+  result.deviceType = /mobile|android|iphone|ipad|tablet/.test(ua)
+    ? (/tablet|ipad/.test(ua) ? 'tablet' : 'mobile')
+    : 'desktop';
+  result.browser = /edg\//.test(ua) ? 'Edge'
+    : /chrome|chromium/.test(ua) ? 'Chrome'
+      : /firefox/.test(ua) ? 'Firefox'
+        : /safari/.test(ua) ? 'Safari'
+          : 'Other';
+  result.operatingSystem = /windows/.test(ua) ? 'Windows'
+    : /android/.test(ua) ? 'Android'
+      : /iphone|ipad|ios/.test(ua) ? 'iOS'
+        : /mac os/.test(ua) ? 'macOS'
+          : /linux/.test(ua) ? 'Linux'
+            : 'Other';
+  result.suspectedAutomatedTraffic = /bot|crawler|spider|headless|phantom|selenium|playwright|puppeteer/i.test(userAgent);
+  return result;
+}
+
 function recordSecurityEventSafely(input: SecurityEventInput): void {
   const details = input.details || {};
   const sourceKey = typeof details.sourceHash === 'string'
@@ -6327,14 +6362,31 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.once('finish', () => {
         if (res.statusCode !== 401 && res.statusCode !== 403) return;
         const identity = currentAdmin(res);
+        const sourceIp = req.ip || req.socket.remoteAddress || '';
+        const country = req.get('x-vercel-ip-country');
+        const region = req.get('x-vercel-ip-country-region');
+        const city = req.get('x-vercel-ip-city');
+        const userAgent = req.get('user-agent') || '';
         recordSecurityEventSafely({
           eventType: 'api.unauthorized',
           severity: res.statusCode === 403 ? 'medium' : 'low',
           ...(identity ? { actorId: identity.id } : {}),
-          subjectHash: securityPseudonym(req.ip || req.socket.remoteAddress || ''),
+          subjectHash: securityPseudonym(sourceIp),
           route: adminApiModule(req.path),
           statusCode: res.statusCode,
-          details: { permissionDenied: res.statusCode === 403 },
+          details: {
+            permissionDenied: res.statusCode === 403,
+            route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
+            method: req.method,
+            sourceHash: securityPseudonym(sourceIp),
+            maskedSourceIp: maskSourceIp(sourceIp),
+            approximateLocation: {
+              ...(country ? { country } : {}),
+              ...(region ? { region } : {}),
+              ...(city ? { city } : {}),
+            },
+            ...describeRequestUserAgent(userAgent),
+          },
         });
       });
     }

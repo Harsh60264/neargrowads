@@ -1,6 +1,7 @@
 export async function requestDeliveryTeamJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     credentials: 'same-origin',
+    cache: 'no-store',
     ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -15,7 +16,9 @@ export async function requestDeliveryTeamJson<T>(path: string, init?: RequestIni
     } catch {
       // Infrastructure errors can return an empty response.
     }
-    throw new Error(message);
+    const error = new Error(message) as Error & { status: number };
+    error.status = response.status;
+    throw error;
   }
   return response.json() as Promise<T>;
 }

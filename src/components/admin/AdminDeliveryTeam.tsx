@@ -840,12 +840,16 @@ export function AdminDeliveryTeam({
   theme,
   refreshRef,
   onProfileViewChange,
+  sessionExpired = false,
+  onSessionExpired,
 }: {
   canCreate: boolean;
   canEdit: boolean;
   theme: 'light' | 'dark';
   refreshRef: { current: () => void };
   onProfileViewChange?: (active: boolean) => void;
+  sessionExpired?: boolean;
+  onSessionExpired?: () => void;
 }) {
   const [tab, setTab] = useState<TeamTab>(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
@@ -1031,6 +1035,7 @@ export function AdminDeliveryTeam({
   }, [campaignPartnerSearch]);
 
   const refresh = useCallback(async () => {
+    if (sessionExpired) return;
     const requestedGeneration = ++refreshRequested.current;
     while (refreshCompleted.current < requestedGeneration) {
       if (refreshInFlight.current) {
@@ -1052,6 +1057,13 @@ export function AdminDeliveryTeam({
             ...(tab === 'campaigns' ? [requestCampaignPartners()] : []),
           ]);
         } catch (requestError) {
+          if (requestError instanceof Error && 'status' in requestError && requestError.status === 401) {
+            onSessionExpired?.();
+            setError('');
+            refreshCompleted.current = generation;
+            refreshInFlight.current = null;
+            return;
+          }
           setError(requestError instanceof Error ? requestError.message : 'Delivery Team data could not be loaded.');
         } finally {
           setLoading(false);
@@ -1063,9 +1075,10 @@ export function AdminDeliveryTeam({
       refreshInFlight.current = refreshPass;
       await refreshPass;
     }
-  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, tab]);
+  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, sessionExpired, onSessionExpired, tab]);
 
   useEffect(() => {
+    if (sessionExpired) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30_000);
     return () => window.clearInterval(timer);
@@ -1081,7 +1094,7 @@ export function AdminDeliveryTeam({
   }, [requestCampaignPartners, tab]);
 
   useEffect(() => {
-    if (tab !== 'businessOrders') return;
+    if (sessionExpired || tab !== 'businessOrders') return;
     void fetchBusinessOrders();
     const timer = window.setInterval(() => void fetchBusinessOrders(), 30_000);
     return () => window.clearInterval(timer);

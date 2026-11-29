@@ -73,3 +73,12 @@ test('existing refresh, filters, detection-rule saves, alert permissions, and al
   assert.match(source, /method: 'PATCH'[\s\S]*body: JSON\.stringify\(\{ status \}\)/);
   assert.match(source, /onClick=\{\(\) => \{ void load\(\); void refreshWebsiteActivity\(\); \}\}/);
 });
+
+test('unauthorized event rows expose sanitized expandable threat details', () => {
+  assert.match(source, /<details className="smc-threat-details"/);
+  assert.match(source, /Masked source/);
+  assert.match(source, /Approximate location/);
+  assert.match(source, /Target endpoint/);
+  assert.match(source, /Monitoring only · no automatic block currently enforced/);
+  assert.doesNotMatch(source, /Bearer\s+[A-Za-z0-9]|password\s*:|cookie\s*:/i);
+});

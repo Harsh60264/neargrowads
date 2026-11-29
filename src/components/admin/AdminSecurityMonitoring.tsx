@@ -82,6 +82,14 @@ function dateTime(value: string): string {
   return Number.isNaN(date.getTime()) ? 'Unknown' : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+function approximateLocation(details: Record<string, unknown>): string {
+  const location = details.approximateLocation;
+  if (!location || typeof location !== 'object') return 'Approximate location unavailable';
+  const values = location as Record<string, unknown>;
+  const parts = [values.city, values.region, values.country].filter((value): value is string => typeof value === 'string' && value.length > 0);
+  return parts.length ? `Approximate: ${parts.join(', ')}` : 'Approximate location unavailable';
+}
+
 async function readResponse<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({})) as { message?: string };
   if (!response.ok) {
@@ -98,9 +106,11 @@ async function readResponse<T>(response: Response): Promise<T> {
 export function AdminSecurityMonitoring({
   isPrimaryOwner,
   canManageAlerts,
+  sessionExpired = false,
 }: {
   isPrimaryOwner: boolean;
   canManageAlerts: boolean;
+  sessionExpired?: boolean;
 }) {
   const [data, setData] = useState<MonitoringData | null>(null);
   const [eventPage, setEventPage] = useState(1);
@@ -122,6 +132,7 @@ export function AdminSecurityMonitoring({
   const websiteActivityRequest = useRef(false);
 
   const load = useCallback(async () => {
+    if (sessionExpired) return;
     setLoading(true);
     setError('');
     try {
@@ -144,7 +155,7 @@ export function AdminSecurityMonitoring({
     } finally {
       setLoading(false);
     }
-  }, [alertPage, alertStatus, eventPage, eventSearch, eventSeverity]);
+  }, [alertPage, alertStatus, eventPage, eventSearch, eventSeverity, sessionExpired]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -174,6 +185,7 @@ export function AdminSecurityMonitoring({
   }, []);
 
   useEffect(() => {
+    if (sessionExpired) return;
     void refreshWebsiteActivity();
     const interval = window.setInterval(() => { void refreshWebsiteActivity(); }, 30_000);
     const handleVisibility = () => {
@@ -480,13 +492,40 @@ export function AdminSecurityMonitoring({
           <table className="smc-table">
             <thead><tr><th>Event</th><th>Severity</th><th>Module / result</th><th>Actor</th><th>Time</th></tr></thead>
             <tbody>
-              {(data?.events || []).map((event) => <tr key={event.id}>
-                <td className="smc-event-name">{event.eventType.replaceAll('.', ' ')}</td>
-                <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[event.severity]}`}>{event.severity}</span></td>
-                <td>{event.route || '—'}{event.statusCode ? ` · HTTP ${event.statusCode}` : ''}</td>
-                <td className="smc-actor">{event.actorId ? `${event.actorId.slice(0, 8)}…` : 'Unauthenticated'}</td>
-                <td className="smc-event-time"><Clock3 aria-hidden="true" />{dateTime(event.occurredAt)}</td>
-              </tr>)}
+              {(data?.events || []).map((event) => (
+                <>
+                  <tr key={event.id}>
+                    <td className="smc-event-name">{event.eventType.replaceAll('.', ' ')}</td>
+                    <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[event.severity]}`}>{event.severity}</span></td>
+                    <td>{event.route || '—'}{event.statusCode ? ` · HTTP ${event.statusCode}` : ''}</td>
+                    <td className="smc-actor">{event.actorId ? `${event.actorId.slice(0, 8)}…` : 'Unauthenticated'}</td>
+                    <td className="smc-event-time"><Clock3 aria-hidden="true" />{dateTime(event.occurredAt)}</td>
+                  </tr>
+                  {event.eventType === 'api.unauthorized' && (
+                    <tr key={`${event.id}-details`} className="smc-event-detail-row">
+                      <td colSpan={5}>
+                        <details className="smc-threat-details">
+                          <summary>Threat details</summary>
+                          <dl className="smc-threat-grid">
+                            <div><dt>Masked source</dt><dd>{String(event.details.maskedSourceIp || 'Unavailable')}</dd></div>
+                            <div><dt>Approximate location</dt><dd>{approximateLocation(event.details)}</dd></div>
+                            <div><dt>Target endpoint</dt><dd>{String(event.details.route || event.route || 'Unavailable')}</dd></div>
+                            <div><dt>HTTP method</dt><dd>{String(event.details.method || 'Unavailable')}</dd></div>
+                            <div><dt>Response status</dt><dd>{event.statusCode ?? 'Unavailable'}</dd></div>
+                            <div><dt>Authentication</dt><dd>{event.actorId ? 'Authenticated actor' : 'No valid authenticated actor'}</dd></div>
+                            <div><dt>Device / browser / OS</dt><dd>{`${String(event.details.deviceType || 'Unknown')} · ${String(event.details.browser || 'Unknown')} · ${String(event.details.operatingSystem || 'Unknown')}`}</dd></div>
+                            <div><dt>Suspected automated traffic</dt><dd>{event.details.suspectedAutomatedTraffic === true ? 'Yes' : event.details.suspectedAutomatedTraffic === false ? 'No' : 'Unconfirmed'}</dd></div>
+                            <div><dt>Threat classification</dt><dd>{event.statusCode === 401 ? 'Unauthorized session/request; not confirmed attack' : event.statusCode === 403 ? 'Restricted access denial; not confirmed attack' : 'Suspicious indicator; unconfirmed'}</dd></div>
+                            <div><dt>Protection status</dt><dd>Monitoring only · no automatic block currently enforced</dd></div>
+                            <div><dt>First / last seen</dt><dd>{dateTime(event.occurredAt)} · single event timestamp</dd></div>
+                            <div><dt>Frequency</dt><dd>Use the grouped indicators above for source frequency.</dd></div>
+                          </dl>
+                        </details>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
               {data && !data.events.length && <tr><td colSpan={5} className="smc-table-empty">No security events recorded for this period and filter.</td></tr>}
               {!data && !loading && error && <tr><td colSpan={5} className="smc-table-empty">Security events are unavailable. Retry after resolving the data-loading error.</td></tr>}
             </tbody>

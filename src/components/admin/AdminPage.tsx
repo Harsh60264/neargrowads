@@ -944,9 +944,12 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           : section === 'categories'
           ? <AdminBlogCategories onNavigate={navigate} embedded canCreate={hasAction('categories', 'create')} canEdit={hasAction('categories', 'edit')} canDelete={hasAction('categories', 'delete')} canCreateBlog={hasAction('blogs', 'create')} />
           : section === 'deliveryTeam'
-            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} />
+            ? <AdminDeliveryTeam canCreate={hasAction('deliveryTeam', 'create')} canEdit={hasAction('deliveryTeam', 'edit')} theme={theme} refreshRef={deliveryTeamRefreshRef} onProfileViewChange={setDeliveryPartnerProfileOpen} sessionExpired={sessionExpired} onSessionExpired={() => {
+              setSessionExpired(true);
+              broadcastAdminSessionEvent('expired');
+            }} />
           : section === 'securityMonitoring'
-            ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} />
+            ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} sessionExpired={sessionExpired} />
           : section === 'settings'
             ? <AdminSettings onNavigate={navigate} />
             : null;
