@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "./components/layout/footer.css";
 
+@media (min-width: 1440px) {
+  .public-page-layout .max-w-7xl {
+    max-width: min(96%, 1720px);
+  }
+}
+
 /* Orders & Fulfilment redesign. Scoped to this tab so the original CMS
    appearance and every other admin section remain unchanged. */
 .admin-orders {

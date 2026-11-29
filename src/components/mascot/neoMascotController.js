@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   calculateMascotGeometry,
   MASCOT_MOBILE_BREAKPOINT,
-  MASCOT_SCALE_MIN,
   resolveMascotMultiplier,
 } from '../../data/mascotSizing.js';
 import {
@@ -574,14 +573,10 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
     if (floating && width < MASCOT_MOBILE_BREAKPOINT) baseSize = Math.min(baseSize, 140);
     const deviceWidth = previewBaseSize === undefined ? window.innerWidth : previewDevice === 'mobile' ? 390 : 1280;
     const configuredMultiplier = resolveMascotMultiplier(sizeSettings, deviceWidth);
-    const protectPageContent = floating && width < MASCOT_MOBILE_BREAKPOINT &&
-      pageRoot.hasAttribute('data-mascot-avoid-content');
     const scrollsWithPage = scrollWithPage();
     const multiplier = scrollsWithPage
       ? Math.min(configuredMultiplier, 0.3)
-      : protectPageContent
-        ? Math.min(configuredMultiplier, MASCOT_SCALE_MIN / 100)
-        : configuredMultiplier;
+      : configuredMultiplier;
     const geometry = calculateMascotGeometry(
       width,
       height,
@@ -657,7 +652,9 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
     if (!obstaclesDirty || now - lastObstacleRead < 500) return obstacleCache;
     lastObstacleRead = now;
     obstaclesDirty = false;
-    if (now - lastObstacleScan > 4000 && !isMobileMascotViewport(width)) {
+    const mobile = isMobileMascotViewport(width);
+    const protectPageContent = pageRoot.hasAttribute('data-mascot-avoid-content');
+    if (now - lastObstacleScan > 4000 && (!mobile || protectPageContent)) {
       lastObstacleScan = now;
       textNodes = [];
       const walker = document.createTreeWalker(
@@ -681,8 +678,7 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
     const range = document.createRange();
     const isVisibleRect = (rect) => rect.width > 2 && rect.height > 2 &&
       rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width;
-    const mobile = isMobileMascotViewport(width);
-    if (!mobile) {
+    if (!mobile || protectPageContent) {
       for (const node of textNodes) {
         if (!node.isConnected) continue;
         range.selectNodeContents(node);
@@ -691,15 +687,14 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
         }
       }
     }
-    const protectPageContent = pageRoot.hasAttribute('data-mascot-avoid-content');
     const protectedControls = mobile
       ? [
           document.activeElement,
           ...document.body.querySelectorAll(protectPageContent
-            ? 'button,a[href],input,textarea,select,[role="dialog"],[role="alertdialog"],[aria-modal="true"],#ng-chat-panel'
+            ? 'button,a[href],input,textarea,select,img,video,iframe,[role="dialog"],[role="alertdialog"],[aria-modal="true"],#ng-chat-panel'
             : '[role="dialog"],[role="alertdialog"],[aria-modal="true"],#ng-chat-panel'),
         ]
-      : document.body.querySelectorAll('button,a[href],input,textarea,select,img,iframe,[role="dialog"],[role="alertdialog"]');
+      : document.body.querySelectorAll('button,a[href],input,textarea,select,img,video,iframe,[role="dialog"],[role="alertdialog"]');
     const pageObstacles = protectPageContent ? pageRoot.querySelectorAll('[data-mascot-obstacle]') : [];
     Array.from(new Set([...protectedControls, ...pageObstacles]))
       .filter((element) => element instanceof Element)
@@ -708,7 +703,15 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
         const rect = element.getBoundingClientRect();
         const blockingContainer = mobile && element.matches('[role="dialog"],[role="alertdialog"],[aria-modal="true"],#ng-chat-panel');
         const markedObstacle = element.matches('[data-mascot-obstacle]');
-        if (isVisibleRect(rect) && (blockingContainer || markedObstacle || rect.width * rect.height < width * height * 0.5)) rectangles.push(rect);
+        if (isVisibleRect(rect) && (blockingContainer || markedObstacle || rect.width * rect.height < width * height * 0.5)) {
+          rectangles.push({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            priority: element.matches('video') ? 100 : 10,
+          });
+        }
       });
     obstacleCache = rectangles;
     return obstacleCache;
@@ -727,14 +730,14 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
     obstacles.forEach((rect) => {
       const overlapWidth = Math.min(right, rect.right) - Math.max(left, rect.left);
       const overlapHeight = Math.min(bottom, rect.bottom) - Math.max(top, rect.top);
-      if (overlapWidth > 0 && overlapHeight > 0) area += overlapWidth * overlapHeight;
+      if (overlapWidth > 0 && overlapHeight > 0) area += overlapWidth * overlapHeight * (rect.priority ?? 1);
     });
     return area;
   };
   const pickPosition = () => {
     const obstacles = measureObstacles();
     const mobile = isMobileMascotViewport(width);
-    if (pageRoot.hasAttribute('data-mascot-avoid-content') && !mobile) {
+    if (pageRoot.hasAttribute('data-mascot-avoid-content')) {
       const step = Math.max(12, Math.min(24, size / 4));
       let best = { x: currentX, y: currentY, score: Infinity };
       for (let y = minY; y <= maxY; y += step) {
@@ -1063,6 +1066,7 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
   const reconcilePointTargets = () => {
     mutationFrame = 0;
     if (!pointObserver || destroyed) return;
+    lastObstacleScan = -Infinity;
     const currentTargets = pageRoot.hasAttribute('data-mascot-avoid-content')
       ? new Set()
       : new Set(pageRoot.querySelectorAll('section'));
@@ -1126,7 +1130,8 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
   layout();
   if (!scrollWithPage()) {
     currentX = targetX = floating ? maxX : width / 2;
-    currentY = targetY = floating ? maxY : height / 2;
+    const publicMobilePage = pageRoot.hasAttribute('data-mascot-avoid-content') && isMobileMascotViewport(width);
+    currentY = targetY = floating ? (publicMobilePage ? minY : maxY) : height / 2;
   }
   positionModel();
   setExpression('happy');
@@ -1143,7 +1148,17 @@ function mountNeoMascot3d(canvas, hitTarget, pageRoot, onCelebrate, {
   window.visualViewport?.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('scroll', onScroll, { passive: true, capture: true });
   document.addEventListener('visibilitychange', updateVisibility);
-  if (floating) reconcilePointTargets();
+  if (floating) {
+    reconcilePointTargets();
+    if (pageRoot.hasAttribute('data-mascot-avoid-content') && !scrollWithPage()) {
+      obstaclesDirty = true;
+      pickPosition();
+      currentX = targetX;
+      currentY = targetY;
+      positionModel();
+      setHitTarget();
+    }
+  }
   start();
 
   const api = {

@@ -672,6 +672,7 @@ export default function App() {
     '/partners/register',
     '/partners/recovery',
   ].includes(normalizedCurrentPath);
+  const isPublicPage = !isCmsPreview && !isPartnerAuthRoute;
   const hidePartnerAuthAssistants = ['/partners/login', '/partners/register', '/partners/dashboard'].includes(normalizedCurrentPath);
 
   return (
@@ -715,7 +716,11 @@ export default function App() {
               pathname={currentPath}
               settingsOpen={cookieSettingsOpen}
             />
-            <main className="flex-1" tabIndex={-1}>
+            <main
+              className={`flex-1${isPublicPage ? ' public-page-layout' : ''}`}
+              data-mascot-avoid-content={isPublicPage ? '' : undefined}
+              tabIndex={-1}
+            >
               <React.Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
                 <RouteErrorBoundary key={currentPath}>{renderCurrentView()}</RouteErrorBoundary>
               </React.Suspense>
@@ -727,7 +732,7 @@ export default function App() {
                 siteContent={siteContent}
               />
             )}
-            {!hidePartnerAuthAssistants && !hideLocalDropAssistants && !wildcardLaunchOpen && (
+            {!hidePartnerAuthAssistants && !wildcardLaunchOpen && (
               <FloatingAssistant
                 sizeSettings={normalizeMascotSettings(siteContent.mascotSettings)}
                 scrollWithPage={false}

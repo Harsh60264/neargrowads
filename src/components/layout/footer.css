@@ -9,20 +9,20 @@
 .ng-footer-container {
   width: min(94%, 1720px);
   margin-inline: auto;
-  padding: 68px 0 34px;
+  padding: 36px 0 20px;
 }
 
 .ng-footer-brand-banner {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 42px;
+  gap: 30px;
   border-bottom: 1px solid rgba(220, 247, 230, .2);
-  padding-bottom: 40px;
+  padding-bottom: 20px;
 }
 
 .ng-footer-heading > p {
-  margin: 0 0 7px;
+  margin: 0 0 5px;
   color: #b6e4c4;
   font-size: 13px;
   font-weight: 800;
@@ -33,7 +33,7 @@
 .ng-footer-heading h2 {
   margin: 0;
   color: #fff;
-  font-size: clamp(38px, 3.8vw, 58px);
+  font-size: clamp(36px, 3.35vw, 50px);
   font-weight: 850;
   letter-spacing: -.04em;
   line-height: 1.1;
@@ -42,8 +42,8 @@
 .ng-footer-underline {
   display: block;
   width: 145px;
-  height: 9px;
-  margin-top: 14px;
+  height: 7px;
+  margin-top: 8px;
   border-bottom: 5px solid #f59e0b;
   border-radius: 0 0 60% 45%;
   transform: rotate(-2deg);
@@ -59,13 +59,13 @@
 
 .ng-footer-contact-button {
   display: inline-flex;
-  min-height: 52px;
+  min-height: 46px;
   align-items: center;
   justify-content: center;
   gap: 9px;
   border: 1px solid rgba(225, 247, 231, .6);
   border-radius: 999px;
-  padding: 12px 22px;
+  padding: 10px 20px;
   color: #fff;
   font-size: 14px;
   font-weight: 750;
@@ -84,7 +84,7 @@
   display: grid;
   grid-template-columns: minmax(300px, 1.55fr) repeat(3, minmax(170px, 1fr));
   gap: clamp(28px, 3vw, 52px);
-  padding-block: 48px 44px;
+  padding-block: 24px;
 }
 
 .ng-footer-company { min-width: 0; }
@@ -94,16 +94,16 @@
 }
 .ng-footer-description {
   max-width: 440px;
-  margin: 20px 0 0;
+  margin: 12px 0 0;
   color: #c3d6ca;
-  font-size: 15px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .ng-footer-contact-list {
   display: grid;
-  gap: 13px;
-  margin-top: 24px;
+  gap: 9px;
+  margin-top: 14px;
   color: #d3e2d7;
   font-size: 13px;
 }
@@ -115,7 +115,7 @@
   align-items: flex-start;
   gap: 10px;
   color: inherit;
-  line-height: 1.5;
+  line-height: 1.4;
   text-decoration: none;
 }
 
@@ -124,7 +124,7 @@
 .ng-footer-contact-list > a > span,
 .ng-footer-contact-list > span > span { min-width: 0; overflow-wrap: anywhere; }
 
-.ng-footer-socials { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 24px; }
+.ng-footer-socials { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
 .ng-footer-socials a {
   display: grid;
   width: 42px;
@@ -144,7 +144,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 17px;
+  margin: 0 0 12px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -168,7 +168,7 @@
 
 .ng-footer-links {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -184,7 +184,7 @@
   background: transparent;
   color: #c3d6ca;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
   transition: color .18s ease;
@@ -198,7 +198,7 @@
   justify-content: space-between;
   gap: 24px;
   border-top: 1px solid rgba(220, 247, 230, .2);
-  padding-top: 22px;
+  padding-top: 12px;
   color: #b6c9bc;
   font-size: 12px;
 }
@@ -242,15 +242,19 @@
 
   .ng-footer-container { width: auto; padding: 128px 20px 26px; }
   .ng-footer-brand-banner { align-items: stretch; flex-direction: column; gap: 24px; padding-bottom: 30px; }
+  .ng-footer-heading > p { margin-bottom: 7px; }
   .ng-footer-heading h2 { max-width: 390px; font-size: clamp(30px, 8vw, 40px); }
+  .ng-footer-underline { height: 9px; margin-top: 14px; }
   .ng-footer-contact-actions { display: grid; grid-template-columns: 1fr 1fr; justify-content: stretch; }
-  .ng-footer-contact-button { min-width: 0; min-height: 44px; padding-inline: 9px; font-size: 11px; }
+  .ng-footer-contact-button { min-width: 0; min-height: 44px; padding: 12px 9px; font-size: 11px; }
   .ng-footer-main { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 30px 22px; }
   .ng-footer-company { grid-column: auto; padding-bottom: 30px; }
   .ng-footer-company > .inline-flex { justify-content: center; }
-  .ng-footer-description { max-width: 430px; margin-inline: auto; font-size: 14px; text-align: center; }
-  .ng-footer-contact-list { gap: 10px; font-size: 12px; }
-  .ng-footer-socials { justify-content: center; }
+  .ng-footer-description { max-width: 430px; margin: 20px auto 0; font-size: 14px; line-height: 1.7; text-align: center; }
+  .ng-footer-contact-list { gap: 10px; margin-top: 24px; font-size: 12px; }
+  .ng-footer-contact-list > a,
+  .ng-footer-contact-list > span { line-height: 1.5; }
+  .ng-footer-socials { justify-content: center; gap: 11px; margin-top: 24px; }
   .ng-footer-group { border-top: 1px solid rgba(220, 247, 230, .18); }
   .ng-footer-group-toggle {
     min-height: 56px;
@@ -261,7 +265,7 @@
   }
   .ng-footer-group-toggle svg { display: block; }
   .ng-footer-links { gap: 14px; padding: 1px 0 20px; }
-  .ng-footer-links button { font-size: 14px; }
+  .ng-footer-links button { font-size: 14px; line-height: 1.5; }
   .ng-footer-links:not(.is-open) { display: none; }
   .ng-footer-legal { align-items: center; gap: 16px; padding-top: 20px; font-size: 11px; text-align: center; }
   .ng-footer-legal-meta { justify-content: center; gap: 10px; }
