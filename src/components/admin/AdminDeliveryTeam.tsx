@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  Activity, ArrowDown, BadgeCheck, Bell, Boxes, BriefcaseBusiness, Check, ChevronLeft,
-  ChevronRight, CircleAlert, Coins, ExternalLink, LoaderCircle, MapPin, Minus, PackageCheck, Plus, RefreshCw, Search, ShoppingBag,
-  Settings2, ShieldCheck, UsersRound, X, FileCheck2,
+  Activity, ArrowDown, ArrowRight, BadgeCheck, Bell, Boxes, BriefcaseBusiness, CalendarDays,
+  Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, Coins, ExternalLink,
+  HelpCircle, LoaderCircle, MapPin, Minus, PackageCheck, Plus, RefreshCw, Search, ShoppingBag,
+  Settings2, ShieldCheck, Truck, UsersRound, X, FileCheck2,
 } from 'lucide-react';
 import './adminDeliveryTeam.css';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
 import { requestDeliveryTeamJson as requestJson } from './deliveryTeamApi';
+import { calculateDeliveryTeamStockMetrics } from './deliveryTeamAccounting';
 import { CardsAndHandover, DeliveryHistory } from './DeliveryTeamOperations';
 
 export interface DeliveryTeamActivity {
@@ -31,6 +33,7 @@ export interface DeliveryTeamOverview {
 }
 
 interface DeliveryTeamPartner {
+  [key: string]: unknown;
   id: string;
   full_name: string;
   email: string;
@@ -92,6 +95,9 @@ interface DeliveryTeamPartnerDetail {
   };
   stockHistory: Array<{
     id: string;
+    proof_id?: string | null;
+    handover_id?: string | null;
+    related_movement_id?: string | null;
     assignment_id: string | null;
     movement_type: string;
     quantity: number;
@@ -100,6 +106,15 @@ interface DeliveryTeamPartnerDetail {
     campaign_name?: string;
     previous_balance?: number | null;
     resulting_balance?: number | null;
+  }>;
+  handovers?: Array<{
+    id: string;
+    allocation_movement_id: string;
+    quantity: number;
+    handed_over_at: string;
+    note: string;
+    recorded_by: string;
+    acknowledged_at: string | null;
   }>;
   assignments: Array<{
     id: string;
@@ -150,6 +165,40 @@ interface DeliveryTeamPartnerDetail {
     }>;
   }>;
 }
+
+interface DeliveryTeamCardsSnapshot {
+  centralAvailable: number | null;
+  centralStockRecorded?: boolean;
+  allocatedPendingHandover: number;
+  pendingAcknowledgements: number;
+  partners: Array<{
+    id: string;
+    available: number | null;
+    reserved: number | null;
+    delivered: number | null;
+    legacyHandoverUnknown: number | null;
+  }>;
+  allocations: Array<{
+    id: string;
+    partnerProfileId: string;
+    allocated: number;
+    handedOver: number;
+    remaining: number;
+  }>;
+  handovers: Array<{
+    id: string;
+    partner_profile_id: string;
+    quantity: number;
+    acknowledged_at: string | null;
+  }>;
+}
+
+interface DeliveryTeamStockAccounting {
+  cards: DeliveryTeamCardsSnapshot;
+  partners: DeliveryTeamPartner[];
+}
+
+type PartnerProfileTab = 'history' | 'allocation' | 'handovers' | 'proofs' | 'activity';
 
 interface DeliveryTeamCampaign {
   id: string;
@@ -400,21 +449,317 @@ function MetricCard({
   detail,
   icon,
   tone = 'green',
+  helpText,
 }: {
   label: string;
   value: string;
   detail: string;
   icon: ReactNode;
   tone?: 'green' | 'navy' | 'amber';
+  helpText?: string;
 }) {
-  return <article className={`dt-metric dt-metric--${tone}`}>
+  return <article className={`dt-metric dt-metric--${tone}`} title={helpText} aria-label={helpText ? `${label}: ${helpText}` : undefined}>
     <span className="dt-metric-icon">{icon}</span>
     <div className="dt-metric-copy">
-      <p>{label}</p>
+      <p>{label}{helpText && <HelpCircle size={13} aria-hidden="true" />}</p>
       <strong>{value}</strong>
       <small>{detail}</small>
     </div>
   </article>;
+}
+
+function storedPartnerValue(partner: DeliveryTeamPartner, keys: string[]): string {
+  for (const key of keys) {
+    const value = partner[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return 'Not recorded';
+}
+
+function DeliveryPartnerProfile({
+  detail,
+  cards,
+  onBack,
+  onOpenCompleteHistory,
+  tab,
+  onTabChange,
+  search,
+  onSearchChange,
+  range,
+  onRangeChange,
+}: {
+  detail: DeliveryTeamPartnerDetail;
+  cards: DeliveryTeamCardsSnapshot | null;
+  onBack: () => void;
+  onOpenCompleteHistory: () => void;
+  tab: PartnerProfileTab;
+  onTabChange: (tab: PartnerProfileTab) => void;
+  search: string;
+  onSearchChange: (value: string) => void;
+  range: '7' | '30' | 'all';
+  onRangeChange: (value: '7' | '30' | 'all') => void;
+}) {
+  const { partner } = detail;
+  const stock = detail.stockSummary;
+  const cardPartner = cards?.partners.find((item) => item.id === partner.id);
+  const legacyUnknown = cardPartner?.legacyHandoverUnknown;
+  const outstandingAllocations = cards?.allocations
+    .filter((allocation) => allocation.partnerProfileId === partner.id)
+    .reduce((sum, allocation) => sum + allocation.remaining, 0);
+  const pendingHandovers = detail.handovers?.filter((handover) => !handover.acknowledged_at);
+  const awaitingAcknowledgement = pendingHandovers?.reduce((sum, handover) => sum + handover.quantity, 0);
+  const assigned = typeof outstandingAllocations === 'number' && typeof awaitingAcknowledgement === 'number'
+    ? stock.totalReceived + awaitingAcknowledgement + outstandingAllocations
+    : null;
+  const handedOver = detail.handovers
+    ? detail.handovers.reduce((sum, handover) => sum + handover.quantity, 0)
+    : null;
+  const progress = assigned && assigned > 0
+    ? Math.min(100, Math.round((stock.delivered / assigned) * 100))
+    : 0;
+  const now = Date.now();
+  const query = search.trim().toLowerCase();
+  const proofs = [...detail.proofHistory]
+    .filter((proof) => {
+      if (range !== 'all') {
+        const submitted = Date.parse(proof.submitted_at);
+        const days = Number(range);
+        if (!Number.isFinite(submitted) || submitted < now - days * 24 * 60 * 60 * 1000) return false;
+      }
+      if (!query) return true;
+      return [
+        proof.id,
+        proof.business_name,
+        proof.business_category,
+        proof.delivery_address,
+        proof.address_detail,
+        proof.status,
+      ].some((value) => value?.toLowerCase().includes(query));
+    })
+    .sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
+  const [selectedProofId, setSelectedProofId] = useState('');
+  const selectedProof = proofs.find((proof) => proof.id === selectedProofId) || proofs.find((proof) =>
+    proof.latitude !== null && proof.longitude !== null);
+  const geoProofs = proofs.filter((proof): proof is DeliveryTeamPartnerDetail['proofHistory'][number] & {
+    latitude: number;
+    longitude: number;
+  } => proof.latitude !== null && proof.longitude !== null);
+  const profileTabs: Array<{ key: PartnerProfileTab; label: string }> = [
+    { key: 'history', label: 'Delivery History' },
+    { key: 'allocation', label: 'Card Allocation' },
+    { key: 'handovers', label: 'Stock & Handovers' },
+    { key: 'proofs', label: 'Proofs & Revisions' },
+    { key: 'activity', label: 'Activity Logs' },
+  ];
+  const profilePhoto = storedPartnerValue(partner, ['avatar_url', 'profile_photo_url', 'photo_url']);
+  const longitudeValues = geoProofs.map((proof) => proof.longitude);
+  const latitudeValues = geoProofs.map((proof) => proof.latitude);
+  const minLongitude = Math.min(...longitudeValues);
+  const maxLongitude = Math.max(...longitudeValues);
+  const minLatitude = Math.min(...latitudeValues);
+  const maxLatitude = Math.max(...latitudeValues);
+  const longitudePadding = Math.max((maxLongitude - minLongitude) * 0.12, 0.002);
+  const latitudePadding = Math.max((maxLatitude - minLatitude) * 0.12, 0.002);
+  const mapBounds = geoProofs.length
+    ? {
+      west: minLongitude - longitudePadding,
+      east: maxLongitude + longitudePadding,
+      south: minLatitude - latitudePadding,
+      north: maxLatitude + latitudePadding,
+    }
+    : null;
+  const locationUrl = mapBounds
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds.west}%2C${mapBounds.south}%2C${mapBounds.east}%2C${mapBounds.north}&layer=mapnik`
+    : '';
+  const markerPosition = (proof: DeliveryTeamPartnerDetail['proofHistory'][number]) => {
+    if (!mapBounds || proof.latitude === null || proof.longitude === null) return { left: '50%', top: '50%' };
+    const x = (proof.longitude - mapBounds.west) / (mapBounds.east - mapBounds.west);
+    const y = (mapBounds.north - proof.latitude) / (mapBounds.north - mapBounds.south);
+    return { left: `${8 + Math.max(0, Math.min(1, x)) * 84}%`, top: `${8 + Math.max(0, Math.min(1, y)) * 84}%` };
+  };
+  const movements = detail.stockHistory;
+
+  return <section className="dt-panel dt-partner-profile" aria-label={`${partner.full_name} partner profile`}>
+    <button type="button" className="dt-profile-back" onClick={onBack}><ChevronLeft size={15} /> All delivery partners</button>
+    <div className="dt-profile-header">
+      {profilePhoto !== 'Not recorded'
+        ? <img className="dt-profile-avatar" src={profilePhoto} alt="" />
+        : <span className="dt-profile-avatar dt-avatar-fallback" aria-hidden="true">{getPartnerInitials(partner.full_name)}</span>}
+      <div className="dt-profile-identity">
+        <div className="dt-profile-title">
+          <div><p className="dt-eyebrow">Delivery partner profile</p><h2>{partner.full_name}</h2></div>
+          <span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span>
+        </div>
+        <div className="dt-profile-contact">
+          <span>Partner ID <b>{partner.id}</b></span>
+          <span>Email <b>{partner.email || 'Not recorded'}</b></span>
+          <span>Mobile <b>{partner.mobile_number || 'Not recorded'}</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div className="dt-profile-facts">
+      <article><span>Detected registration location</span><strong>{partner.registration_location_address || 'Not recorded'}</strong>
+        <small>{partner.registration_location_address_source === 'gps_reverse_geocoded' ? 'GPS detected' : partner.registration_location_address_source === 'gps_manual' ? 'GPS captured; address entered' : partner.registration_location_address_source === 'manual_no_gps' ? 'Manually entered; no GPS recorded' : 'Not recorded'}</small>
+      </article>
+      <article><span>State / Union Territory</span><strong>{partner.state || 'Not recorded'}</strong></article>
+      <article><span>Preferred delivery areas</span><strong>{partner.preferred_delivery_areas?.length ? partner.preferred_delivery_areas.join(', ') : 'Not recorded'}</strong></article>
+      <article><span>Service area</span><strong>{storedPartnerValue(partner, ['service_area'])}</strong></article>
+      <article><span>Vehicle information</span><strong>{storedPartnerValue(partner, ['vehicle_information', 'vehicle_type', 'vehicle_details'])}</strong></article>
+      <article><span>Account joined</span><strong>{partner.created_at ? formatDate(partner.created_at) : 'Not recorded'}</strong></article>
+    </div>
+
+    <div className="dt-profile-stats">
+      <article><span>Online stock</span><strong>{formatNumber(stock.available)}</strong><small>Available for new submissions</small></article>
+      <article><span>Total assigned</span><strong>{assigned === null ? 'Unavailable' : formatNumber(assigned)}</strong><small>Received + pending handover + unhanded allocation</small></article>
+      <article><span>Cards handed over</span><strong>{handedOver === null ? 'Unavailable' : formatNumber(handedOver)}</strong><small>Known physical handovers; excludes legacy unknown records</small></article>
+      <article><span>Delivered</span><strong>{formatNumber(stock.delivered)}</strong><small>Verified delivery proofs</small></article>
+      <article><span>Remaining</span><strong>{formatNumber(stock.available + stock.reserved)}</strong><small>Available and reserved for pending proofs</small></article>
+      <article><span>Delivery progress</span><strong>{assigned === null ? 'Unavailable' : `${progress}%`}</strong><small>{assigned ? `${formatNumber(stock.delivered)} of ${formatNumber(assigned)} assigned cards verified` : 'No card assignment recorded'}</small></article>
+    </div>
+    <div className="dt-profile-flow" aria-label="Assigned to handed over to delivered to remaining">
+      <span>{assigned === null ? 'Unavailable' : formatNumber(assigned)}<small>Assigned</small></span><ArrowRight size={16} />
+      <span>{handedOver === null ? 'Unavailable' : formatNumber(handedOver)}<small>Handed over</small></span><ArrowRight size={16} />
+      <span>{formatNumber(stock.delivered)}<small>Delivered (verified)</small></span><ArrowRight size={16} />
+      <span>{formatNumber(stock.available + stock.reserved)}<small>Remaining</small></span>
+      {typeof legacyUnknown === 'number' && legacyUnknown > 0 && <em>{formatNumber(legacyUnknown)} legacy received cards have unknown handover evidence.</em>}
+    </div>
+    <div className="dt-profile-progress" role="progressbar" aria-label="Verified delivery progress"
+      aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+      <span style={{ width: `${progress}%` }} />
+    </div>
+
+    <nav className="dt-profile-tabs" aria-label="Partner profile sections">
+      {profileTabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'is-active' : ''}
+        aria-current={tab === item.key ? 'page' : undefined} onClick={() => onTabChange(item.key)}>{item.label}</button>)}
+    </nav>
+
+    {tab === 'history' && <>
+      <div className="dt-profile-section-heading"><div><h3>Delivery History</h3><p>Recorded delivery evidence and captured GPS locations only.</p></div>
+        <label className="dt-search"><Search size={15} /><span className="dt-sr-only">Search delivery history</span>
+          <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="Search ID, business, address or status" /></label>
+      </div>
+      <div className="dt-profile-filters">
+        <label><CalendarDays size={14} /><span>Date range</span><select value={range} onChange={(event) => onRangeChange(event.target.value as typeof range)}>
+          <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option>
+        </select></label>
+        <span>{formatNumber(proofs.length)} deliveries · {formatNumber(geoProofs.length)} with recorded GPS</span>
+      </div>
+      <div className="dt-profile-history-archive-note">
+        <span>This profile includes the latest {formatNumber(proofs.length)} proof records available in its authorized detail response.</span>
+        <button type="button" className="dt-link-button" onClick={onOpenCompleteHistory}>Open complete paginated history <ArrowRight size={14} /></button>
+      </div>
+      <div className="dt-profile-table-wrap">
+        <table className="dt-profile-table">
+          <thead><tr><th>Delivery / proof ID</th><th>Business / customer</th><th>Recorded delivery address</th><th>Cards</th><th>Submitted</th><th>Status</th><th>Proof</th><th>Location</th></tr></thead>
+          <tbody>{proofs.map((proof) => <tr key={proof.id}>
+            <td><code>{proof.id}</code></td><td>{proof.business_name || 'Not recorded'}<small>{proof.business_category || 'Category not recorded'}</small></td>
+            <td>{proof.delivery_address || 'Not recorded'}{proof.address_detail && <small>{proof.address_detail}</small>}</td>
+            <td>{proof.status === 'approved' ? 1 : '—'}</td><td>{formatDate(proof.submitted_at)}</td>
+            <td><span className={`dt-status dt-status--${proof.status}`}>{proof.status.replaceAll('_', ' ')}</span></td>
+            <td><a className="dt-proof-thumb-link" href={proof.photoUrl} target="_blank" rel="noreferrer" aria-label={`Open proof ${proof.id}`}>
+              <img src={proof.photoUrl} alt={`Proof for ${proof.business_name || proof.id}`} loading="lazy" /></a></td>
+            <td>{proof.latitude !== null && proof.longitude !== null
+              ? <button type="button" className="dt-button dt-button--small" onClick={() => setSelectedProofId(proof.id)}><MapPin size={13} /> Open location</button>
+              : <span className="dt-muted">Not recorded</span>}</td>
+          </tr>)}
+          {!proofs.length && <tr><td colSpan={8}><p className="dt-empty">No delivery proofs recorded for this filter.</p></td></tr>}</tbody>
+        </table>
+      </div>
+      <section className="dt-route-panel" aria-label="Delivery locations map">
+        <div className="dt-route-heading"><div><h3><MapPin size={16} /> Delivery Route / Delivery Locations</h3><p>Map markers use only proof-submission GPS coordinates; preferred areas and registration location are excluded.</p></div>
+          <span>{geoProofs.length} recorded locations</span></div>
+        {selectedProof && locationUrl ? <div className="dt-route-map-layout">
+          <div className="dt-route-canvas">
+            <iframe title={`Recorded delivery GPS locations for ${partner.full_name}`} src={locationUrl} loading="lazy" referrerPolicy="no-referrer" />
+            {geoProofs.map((proof, index) => <button key={proof.id} type="button" className={`dt-route-marker${selectedProof.id === proof.id ? ' is-selected' : ''}`}
+              style={markerPosition(proof)} aria-label={`Show ${proof.business_name || 'delivery proof'} from ${formatDate(proof.submitted_at)}`}
+              onClick={() => setSelectedProofId(proof.id)}>{index + 1}</button>)}
+          </div>
+          <div className="dt-route-list">{geoProofs.map((proof) => <button type="button" key={proof.id}
+            className={selectedProof.id === proof.id ? 'is-selected' : ''} onClick={() => setSelectedProofId(proof.id)}>
+            <MapPin size={14} /><span><b>{proof.business_name || 'Delivery proof'}</b>
+              <small>{proof.delivery_address || 'Address not recorded'}</small>
+              <small>Submitted {formatDate(proof.submitted_at)} · GPS captured {proof.location_captured_at ? formatDate(proof.location_captured_at) : 'Not recorded'}</small>
+              <small>{proof.latitude?.toFixed(5)}, {proof.longitude?.toFixed(5)} · {proof.location_accuracy_meters !== null ? `±${Math.round(proof.location_accuracy_meters)} m` : 'Accuracy not recorded'}</small>
+            </span>
+          </button>)}</div>
+        </div> : <p className="dt-empty">No captured delivery GPS is available for this date range. No locations have been inferred.</p>}
+      </section>
+    </>}
+
+    {tab === 'allocation' && <section className="dt-profile-ledger">
+      <h3>Card Allocation</h3><p>Central stock allocations do not become partner-usable until acknowledged.</p>
+      {cards?.allocations.filter((allocation) => allocation.partnerProfileId === partner.id).length
+        ? <div className="dt-profile-table-wrap"><table className="dt-profile-table"><thead><tr><th>Allocation ID</th><th>Allocated</th><th>Handed over</th><th>Unhanded</th></tr></thead>
+          <tbody>{cards.allocations.filter((allocation) => allocation.partnerProfileId === partner.id).map((allocation) =>
+            <tr key={allocation.id}><td><code>{allocation.id}</code></td><td>{formatNumber(allocation.allocated)}</td><td>{formatNumber(allocation.handedOver)}</td><td>{formatNumber(allocation.remaining)}</td></tr>)}</tbody></table></div>
+        : <p className="dt-empty">No pending central allocations recorded.</p>}
+      {typeof legacyUnknown === 'number' && legacyUnknown > 0 && <p className="dt-legacy-note">Unknown / legacy record: {formatNumber(legacyUnknown)} received cards have no recorded handover acknowledgement.</p>}
+    </section>}
+
+    {tab === 'handovers' && <section className="dt-profile-ledger">
+      <h3>Stock &amp; Handovers</h3><p>Allocation, physical handover, acknowledgement, delivery, returns and corrections remain separate ledger events.</p>
+      <div className="dt-profile-stock-strip">
+        <span>Available <b>{formatNumber(stock.available)}</b></span>
+        <span>Reserved <b>{formatNumber(stock.reserved)}</b></span>
+        <span>Delivered <b>{formatNumber(stock.delivered)}</b></span>
+        <span>Returned <b>{formatNumber(stock.returned)}</b></span>
+        <span>Damaged / lost <b>{formatNumber(stock.damaged)}</b></span>
+      </div>
+      <div className="dt-profile-table-wrap"><table className="dt-profile-table"><thead><tr><th>Event</th><th>Quantity</th><th>Handover date</th><th>Acknowledgement</th><th>Administrator note</th></tr></thead>
+        <tbody>{(detail.handovers || []).map((handover) => <tr key={handover.id}><td>Physical handover</td><td>{formatNumber(handover.quantity)}</td>
+          <td>{formatDate(handover.handed_over_at)}</td><td>{handover.acknowledged_at ? `Received · ${formatDate(handover.acknowledged_at)}` : 'Awaiting acknowledgement'}</td><td>{handover.note || 'Not recorded'}</td></tr>)}
+          {movements.map((movement) => <tr key={movement.id}><td>{movement.handover_id ? 'Receipt acknowledgement (stock ledger)' : movement.movement_type.replaceAll('_', ' ')}</td><td>{movement.quantity > 0 ? '+' : ''}{formatNumber(movement.quantity)}</td>
+            <td>{formatDate(movement.created_at)}</td><td>{movement.handover_id ? 'Partner acknowledgement recorded' : 'Not applicable / not recorded'}</td>
+            <td>{movement.notes || 'Not recorded'}{movement.related_movement_id && <small>Linked ledger entry {movement.related_movement_id}</small>}</td></tr>)}
+          {!detail.handovers?.length && !movements.length && <tr><td colSpan={5}><p className="dt-empty">No stock or handover history recorded.</p></td></tr>}</tbody>
+      </table></div>
+    </section>}
+
+    {tab === 'proofs' && <section className="dt-profile-ledger">
+      <h3>Proofs &amp; Revisions</h3>
+      {proofs.length ? <div className="dt-profile-proof-list">{proofs.map((proof) => <article key={proof.id}>
+        <a href={proof.photoUrl} target="_blank" rel="noreferrer"><img src={proof.photoUrl} alt={`Private evidence for ${proof.business_name || proof.id}`} loading="lazy" /></a>
+        <div><h4>{proof.business_name || 'Delivery proof'} <span className={`dt-status dt-status--${proof.status}`}>{proof.status.replaceAll('_', ' ')}</span></h4>
+          <p>{proof.delivery_address || 'Address not recorded'}{proof.address_detail ? ` · ${proof.address_detail}` : ''}</p>
+          <small>Submitted {formatDate(proof.submitted_at)} · Reviewed {proof.reviewed_at ? formatDate(proof.reviewed_at) : 'Not recorded'} · {proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins awarded` : 'No reward recorded'}</small>
+          <p>{proof.latitude !== null && proof.longitude !== null
+            ? `Captured GPS ${proof.latitude.toFixed(6)}, ${proof.longitude.toFixed(6)} · ${proof.location_captured_at ? formatDate(proof.location_captured_at) : 'Capture time not recorded'} · ${proof.location_accuracy_meters !== null ? `±${Math.round(proof.location_accuracy_meters)} m` : 'Accuracy not recorded'}`
+            : 'Captured GPS: Not recorded'}</p>
+          <small>{proof.location_address_source === 'gps_reverse_geocoded' ? 'Address resolved from captured GPS' :
+            proof.location_address_source === 'gps_manual' ? 'GPS captured; address manually entered' :
+              proof.location_address_source === 'manual_no_gps' ? 'Address manually entered; GPS not recorded' : 'Address source not recorded'}</small>
+          {proof.review_note && <p>Review reason: {proof.review_note}</p>}
+          {proof.revisions.map((revision) => <div className="dt-profile-revision" key={revision.revision}>
+            <strong>Revision {revision.revision} · {formatDate(revision.submitted_at)}</strong><span>{revision.operation_type.replaceAll('_', ' ')}</span>
+            <a href={revision.photoUrl} target="_blank" rel="noreferrer">
+              <img src={revision.photoUrl} alt={`Evidence revision ${revision.revision}`} loading="lazy" />
+            </a>
+            <p>{revision.delivery_address || 'Address not recorded'} · {revision.note || 'No note recorded'}</p>
+          </div>)}
+          {proof.reviewHistory.map((event, index) => <div className="dt-profile-revision" key={`${event.action}-${event.occurredAt}-${index}`}>
+            <strong>{event.action.replaceAll('_', ' ')} · {formatDate(event.occurredAt)}</strong><p>{event.reason || 'No review reason recorded'}</p>
+          </div>)}
+        </div>
+      </article>)}</div> : <p className="dt-empty">No delivery proof or revision records.</p>}
+    </section>}
+
+    {tab === 'activity' && <section className="dt-profile-ledger">
+      <h3>Activity Logs</h3><div className="dt-profile-table-wrap"><table className="dt-profile-table">
+        <thead><tr><th>Time</th><th>Activity</th><th>Details</th><th>Reference</th></tr></thead>
+        <tbody>{[
+          ...detail.stockHistory.map((movement) => ({ id: movement.id, time: movement.created_at, type: `Stock ${movement.movement_type.replaceAll('_', ' ')}`, details: movement.notes || 'Not recorded', reference: movement.proof_id || movement.assignment_id || 'Not recorded' })),
+          ...detail.coinHistory.map((entry) => ({ id: entry.id, time: entry.created_at, type: `NGA Coin ${entry.entry_type}`, details: entry.notes || entry.status, reference: entry.reference || 'Not recorded' })),
+          ...detail.proofHistory.map((proof) => ({ id: proof.id, time: proof.submitted_at, type: `Proof ${proof.status.replaceAll('_', ' ')}`, details: proof.business_name || proof.delivery_address || 'Not recorded', reference: proof.id })),
+          ...(detail.handovers || []).map((handover) => ({ id: handover.id, time: handover.handed_over_at, type: 'Physical handover', details: handover.note || 'Not recorded', reference: handover.allocation_movement_id })),
+        ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).map((event) => <tr key={event.id}>
+          <td>{formatDate(event.time)}</td><td>{event.type}</td><td>{event.details}</td><td><code>{event.reference}</code></td></tr>)}
+          {!detail.stockHistory.length && !detail.coinHistory.length && !detail.proofHistory.length && !detail.handovers?.length &&
+            <tr><td colSpan={4}><p className="dt-empty">No activity records for this partner.</p></td></tr>}</tbody>
+      </table></div>
+    </section>}
+  </section>;
 }
 
 export function AdminDeliveryTeam({
@@ -435,6 +780,12 @@ export function AdminDeliveryTeam({
   const [activityFilter, setActivityFilter] = useState<'all' | 'proofs' | 'stock' | 'coins' | 'requests' | 'campaigns'>('all');
   const [overview, setOverview] = useState<DeliveryTeamOverview | null>(null);
   const [partners, setPartners] = useState<DeliveryTeamPartner[]>([]);
+  const [stockAccounting, setStockAccounting] = useState<DeliveryTeamStockAccounting | null>(null);
+  const [stockAccountingError, setStockAccountingError] = useState('');
+  const [profileTab, setProfileTab] = useState<PartnerProfileTab>('history');
+  const [profileHistorySearch, setProfileHistorySearch] = useState('');
+  const [profileHistoryRange, setProfileHistoryRange] = useState<'7' | '30' | 'all'>('30');
+  const [historyPartnerFilter, setHistoryPartnerFilter] = useState('');
   const [campaignPartners, setCampaignPartners] = useState<DeliveryTeamPartner[]>([]);
   const [campaignPartnerSearch, setCampaignPartnerSearch] = useState('');
   const [totalPartners, setTotalPartners] = useState(0);
@@ -517,6 +868,39 @@ export function AdminDeliveryTeam({
     setTotalPartners(response.total);
   }, [page, search, stateFilter, statusFilter]);
 
+  const fetchStockAccounting = useCallback(async () => {
+    try {
+      const [firstCards, firstPartners] = await Promise.all([
+        requestJson<DeliveryTeamCardsSnapshot & { total: number }>('/api/admin/delivery-team/cards?page=1&pageSize=100'),
+        requestJson<{ partners: DeliveryTeamPartner[]; total: number }>(
+          '/api/admin/delivery-team/partners?search=&state=all&status=all&page=1&pageSize=100',
+        ),
+      ]);
+      const cards: DeliveryTeamCardsSnapshot = { ...firstCards };
+      const cardPages = Math.ceil(firstCards.total / 100);
+      if (cardPages > 1) {
+        const additionalCardPages = await Promise.all(Array.from({ length: cardPages - 1 }, (_, index) =>
+          requestJson<DeliveryTeamCardsSnapshot>(
+            `/api/admin/delivery-team/cards?page=${index + 2}&pageSize=100`,
+          )));
+        cards.partners = [...(firstCards.partners || []), ...additionalCardPages.flatMap((pageData) => pageData.partners || [])];
+      }
+
+      const partnerPages = Math.ceil(firstPartners.total / 100);
+      const additionalPartners = partnerPages > 1
+        ? await Promise.all(Array.from({ length: partnerPages - 1 }, (_, index) =>
+          requestJson<{ partners: DeliveryTeamPartner[] }>(
+            `/api/admin/delivery-team/partners?search=&state=all&status=all&page=${index + 2}&pageSize=100`,
+          )))
+        : [];
+      setStockAccounting({ cards, partners: [...firstPartners.partners, ...additionalPartners.flatMap((pageData) => pageData.partners)] });
+      setStockAccountingError('');
+    } catch (requestError) {
+      setStockAccounting(null);
+      setStockAccountingError(requestError instanceof Error ? requestError.message : 'Stock accounting could not be loaded.');
+    }
+  }, []);
+
   const fetchCampaigns = useCallback(async () => {
     const response = await requestJson<{ campaigns: DeliveryTeamCampaign[] }>('/api/admin/delivery-team/campaigns');
     setCampaigns(response.campaigns);
@@ -587,6 +971,7 @@ export function AdminDeliveryTeam({
           await Promise.all([
             fetchOverview(),
             fetchPartners(),
+            fetchStockAccounting(),
             fetchCampaigns(),
             fetchQueues(),
             ...(tab === 'campaigns' ? [requestCampaignPartners()] : []),
@@ -603,7 +988,7 @@ export function AdminDeliveryTeam({
       refreshInFlight.current = refreshPass;
       await refreshPass;
     }
-  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, requestCampaignPartners, tab]);
+  }, [fetchCampaigns, fetchOverview, fetchPartners, fetchQueues, fetchStockAccounting, requestCampaignPartners, tab]);
 
   useEffect(() => {
     void refresh();
@@ -633,6 +1018,9 @@ export function AdminDeliveryTeam({
 
   const openPartner = useCallback(async (partner: Pick<DeliveryTeamPartner, 'id'>) => {
     const requestId = ++partnerDetailRequest.current;
+    setProfileTab('history');
+    setProfileHistorySearch('');
+    setProfileHistoryRange('30');
     setError('');
     setNotice('');
     setCoinAmount('');
@@ -928,6 +1316,13 @@ export function AdminDeliveryTeam({
   }, [lowStockThreshold, runAction]);
 
   const maxPages = Math.max(1, Math.ceil(totalPartners / pageSize));
+  const allStockPartners = stockAccounting?.partners || null;
+  const stockMetrics = calculateDeliveryTeamStockMetrics(allStockPartners, stockAccounting?.cards || null, overview?.totalIssuedStock ?? null);
+  const currentOnlineStock = stockMetrics.currentOnlineStock;
+  const currentReservedStock = stockMetrics.reserved;
+  const verifiedDeliveredStock = stockMetrics.verifiedDelivered;
+  const cardsHandedOver = stockMetrics.cardsHandedOver;
+  const remainingPartnerStock = stockMetrics.remaining;
   const visibleActivity = activity.filter((item) => {
     const type = item.activityType.toLowerCase();
     if (activityFilter === 'proofs') return type.includes('proof');
@@ -954,10 +1349,56 @@ export function AdminDeliveryTeam({
     {notice && <div className="dt-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={15} /></button></div>}
 
     {!overview && loading && <p className="dt-loading"><LoaderCircle size={16} className="dt-spin" /> Loading Delivery Team summary…</p>}
-    {overview && <div className="dt-metrics">
+    {tab === 'deliveryBoys' && <section className="dt-stock-dashboard">
+      <div className="dt-wildcard-banner">
+        <div className="dt-wildcard-banner-copy">
+          <p className="dt-eyebrow">NearGrow Ads · Partner Operations</p>
+          <h1>WildCard Cards Management</h1>
+          <p>Track stock, allocations, physical handovers and verified deliveries across your partner network.</p>
+        </div>
+        <img src="/images/wildcard/partner-card.webp" alt="NearGrow WildCard" />
+      </div>
+      <div className="dt-metrics dt-stock-metrics-grid">
+        <MetricCard label="Total Cards / Lifetime Issued" value={stockMetrics.lifetimeIssued === null ? 'Unavailable' : formatNumber(stockMetrics.lifetimeIssued)}
+          detail="Cumulative partner-issue ledger entries; history is retained" icon={<PackageCheck size={19} />}
+          helpText="Lifetime issued is a historical movement total. It is not the current stock balance." />
+        <MetricCard label="Current Online Stock" value={currentOnlineStock === null ? 'Unavailable' : formatNumber(currentOnlineStock)}
+          detail="Currently available across partners" icon={<Boxes size={19} />} tone="navy"
+          helpText="Sum of partner available balances, excluding pending proof reservations. Central stock is shown separately." />
+        <MetricCard label="Allocated, Not Handed Over" value={stockAccounting ? formatNumber(stockAccounting.cards.allocatedPendingHandover) : 'Unavailable'}
+          detail="Still held centrally; not partner usable" icon={<Clock3 size={19} />} tone="amber"
+          helpText="Unhanded allocation quantities remain in central stock and do not increase partner inventory." />
+        <MetricCard label="Cards Handed Over" value={cardsHandedOver === null ? 'Unavailable' : formatNumber(cardsHandedOver)}
+          detail="Acknowledged plus awaiting acknowledgement" icon={<Truck size={19} />}
+          helpText="Counts documented physical handovers, including those awaiting partner acknowledgement. Legacy records without evidence are excluded." />
+        <MetricCard label="Cards Delivered & Verified" value={verifiedDeliveredStock === null ? 'Unavailable' : formatNumber(verifiedDeliveredStock)}
+          detail="Approved delivery proofs" icon={<BadgeCheck size={19} />} tone="navy"
+          helpText="Sum of partner inventory delivered counters, which advance on approved proof records." />
+        <MetricCard label="Remaining Cards" value={remainingPartnerStock === null ? 'Unavailable' : formatNumber(remainingPartnerStock)}
+          detail="Partner stock available or reserved" icon={<ArrowRight size={19} />}
+          helpText="Current partner physical balance: available stock plus stock reserved by pending proofs. Central inventory is not included." />
+      </div>
+      {stockAccountingError && <p className="dt-error dt-stock-accounting-error" role="alert">Stock metrics unavailable: {stockAccountingError}</p>}
+      {stockAccounting && <div className="dt-central-stock-line">
+        <span><Boxes size={14} /> Central available <b>{stockAccounting.cards.centralStockRecorded === true
+          ? formatNumber(stockAccounting.cards.centralAvailable)
+          : stockAccounting.cards.centralStockRecorded === false ? 'Not recorded' : 'Unavailable'}</b></span>
+        <span>Reserved against pending proofs <b>{currentReservedStock === null ? 'Unavailable' : formatNumber(currentReservedStock)}</b></span>
+        <span>Legacy handover evidence <b>{stockAccounting.cards.partners.reduce((sum, item) => sum + (typeof item.legacyHandoverUnknown === 'number' ? item.legacyHandoverUnknown : 0), 0) > 0
+          ? 'Unknown / legacy records excluded'
+          : 'No unknown legacy quantity reported'}</b></span>
+      </div>}
+      {overview && <div className="dt-dashboard-context" aria-label="Delivery Team activity summary">
+        <span><UsersRound size={14} /> {formatNumber(overview.totalPartners)} partners · {formatNumber(overview.activePartners)} active</span>
+        <span><Coins size={14} /> {formatNumber(overview.totalAvailableCoins)} NGA Coins held</span>
+        <span><Bell size={14} /> {formatNumber(overview.pendingRequests + overview.pendingProofs)} items awaiting review</span>
+        <span><Activity size={14} /> {formatNumber(overview.todaysActivity)} actions today</span>
+      </div>}
+    </section>}
+    {overview && tab !== 'deliveryBoys' && <div className="dt-metrics">
       <MetricCard label="Delivery partners" value={formatNumber(overview.totalPartners)} detail={`${formatNumber(overview.activePartners)} active`} icon={<UsersRound size={19} />} />
       <MetricCard label="Total NGA Coins" value={formatNumber(overview.totalAvailableCoins)} detail="Across delivery partners" icon={<Coins size={19} />} tone="navy" />
-      <MetricCard label="WildCards issued" value={formatNumber(overview.totalIssuedStock)} detail="Issued + restocked to partners" icon={<PackageCheck size={19} />} />
+      <MetricCard label="WildCards lifetime issued" value={formatNumber(overview.totalIssuedStock)} detail="Cumulative issue history; not current stock" icon={<PackageCheck size={19} />} />
       <MetricCard label="Pending requests" value={formatNumber(overview.pendingRequests)} detail={`${overview.pendingProofs} proofs to review`} icon={<Bell size={19} />} tone="amber" />
       <MetricCard label="Today's activity" value={formatNumber(overview.todaysActivity)} detail="Recorded partner actions" icon={<Activity size={19} />} tone="navy" />
     </div>}
@@ -976,8 +1417,18 @@ export function AdminDeliveryTeam({
     </nav>
 
     {tab === 'deliveryBoys' && <>
-      <div className="dt-dashboard-layout">
-        <section className="dt-panel dt-partners-panel" aria-labelledby="dt-partners-title">
+      <div className={`dt-dashboard-layout${selectedPartner ? ' is-profile-view' : ''}`}>
+        {selectedPartner
+          ? <DeliveryPartnerProfile detail={selectedPartner} cards={stockAccounting?.cards || null}
+            tab={profileTab} onTabChange={setProfileTab}
+            search={profileHistorySearch} onSearchChange={setProfileHistorySearch}
+            range={profileHistoryRange} onRangeChange={setProfileHistoryRange}
+            onBack={() => setSelectedPartner(null)}
+            onOpenCompleteHistory={() => {
+              setHistoryPartnerFilter(selectedPartner.partner.id);
+              setTab('history');
+            }} />
+          : <section className="dt-panel dt-partners-panel" aria-labelledby="dt-partners-title">
           <div className="dt-panel-heading">
             <div><h3 id="dt-partners-title">Delivery partners <span className="dt-heading-count">{formatNumber(totalPartners)}</span></h3><p>Manage partner accounts and ledger balances.</p></div>
             <div className="dt-filters">
@@ -998,43 +1449,50 @@ export function AdminDeliveryTeam({
               </label>
             </div>
           </div>
-          <div className="dt-table-wrap">
+          <div className="dt-table-wrap dt-partners-table-wrap">
             <table className="dt-table">
-              <thead><tr><th>#</th><th>Delivery partner</th><th>Status</th><th>NGA Coins</th><th>WildCard stock</th><th><span className="dt-sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>#</th><th>Partner</th><th>Email</th><th>Mobile</th><th>Current online stock</th><th>Reserved</th><th>Cards allocated</th><th>Handed over</th><th>Pending handover</th><th>Verified delivered</th><th>Remaining</th><th>Status</th><th><span className="dt-sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {partners.map((partner, index) => {
                   const hasStockValue = typeof partner.remaining_stock === 'number' && Number.isFinite(partner.remaining_stock);
                   const isOutOfStock = hasStockValue && partner.remaining_stock <= 0;
                   const isLowStock = hasStockValue && !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
-                  return <tr key={partner.id} className={selectedPartner?.partner.id === partner.id ? 'is-selected' : undefined}>
+                  const partnerStockMetrics = stockMetrics.partnerMetrics.get(partner.id);
+                  const waitingHandover = partnerStockMetrics?.pendingHandover ?? null;
+                  const allocated = partnerStockMetrics?.allocated ?? null;
+                  const handedOver = partnerStockMetrics?.handedOver ?? null;
+                  const remaining = hasStockValue && typeof partner.reserved_stock === 'number'
+                    ? partner.remaining_stock + partner.reserved_stock : null;
+                  return <tr key={partner.id} tabIndex={0} aria-label={`View ${partner.full_name} partner profile`}
+                    onClick={() => void openPartner(partner)}
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void openPartner(partner); } }}
+                    className="dt-clickable-row">
                     <td className="dt-row-number">{(page - 1) * pageSize + index + 1}</td>
                     <td>
                       <div className="dt-partner-cell">
                         <span className="dt-avatar" aria-hidden="true">{getPartnerInitials(partner.full_name)}</span>
-                        <div className="dt-partner-copy">
-                          <button type="button" className="dt-partner-select" disabled={actionBusy} onClick={() => void openPartner(partner)}>{partner.full_name}</button>
-                          <span className="dt-partner-detail-line">Partner ID: {partner.id}</span>
-                          <span className="dt-partner-detail-line">Email: {partner.email || 'Not available'}</span>
-                          <span className="dt-partner-detail-line">Mobile: {partner.mobile_number || 'Not set'}</span>
-                          <span className="dt-partner-detail-line">
-                            {partner.registration_location_address_source === 'gps_reverse_geocoded' ? 'Detected registration location' : 'Registration location'}: {partner.registration_location_address || 'Location not set'}
-                          </span>
-                          <span className="dt-partner-detail-line">State / Union Territory: {partner.state || 'Not set'}</span>
-                          {partner.preferred_delivery_areas.length > 0 && (
-                            <span className="dt-partner-detail-line">Preferred delivery areas: {partner.preferred_delivery_areas.join(', ')}</span>
-                          )}
-                        </div>
+                        <div className="dt-partner-copy"><button type="button" className="dt-partner-select"
+                          disabled={actionBusy} onClick={(event) => { event.stopPropagation(); void openPartner(partner); }}>{partner.full_name}</button>
+                          <span>Partner ID: {partner.id}</span></div>
                       </div>
                     </td>
-                    <td><span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span></td>
-                    <td><span className="dt-coin-value"><Coins size={14} aria-hidden="true" />{formatNumber(partner.available_coins)}</span></td>
+                    <td>{partner.email || 'Not recorded'}</td>
+                    <td>{partner.mobile_number || 'Not recorded'}</td>
                     <td><span className={`dt-stock-badge ${isOutOfStock ? 'is-empty' : isLowStock ? 'is-low' : ''}`}>
-                      {!hasStockValue ? 'Unavailable' : isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
+                      {!hasStockValue ? 'Unavailable' : `${formatNumber(partner.remaining_stock)}${isOutOfStock ? ' · Out of stock' : isLowStock ? ' · Low' : ''}`}
                     </span></td>
-                    <td><button type="button" className="dt-button dt-button--small" disabled={actionBusy} aria-pressed={selectedPartner?.partner.id === partner.id} onClick={() => void openPartner(partner)}>Manage</button></td>
+                    <td>{formatNumber(partner.reserved_stock)}</td>
+                    <td>{allocated === null ? 'Unavailable' : formatNumber(allocated)}</td>
+                    <td>{handedOver === null ? 'Unavailable' : formatNumber(handedOver)}</td>
+                    <td>{waitingHandover === null ? 'Unavailable' : formatNumber(waitingHandover)}</td>
+                    <td>{formatNumber(partner.delivered_stock)}</td>
+                    <td>{remaining === null ? 'Unavailable' : formatNumber(remaining)}</td>
+                    <td><span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span></td>
+                    <td><button type="button" className="dt-button dt-button--small" disabled={actionBusy}
+                      onClick={(event) => { event.stopPropagation(); void openPartner(partner); }}>View details</button></td>
                   </tr>;
                 })}
-                {!partners.length && <tr><td colSpan={6}><p className="dt-empty">{loading ? 'Loading partners…' : 'No registered partners match this search.'}</p></td></tr>}
+                {!partners.length && <tr><td colSpan={13}><p className="dt-empty">{loading ? 'Loading partners…' : 'No registered partners match this search.'}</p></td></tr>}
               </tbody>
             </table>
           </div>
@@ -1043,8 +1501,11 @@ export function AdminDeliveryTeam({
               const hasStockValue = typeof partner.remaining_stock === 'number' && Number.isFinite(partner.remaining_stock);
               const isOutOfStock = hasStockValue && partner.remaining_stock <= 0;
               const isLowStock = hasStockValue && !isOutOfStock && partner.remaining_stock <= (overview?.lowStockThreshold || 5);
-              const isSelected = selectedPartner?.partner.id === partner.id;
-              return <article className={`dt-partner-card${isSelected ? ' is-selected' : ''}`} key={partner.id}>
+              const partnerStockMetrics = stockMetrics.partnerMetrics.get(partner.id);
+              const waitingHandover = partnerStockMetrics?.pendingHandover ?? null;
+              const allocated = partnerStockMetrics?.allocated ?? null;
+              const handedOver = partnerStockMetrics?.handedOver ?? null;
+              return <article className="dt-partner-card" key={partner.id}>
                 <div className="dt-partner-card-header">
                   <div className="dt-partner-cell">
                     <span className="dt-avatar" aria-hidden="true">{getPartnerInitials(partner.full_name)}</span>
@@ -1066,16 +1527,22 @@ export function AdminDeliveryTeam({
                     type="button"
                     className="dt-button dt-button--small"
                     disabled={actionBusy}
-                    aria-pressed={isSelected}
                     onClick={() => void openPartner(partner)}
-                  >Manage</button>
+                  >View details</button>
                 </div>
                 <div className="dt-partner-card-meta">
                   <span className={`dt-status dt-status--${partner.status}`}>{partner.status}</span>
-                  <span className="dt-coin-value"><Coins size={14} aria-hidden="true" />{formatNumber(partner.available_coins)}</span>
                   <span className={`dt-stock-badge ${isOutOfStock ? 'is-empty' : isLowStock ? 'is-low' : ''}`}>
-                    {!hasStockValue ? 'Unavailable' : isOutOfStock ? 'Out of stock' : `${isLowStock ? 'Low · ' : 'In stock · '}${formatNumber(partner.remaining_stock)}`}
+                    {!hasStockValue ? 'Unavailable' : `${formatNumber(partner.remaining_stock)}${isOutOfStock ? ' · Out of stock' : isLowStock ? ' · Low' : ''}`}
                   </span>
+                  <span>Allocated {allocated === null ? 'Unavailable' : formatNumber(allocated)}</span>
+                  <span>Reserved {formatNumber(partner.reserved_stock)}</span>
+                  <span>Handed over {handedOver === null ? 'Unavailable' : formatNumber(handedOver)}</span>
+                  <span>Pending {waitingHandover === null ? 'Unavailable' : formatNumber(waitingHandover)}</span>
+                  <span>Verified delivered {formatNumber(partner.delivered_stock)}</span>
+                  <span>Returned {formatNumber(partner.returned_stock)} · Damaged {formatNumber(partner.damaged_stock)}</span>
+                  <span>Remaining {typeof partner.remaining_stock === 'number' && Number.isFinite(partner.remaining_stock) && typeof partner.reserved_stock === 'number'
+                    ? formatNumber(partner.remaining_stock + partner.reserved_stock) : 'Unavailable'}</span>
                 </div>
               </article>;
             })}
@@ -1087,9 +1554,9 @@ export function AdminDeliveryTeam({
               <span>Page {page} of {maxPages}</span>
               <button type="button" className="dt-icon-button" aria-label="Next page" disabled={page >= maxPages} onClick={() => setPage((current) => Math.min(maxPages, current + 1))}><ChevronRight size={17} /></button></div>
           </footer>
-        </section>
+          </section>}
 
-        <aside className="dt-panel dt-quick-actions" aria-labelledby="dt-quick-actions-title">
+        {Boolean(!selectedPartner) && <aside className="dt-panel dt-quick-actions" aria-labelledby="dt-quick-actions-title">
           <div className="dt-quick-heading">
             <span className="dt-quick-icon"><Boxes size={20} aria-hidden="true" /></span>
             <div><h3 id="dt-quick-actions-title">Quick Actions</h3><p>Manage the selected delivery partner.</p></div>
@@ -1253,16 +1720,79 @@ export function AdminDeliveryTeam({
             <strong>Select a delivery partner</strong>
             <span>Choose Manage in the table to view current balances and supported actions.</span>
           </div>}
-        </aside>
+        </aside>}
+        {selectedPartner ? <aside className="dt-panel dt-quick-actions dt-profile-actions" aria-labelledby="dt-quick-actions-title">
+          <div className="dt-quick-heading">
+            <span className="dt-quick-icon"><Boxes size={20} aria-hidden="true" /></span>
+            <div><h3 id="dt-quick-actions-title">Manage partner</h3><p>Coin controls and supported stock actions for {selectedPartner.partner.full_name}.</p></div>
+          </div>
+          <div className="dt-profile-action-summary">
+            <span>Online stock <b>{formatNumber(selectedPartner.stockSummary.available)}</b></span>
+            <span>Reserved <b>{formatNumber(selectedPartner.stockSummary.reserved)}</b></span>
+            <span>Delivered <b>{formatNumber(selectedPartner.stockSummary.delivered)}</b></span>
+          </div>
+          <div className="dt-profile-quick-links">
+            <button type="button" onClick={() => setProfileTab('allocation')}>Card Allocation <ArrowRight size={14} /></button>
+            <button type="button" onClick={() => setProfileTab('handovers')}>Stock &amp; Handovers <ArrowRight size={14} /></button>
+            <button type="button" onClick={() => setProfileTab('proofs')}>Proofs &amp; Revisions <ArrowRight size={14} /></button>
+            <button type="button" onClick={() => setProfileTab('activity')}>Activity Logs <ArrowRight size={14} /></button>
+          </div>
+          <section className="dt-quick-section dt-coin-section" aria-labelledby="dt-profile-coins-title">
+            <div className="dt-quick-section-heading"><h4 id="dt-profile-coins-title"><Coins size={16} /> NGA Coins</h4></div>
+            <div className="dt-coin-balance"><span>Current balance</span>
+              <strong><Coins size={17} aria-hidden="true" />{formatNumber(selectedPartner.coinSummary.balance)}</strong>
+              <small>Earned {formatNumber(selectedPartner.coinSummary.totalEarned)} · Withdrawn {formatNumber(selectedPartner.coinSummary.totalWithdrawn)}</small>
+            </div>
+            {canEdit ? <form className="dt-coin-adjust-form" onSubmit={(event) => void adjustCoins(event)}>
+              <label className="dt-field"><span>Adjust coins</span><div className="dt-coin-stepper">
+                <button type="button" aria-label="Decrease coin adjustment" disabled={actionBusy}
+                  onClick={() => setCoinAmount((current) => String((Number(current) || 0) - 1))}><Minus size={14} /></button>
+                <input type="number" step="1" required disabled={actionBusy} value={coinAmount}
+                  onChange={(event) => setCoinAmount(event.target.value)} placeholder="0" />
+                <button type="button" aria-label="Increase coin adjustment" disabled={actionBusy}
+                  onClick={() => setCoinAmount((current) => String((Number(current) || 0) + 1))}><Plus size={14} /></button>
+              </div></label>
+              <label className="dt-field"><span>Reason (required)</span><input required minLength={3} maxLength={500}
+                value={coinReason} onChange={(event) => setCoinReason(event.target.value)} /></label>
+              {coinAmount && Number.isSafeInteger(Number(coinAmount)) && <p className="dt-resulting-balance">
+                Resulting balance: {formatNumber(selectedPartner.coinSummary.balance + Number(coinAmount))}</p>}
+              <div className="dt-quick-actions-row">
+                <button className="dt-button dt-button--quiet" type="button" disabled={actionBusy || selectedPartner.coinSummary.balance <= 0}
+                  onClick={() => void resetCoins()}><ArrowDown size={14} /> Reset to 0</button>
+                <button className="dt-button dt-button--primary" type="submit" disabled={actionBusy}><Check size={14} /> Update Coins</button>
+              </div>
+            </form> : <p className="dt-view-only"><ShieldCheck size={15} /> Your role has view-only access to coin management.</p>}
+          </section>
+          {canEdit && <section className="dt-quick-section dt-stock-section" aria-labelledby="dt-stock-title">
+            <div className="dt-quick-section-heading"><h4 id="dt-stock-title"><PackageCheck size={16} /> Return / damage</h4></div>
+            <p className="dt-stock-safety">Use Cards &amp; Handover for new issuance, allocation, handover, and linked corrections. Partner stock reductions cannot consume reservations.</p>
+            <div className="dt-stock-quick-quantities" aria-label="Quick stock quantity">
+              {[10, 25, 50, 100].map((amount) => <button key={amount} type="button" disabled={actionBusy}
+                onClick={() => setStockQuantity(String(amount))}>{amount}</button>)}
+            </div>
+            <form className="dt-stock-form" onSubmit={(event) => void manageStock(event)}>
+              <label className="dt-field"><span>Campaign assignment (optional)</span><select value={stockAssignmentId} onChange={(event) => setStockAssignmentId(event.target.value)}>
+                <option value="">Partner-wide stock</option>
+                {selectedPartner.assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>{assignment.campaign_name} · {assignment.campaign_status}</option>)}
+              </select></label>
+              <div className="dt-two-fields"><label className="dt-field"><span>Stock action</span><select value={stockMovement} onChange={(event) => setStockMovement(event.target.value as typeof stockMovement)}>
+                <option value="returned">Record returned cards</option><option value="damaged">Mark damaged or lost</option>
+              </select></label><label className="dt-field"><span>Quantity</span><input type="number" min="1" max="1000000" step="1" required value={stockQuantity} onChange={(event) => setStockQuantity(event.target.value)} /></label></div>
+              <label className="dt-field"><span>Reason (required)</span><input required minLength={3} maxLength={500} value={stockReason} onChange={(event) => setStockReason(event.target.value)} /></label>
+              <button className="dt-button dt-button--primary dt-stock-submit" type="submit" disabled={actionBusy}><Boxes size={14} /> Record stock transaction</button>
+            </form>
+          </section>}
+          {!canEdit && <p className="dt-view-only"><ShieldCheck size={15} /> Your role has view-only access to partner management.</p>}
+        </aside> : null}
       </div>
 
-      <section className="dt-panel dt-recent-activity" aria-labelledby="dt-recent-activity-title">
+      {!selectedPartner && <section className="dt-panel dt-recent-activity" aria-labelledby="dt-recent-activity-title">
         <div className="dt-panel-heading dt-recent-heading">
           <div><h3 id="dt-recent-activity-title"><Activity size={18} /> Recent Activity</h3><p>Latest real submissions, requests and ledger activity.</p></div>
           <button type="button" className="dt-link-button" onClick={() => setTab('activity')}>View All Activity <ChevronRight size={15} /></button>
         </div>
         <ActivityTable items={activity.slice(0, 5)} />
-      </section>
+      </section>}
     </>}
 
     {tab === 'activity' && <section className="dt-panel">
@@ -1279,7 +1809,7 @@ export function AdminDeliveryTeam({
       onRefresh={refresh}
       onOpenPartner={async (partnerId) => openPartner({ id: partnerId })}
     />}
-    {tab === 'history' && <DeliveryHistory />}
+    {tab === 'history' && <DeliveryHistory initialPartnerId={historyPartnerFilter} />}
 
     {tab === 'requests' && <section className="dt-panel dt-queues">
       <div className="dt-panel-heading"><div><h3>Requests & proof review</h3><p>Review partner submissions and outstanding requests. Proof photos use expiring private signed URLs.</p></div></div>

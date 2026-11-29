@@ -572,13 +572,13 @@ type HistoryDetail = {
   stockLedger: Array<Record<string, unknown>>;
 };
 
-export function DeliveryHistory() {
+export function DeliveryHistory({ initialPartnerId = '' }: { initialPartnerId?: string } = {}) {
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [partners, setPartners] = useState<PartnerOption[]>([]);
   const [campaigns, setCampaigns] = useState<Array<{ id: string; name: string }>>([]);
   const [status, setStatus] = useState<HistoryStatus>('approved');
   const [search, setSearch] = useState('');
-  const [partnerId, setPartnerId] = useState('');
+  const [partnerId, setPartnerId] = useState(initialPartnerId);
   const [campaignId, setCampaignId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');

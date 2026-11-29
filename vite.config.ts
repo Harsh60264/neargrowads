@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { rm } from 'node:fs/promises';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import { resolveSiteOrigin } from './server/siteOrigin.ts';
@@ -21,6 +22,16 @@ export default defineConfig(({ mode }) => {
       },
       react(),
       tailwindcss(),
+      {
+        name: 'exclude-delivery-team-design-references',
+        apply: 'build',
+        closeBundle: async () => {
+          await rm(path.resolve(import.meta.dirname, 'dist/images/delivery-team-redesign'), {
+            force: true,
+            recursive: true,
+          });
+        },
+      },
     ],
     define: {
       'import.meta.env.VITE_SITE_URL': JSON.stringify(siteOrigin),
