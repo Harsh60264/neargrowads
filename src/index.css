@@ -2962,7 +2962,7 @@ html[data-theme='light'] .ng-global-reach-fallback {
   .ng-core-accordion {
     flex-direction: row;
     gap: 10px;
-    height: clamp(420px, 38vw, 500px);
+    height: clamp(440px, 38vw, 520px);
   }
 
   .ng-core-accordion-item,
@@ -2973,7 +2973,7 @@ html[data-theme='light'] .ng-global-reach-fallback {
   }
 
   .ng-core-accordion-item.is-active {
-    flex-grow: 5.2;
+    flex-grow: 3.8;
   }
 
   .ng-core-compact {

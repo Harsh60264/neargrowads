@@ -163,9 +163,9 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
           </div>
 
           {filteredPosts.length > 0 ? (
-            <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
               {pagePosts.map((post, index) => (
-                <div key={post.slug} className={index === 0 ? 'xl:col-span-2' : ''}>
+                <div key={post.slug} className={index === 0 ? 'md:col-span-2 md:w-[84%] md:justify-self-center' : ''}>
                   <article
                     role="link"
                     tabIndex={0}
@@ -179,19 +179,19 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                     className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0D1724] transition duration-300 hover:-translate-y-1 hover:border-[#67D8B7]/40 hover:shadow-[0_16px_48px_rgba(0,0,0,0.24),0_0_24px_rgba(103,216,183,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
                   >
                     {resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.url ? (
-                      <img src={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.url} alt={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.altText ?? ''} loading="lazy" className="aspect-[16/8] w-full object-cover transition-transform duration-700 group-hover:scale-[1.025]" />
+                      <img src={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.url} alt={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.altText ?? ''} loading="lazy" className={`w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] ${index === 0 ? 'aspect-[16/7]' : 'aspect-[16/8]'}`} />
                     ) : (
-                      <div aria-hidden="true" className={`blog-fallback-thumbnail relative aspect-[16/8] overflow-hidden bg-[radial-gradient(ellipse_at_70%_35%,rgba(0,138,85,0.22),transparent_42%),linear-gradient(135deg,#122335,#09121E)] ${index === 0 ? 'sm:aspect-[16/6]' : ''}`}>
+                      <div aria-hidden="true" className={`blog-fallback-thumbnail relative overflow-hidden bg-[radial-gradient(ellipse_at_70%_35%,rgba(0,138,85,0.22),transparent_42%),linear-gradient(135deg,#122335,#09121E)] ${index === 0 ? 'aspect-[16/7]' : 'aspect-[16/8]'}`}>
                         <div className="absolute -bottom-16 right-8 h-48 w-48 rounded-full border border-[#67D8B7]/15" />
                         <div className="absolute -bottom-10 right-14 h-32 w-32 rounded-full border border-[#67D8B7]/20" />
                         <span className="absolute bottom-4 left-5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">{post.category}</span>
                       </div>
                     )}
-                    <div className="flex flex-1 flex-col p-5 sm:p-6">
+                    <div className="flex flex-1 flex-col p-4 sm:p-5">
                       <ArticleMeta post={post} compact />
-                      <h3 className="mt-4 text-lg font-bold leading-snug text-white transition-colors group-hover:text-[#A8EBD6] sm:text-xl">{post.title}</h3>
-                      <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-white/55">{post.excerpt}</p>
-                      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-5 mt-6">
+                      <h3 className="mt-3 text-lg font-bold leading-snug text-white transition-colors group-hover:text-[#A8EBD6] sm:text-xl">{post.title}</h3>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/55">{post.excerpt}</p>
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
                         <span className="inline-flex min-w-0 items-center gap-2 text-xs text-white/55">
                           {resolveBlogImage(post.author.imageUrl, post.author.name, post.author.imageVariants, theme).image.url
                             ? <img src={resolveBlogImage(post.author.imageUrl, post.author.name, post.author.imageVariants, theme).image.url} alt="" loading="lazy" className="h-6 w-6 shrink-0 rounded-full object-cover" />
