@@ -1661,6 +1661,10 @@
   outline: none;
 }
 
+.dt-partners-table-wrap {
+  contain: paint;
+}
+
 .dt-partners-table-wrap .dt-table {
   min-width: 1230px;
 }
