@@ -140,8 +140,11 @@ SELECT 'RPC_RESPONSE_SHAPES|' || CASE
       SELECT count(*) = 1
         AND bool_and(jsonb_typeof(detail.daily_views) = 'array')
         AND bool_and(jsonb_array_length(detail.daily_views) = 30)
-        AND bool_and(detail.total_views >= 0)
-      FROM public.get_blog_article_view_analytics('preflight-probe-0001') detail
+        AND bool_and(detail.total_views = 0)
+        AND bool_and(detail.views_today = 0)
+        AND bool_and(detail.views_last_7_days = 0)
+        AND bool_and(detail.views_last_30_days = 0)
+      FROM public.get_blog_article_view_analytics('blog-empty-count-probe-20261201160000') detail
     )
   THEN 'PASS' ELSE 'FAIL' END;
 ROLLBACK;

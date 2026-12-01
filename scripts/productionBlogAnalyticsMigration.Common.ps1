@@ -6,6 +6,10 @@ $script:BlogAnalyticsMigrationFileName = '20261201100000_add_blog_article_analyt
 $script:BlogAnalyticsMigrationHash = 'A44E9AD7C49A748AC818EE2AB9A13240F574438FBE9D6C3CA4556E9B7BEA92FC'
 $script:BlogAnalyticsMigrationPath = Join-Path (Split-Path -Parent $PSScriptRoot) `
   "supabase\migrations\$($script:BlogAnalyticsMigrationFileName)"
+$script:BlogAnalyticsEmptyCountMigrationFileName = '20261201160000_fix_blog_analytics_empty_view_counts.sql'
+$script:BlogAnalyticsEmptyCountMigrationHash = '8B40DE3E7D19196CE1898DD2AE48F4805686EB292688118E2A75B6991C2B66DE'
+$script:BlogAnalyticsEmptyCountMigrationPath = Join-Path (Split-Path -Parent $PSScriptRoot) `
+  "supabase\migrations\$($script:BlogAnalyticsEmptyCountMigrationFileName)"
 
 function Assert-BlogAnalyticsProjectRef {
   param([Parameter(Mandatory = $true)][string]$ProjectRef)
@@ -30,6 +34,23 @@ function Assert-BlogAnalyticsMigrationHash {
   }
   if ($migrationSql -match '(?im)^\s*(?:DROP\s+TABLE|TRUNCATE|UPDATE\s+public\.(?!blog_)|DELETE\s+FROM\s+public\.(?!blog_view_rate_limits))\b') {
     throw 'The migration contains an operation outside the additive blog analytics scope.'
+  }
+}
+
+function Assert-BlogAnalyticsEmptyCountMigrationHash {
+  if (-not (Test-Path -LiteralPath $script:BlogAnalyticsEmptyCountMigrationPath -PathType Leaf)) {
+    throw "The pinned analytics count correction is missing: $($script:BlogAnalyticsEmptyCountMigrationFileName)"
+  }
+  $actualHash = (Get-FileHash -LiteralPath $script:BlogAnalyticsEmptyCountMigrationPath -Algorithm SHA256).Hash
+  if ($actualHash -cne $script:BlogAnalyticsEmptyCountMigrationHash) {
+    throw "Analytics count correction hash mismatch. No Production write was attempted."
+  }
+  $migrationSql = Get-Content -LiteralPath $script:BlogAnalyticsEmptyCountMigrationPath -Raw
+  if ($migrationSql -notmatch '(?is)CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.get_blog_article_view_analytics' -or
+    $migrationSql -notmatch '(?is)COUNT\s*\(\s*article_event\.viewed_at\s*\)\s+AS\s+total_views' -or
+    $migrationSql -match '(?im)^\s*(?:BEGIN|COMMIT|ROLLBACK)\s*;' -or
+    $migrationSql -match '(?im)^\s*(?:DROP\s+TABLE|TRUNCATE|UPDATE|DELETE\s+FROM)\b') {
+    throw 'The correction must only replace the article analytics function and preserve data.'
   }
 }
 
