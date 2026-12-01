@@ -1058,7 +1058,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
         <header className="flex items-center justify-between border-b border-white/10 bg-[#14251A] px-4 py-3 text-white lg:hidden">
           <a href="/" aria-label="NearGrow Ads home" className="flex min-w-0 items-center gap-3">
             <NearGrowLogo variant={theme === 'dark' ? 'dark' : 'light'} size="sm" />
-            <span className="truncate text-[10px] font-medium tracking-[0.16em] text-[#9DB1A2]">WEBSITE CMS</span>
+            <span className="hidden text-[10px] font-medium tracking-[0.16em] text-[#9DB1A2] sm:block">WEBSITE CMS</span>
           </a>
           <div className="flex items-center gap-2">
             {themeToggle}
