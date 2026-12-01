@@ -3,7 +3,8 @@ import { Activity, AlertTriangle, CheckCircle2, Clock3, LoaderCircle, LockKeyhol
 import { DEFAULT_SECURITY_RULES, type SecurityRuleSettings } from '../../../server/securityMonitoring';
 
 type Severity = 'low' | 'medium' | 'high' | 'critical';
-type AlertStatus = 'new' | 'investigating' | 'resolved';
+type AlertStatus = 'new' | 'investigating' | 'monitoring' | 'mitigated' | 'resolved' | 'false_positive';
+type SecurityTab = 'overview' | 'events' | 'ip-intelligence' | 'blocked-ips' | 'incidents' | 'alerts' | 'settings' | 'audit-logs';
 
 interface SecurityEvent {
   id: string;
@@ -35,6 +36,13 @@ interface SecurityAlert {
   }>;
 }
 
+interface NotificationHistoryEntry {
+  id: string;
+  severity: Severity;
+  details: Record<string, unknown>;
+  occurredAt: string;
+}
+
 interface MonitoringData {
   page: number;
   pageSize: number;
@@ -45,9 +53,18 @@ interface MonitoringData {
     totalEvents: number;
     failedLogins: number;
     unauthorizedRequests: number;
+    suspiciousRequests: number;
+    blockedRequests: number;
+    uniqueSuspiciousIps: number;
+    currentlyBlockedIps: number;
+    highSeverityEvents: number;
+    criticalAlerts: number;
+    eventsLast24Hours: number;
     suspiciousAlerts: number;
     activeSessions: number;
   };
+  rangeStart: string;
+  rangeEnd: string;
   securityWindowStats: Array<{
     window: '1m' | '5m' | '15m' | '1h' | '24h' | '30d';
     unauthorizedRequests: number;
@@ -55,6 +72,8 @@ interface MonitoringData {
     rateLimitedRequests: number;
   }>;
   alerts: SecurityAlert[];
+  notificationHistory: NotificationHistoryEntry[];
+  notificationTotal: number;
   alertPage: number;
   alertTotal: number;
   alertStatus: AlertStatus | 'all';
@@ -100,7 +119,13 @@ interface ProtectionData {
     mode: 'monitor' | 'temporary' | 'permanent';
     blocked_at: string;
     expires_at: string | null;
+    blocked_by?: string | null;
+    unblocked_by?: string | null;
+    unblocked_at?: string | null;
+    unblocked_reason?: string | null;
   }>;
+  history: Array<Record<string, unknown>>;
+  allowlist: Array<Record<string, unknown>>;
 }
 
 interface WebsiteActivityData {
@@ -109,6 +134,34 @@ interface WebsiteActivityData {
   devices: { mobile: number; desktop: number; tablet: number };
   lastActivityAt: string | null;
   generatedAt: string;
+}
+
+interface IpIntelligenceSource {
+  sourceHash: string;
+  observedUnauthorizedEvents: number;
+  unauthorizedRequests: number;
+  blockedRequests: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  riskLevel: Severity;
+  endpoints: string[];
+  methods: string[];
+  statusCodes: number[];
+  maskedSourceIp: string | null;
+  approximateLocation: { country?: string; region?: string; city?: string } | null;
+  userAgent: string | null;
+  networkProvider: string | null;
+  asn: string | null;
+  block: { mode: 'temporary' | 'permanent'; reason: string; blockedAt: string; expiresAt: string | null } | null;
+  allowlisted: boolean;
+  allowlistReason: string | null;
+}
+
+interface IpIntelligenceData {
+  page: number;
+  pageSize: number;
+  total: number;
+  sources: IpIntelligenceSource[];
 }
 
 const panel = 'smc-panel';
@@ -148,6 +201,44 @@ async function readResponse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+function isIpIntelligenceSource(value: unknown): value is IpIntelligenceSource {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const source = value as Record<string, unknown>;
+  const location = source.approximateLocation;
+  const validLocation = location === null || (
+    typeof location === 'object' && !Array.isArray(location) &&
+    ['country', 'region', 'city'].every((field) =>
+      (location as Record<string, unknown>)[field] === undefined ||
+      typeof (location as Record<string, unknown>)[field] === 'string')
+  );
+  const block = source.block;
+  const validBlock = block === null || (
+    typeof block === 'object' && !Array.isArray(block) &&
+    ['temporary', 'permanent'].includes(String((block as Record<string, unknown>).mode)) &&
+    typeof (block as Record<string, unknown>).reason === 'string' &&
+    typeof (block as Record<string, unknown>).blockedAt === 'string' &&
+    ((block as Record<string, unknown>).expiresAt === null ||
+      typeof (block as Record<string, unknown>).expiresAt === 'string')
+  );
+  return typeof source.sourceHash === 'string' && /^[a-f0-9]{64}$/i.test(source.sourceHash) &&
+    Number.isSafeInteger(source.observedUnauthorizedEvents) && Number(source.observedUnauthorizedEvents) >= 0 &&
+    Number.isSafeInteger(source.unauthorizedRequests) && Number(source.unauthorizedRequests) >= 0 &&
+    Number.isSafeInteger(source.blockedRequests) && Number(source.blockedRequests) >= 0 &&
+    typeof source.firstSeenAt === 'string' && Number.isFinite(Date.parse(source.firstSeenAt)) &&
+    typeof source.lastSeenAt === 'string' && Number.isFinite(Date.parse(source.lastSeenAt)) &&
+    ['low', 'medium', 'high', 'critical'].includes(String(source.riskLevel)) &&
+    Array.isArray(source.endpoints) && source.endpoints.every((entry) => typeof entry === 'string') &&
+    Array.isArray(source.methods) && source.methods.every((entry) => typeof entry === 'string') &&
+    Array.isArray(source.statusCodes) && source.statusCodes.every((entry) => Number.isInteger(entry)) &&
+    validLocation && validBlock &&
+    (source.maskedSourceIp === null || typeof source.maskedSourceIp === 'string') &&
+    (source.userAgent === null || typeof source.userAgent === 'string') &&
+    (source.networkProvider === null || typeof source.networkProvider === 'string') &&
+    (source.asn === null || typeof source.asn === 'string') &&
+    typeof source.allowlisted === 'boolean' &&
+    (source.allowlistReason === null || typeof source.allowlistReason === 'string');
+}
+
 export function AdminSecurityMonitoring({
   isPrimaryOwner,
   canManageAlerts,
@@ -162,6 +253,10 @@ export function AdminSecurityMonitoring({
   const [data, setData] = useState<MonitoringData | null>(null);
   const [eventPage, setEventPage] = useState(1);
   const [alertPage, setAlertPage] = useState(1);
+  const [activeTab, setActiveTab] = useState<SecurityTab>('overview');
+  const [dateRange, setDateRange] = useState<'1h' | '24h' | '7d' | '30d' | 'custom'>('24h');
+  const [customFrom, setCustomFrom] = useState(() => new Date(Date.now() - 6 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+  const [customTo, setCustomTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [alertStatus, setAlertStatus] = useState<AlertStatus | 'all'>('all');
   const [eventSeverity, setEventSeverity] = useState<Severity | 'all'>('all');
   const [searchInput, setSearchInput] = useState('');
@@ -185,11 +280,16 @@ export function AdminSecurityMonitoring({
   const [protection, setProtection] = useState<ProtectionData | null>(null);
   const [protectionError, setProtectionError] = useState('');
   const [blockDurationMinutes, setBlockDurationMinutes] = useState(15);
+  const [ipIntelligence, setIpIntelligence] = useState<IpIntelligenceData | null>(null);
+  const [ipPage, setIpPage] = useState(1);
+  const [ipLoading, setIpLoading] = useState(false);
+  const [ipError, setIpError] = useState('');
   const rateLimited = useRef(false);
   const rateLimitTimer = useRef<number | null>(null);
   const websiteActivityRequest = useRef(false);
   const monitoringRequest = useRef(false);
   const protectionRequest = useRef(false);
+  const ipRequest = useRef(false);
   const rulesDirty = useRef(false);
   const activeRequests = useRef(new Set<AbortController>());
 
@@ -264,6 +364,8 @@ export function AdminSecurityMonitoring({
         alertStatus,
         eventSearch,
         eventSeverity,
+        range: dateRange,
+        ...(dateRange === 'custom' ? { from: customFrom, to: customTo } : {}),
       });
       const result = await readResponse<MonitoringData>(await securityFetch(`/api/admin/security-monitoring?${query}`));
       setData(result);
@@ -276,7 +378,7 @@ export function AdminSecurityMonitoring({
       monitoringRequest.current = false;
       if (!silent) setLoading(false);
     }
-  }, [accessDenied, alertPage, alertStatus, eventPage, eventSearch, eventSeverity, securityFetch, sessionExpired]);
+  }, [accessDenied, alertPage, alertStatus, customFrom, customTo, dateRange, eventPage, eventSearch, eventSeverity, securityFetch, sessionExpired]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -322,6 +424,40 @@ export function AdminSecurityMonitoring({
       protectionRequest.current = false;
     }
   }, [accessDenied, securityFetch, sessionExpired]);
+
+  const loadIpIntelligence = useCallback(async () => {
+    if (sessionExpired || accessDenied || activeTab !== 'ip-intelligence' || ipRequest.current) return;
+    ipRequest.current = true;
+    setIpLoading(true);
+    setIpError('');
+    try {
+      const query = new URLSearchParams({
+        range: dateRange,
+        page: String(ipPage),
+        pageSize: '50',
+        ...(dateRange === 'custom' ? { from: customFrom, to: customTo } : {}),
+      });
+      const result = await readResponse<IpIntelligenceData>(
+        await securityFetch(`/api/admin/security-monitoring/ip-intelligence?${query}`),
+      );
+      if (!Number.isSafeInteger(result.total) || result.total < 0 ||
+        result.page !== ipPage || !Array.isArray(result.sources) ||
+        !result.sources.every(isIpIntelligenceSource)) {
+        throw new Error('The IP intelligence response was incomplete.');
+      }
+      setIpIntelligence(result);
+    } catch (reason) {
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+        setIpIntelligence(null);
+        setIpError(reason instanceof Error ? reason.message : 'IP intelligence data could not be loaded.');
+      }
+    } finally {
+      ipRequest.current = false;
+      setIpLoading(false);
+    }
+  }, [accessDenied, activeTab, customFrom, customTo, dateRange, ipPage, securityFetch, sessionExpired]);
+
+  useEffect(() => { void loadIpIntelligence(); }, [loadIpIntelligence]);
 
   useEffect(() => { void loadProtection(); }, [loadProtection]);
 
@@ -376,7 +512,7 @@ export function AdminSecurityMonitoring({
     }
   };
 
-  const updateAlert = async (alert: SecurityAlert, status: 'investigating' | 'resolved') => {
+  const updateAlert = async (alert: SecurityAlert, status: Exclude<AlertStatus, 'new'>) => {
     setBusyAlert(alert.id);
     setError('');
     setNotice('');
@@ -423,7 +559,14 @@ export function AdminSecurityMonitoring({
 
   const blockSource = async (sourceHash: string, durationMinutes: number) => {
     if (!isPrimaryOwner) return;
-    if (!window.confirm(`Temporarily restrict this exact source for ${durationMinutes} minute(s)? This will not block the displayed subnet.`)) return;
+    const reason = window.prompt('Enter the review reason for temporarily blocking this exact source.');
+    if (reason === null) return;
+    const reviewedReason = reason.trim();
+    if (reviewedReason.length < 3 || reviewedReason.length > 300) {
+      setError('The temporary-block reason must be between 3 and 300 characters.');
+      return;
+    }
+    if (!window.confirm(`Temporarily restrict this exact source for ${durationMinutes} minute(s)? Shared networks may contain legitimate users; the displayed subnet is not blocked.`)) return;
     setBusySource(sourceHash);
     setError('');
     setNotice('');
@@ -431,11 +574,12 @@ export function AdminSecurityMonitoring({
       await readResponse(await securityFetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/block`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Owner temporary source protection action', durationMinutes }),
+        body: JSON.stringify({ reason: reviewedReason, durationMinutes }),
       }));
       setNotice('Temporary restriction recorded for the exact pseudonymous source.');
       await load();
       await loadProtection();
+      await loadIpIntelligence();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The source could not be recorded.');
     } finally {
@@ -445,18 +589,61 @@ export function AdminSecurityMonitoring({
 
   const unblockSource = async (sourceHash: string) => {
     if (!isPrimaryOwner) return;
+    const reason = window.prompt('Enter the review reason for unblocking this exact source.');
+    if (reason === null) return;
+    const reviewedReason = reason.trim();
+    if (reviewedReason.length < 3 || reviewedReason.length > 300) {
+      setError('The unblock reason must be between 3 and 300 characters.');
+      return;
+    }
+    if (!window.confirm('Remove the active block for this exact source?')) return;
     setBusySource(sourceHash);
     setError('');
     setNotice('');
     try {
       await readResponse(await securityFetch(`/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/unblock`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reviewedReason }),
       }));
       setNotice('Source protection removed.');
       await load();
       await loadProtection();
+      await loadIpIntelligence();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The source could not be unblocked.');
+    } finally {
+      setBusySource('');
+    }
+  };
+
+  const updateSourceAllowlist = async (sourceHash: string, action: 'add' | 'remove') => {
+    if (!isPrimaryOwner) return;
+    const reason = window.prompt(`Enter the review reason to ${action === 'add' ? 'allowlist' : 'remove'} this exact source.`);
+    if (reason === null) return;
+    const reviewedReason = reason.trim();
+    if (reviewedReason.length < 3 || reviewedReason.length > 300) {
+      setError('The allowlist reason must be between 3 and 300 characters.');
+      return;
+    }
+    if (!window.confirm(`${action === 'add' ? 'Add this exact source to' : 'Remove this exact source from'} the automatic-block allowlist? This never bypasses authentication or rate limits.`)) return;
+    setBusySource(sourceHash);
+    setError('');
+    setNotice('');
+    try {
+      await readResponse(await securityFetch(
+        `/api/admin/security-monitoring/sources/${encodeURIComponent(sourceHash)}/allowlist`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, reason: reviewedReason }),
+        },
+      ));
+      setNotice(action === 'add' ? 'Exact source added to the automatic-block allowlist.' : 'Exact source removed from the allowlist.');
+      await loadProtection();
+      await loadIpIntelligence();
+    } catch (reasonValue) {
+      setError(reasonValue instanceof Error ? reasonValue.message : 'The source allowlist could not be updated.');
     } finally {
       setBusySource('');
     }
@@ -517,28 +704,34 @@ export function AdminSecurityMonitoring({
   };
 
   const counters = data?.counters;
+  const rangeLabel = dateRange === 'custom' ? `${customFrom} to ${customTo}` :
+    ({ '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' } as const)[dateRange];
   const statCards = [
-    { label: 'Active Visitors', detail: 'Public site · last 5 min', value: websiteActivity?.activeVisitors, icon: UsersRound, tone: 'green', waiting: websiteActivityLoading, unavailable: Boolean(websiteActivityError && !websiteActivity) },
-    { label: 'Security Events', detail: 'Last 30 days', value: counters?.totalEvents, icon: Activity, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
-    { label: 'Failed Logins', detail: 'Last 30 days', value: counters?.failedLogins, icon: LockKeyhole, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Total Security Events', detail: rangeLabel, value: counters?.totalEvents, icon: Activity, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
     {
-      label: 'Unauthorized API',
-      detail: 'Last 30 days',
+      label: 'Unauthorized API Requests',
+      detail: rangeLabel,
       value: counters?.unauthorizedRequests,
       icon: ShieldAlert,
       tone: 'orange',
       waiting: loading,
       unavailable: Boolean(error && !data),
       onClick: () => {
+        setActiveTab('events');
         setEventSearch('api.unauthorized');
         setSearchInput('api.unauthorized');
         setEventSeverity('all');
         setEventPage(1);
-        window.setTimeout(() => document.getElementById('security-event-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
       },
     },
-    { label: 'Suspicious Indicators', detail: 'Open for review', value: counters?.suspiciousAlerts, icon: AlertTriangle, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
-    { label: 'Active Admin Sessions', detail: 'Currently active', value: counters?.activeSessions, icon: UsersRound, tone: 'green', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Suspicious Requests', detail: 'High or critical events', value: counters?.suspiciousRequests, icon: AlertTriangle, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Blocked Requests', detail: 'HTTP 429 records', value: counters?.blockedRequests, icon: LockKeyhole, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Unique Suspicious IPs', detail: rangeLabel, value: counters?.uniqueSuspiciousIps, icon: ShieldAlert, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Currently Blocked IPs', detail: 'Active exact-source blocks', value: counters?.currentlyBlockedIps, icon: LockKeyhole, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Failed Authentication', detail: rangeLabel, value: counters?.failedLogins, icon: UsersRound, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'High Severity Events', detail: rangeLabel, value: counters?.highSeverityEvents, icon: AlertTriangle, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Critical Security Alerts', detail: 'Unresolved · selected range', value: counters?.criticalAlerts, icon: ShieldAlert, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Events in Last 24 Hours', detail: 'Rolling 24 hours', value: counters?.eventsLast24Hours, icon: Clock3, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
   ];
   const devices = [
     { label: 'Mobile', icon: Smartphone, count: websiteActivity?.devices.mobile },
@@ -568,6 +761,60 @@ export function AdminSecurityMonitoring({
         </button>
         <ShieldCheck className="smc-hero-watermark" aria-hidden="true" />
       </header>
+      <nav className="smc-tab-nav" role="tablist" aria-label="Security operations sections">
+        {([
+          ['overview', 'Overview'],
+          ['events', 'Security Events'],
+          ['ip-intelligence', 'IP Intelligence'],
+          ['blocked-ips', 'Blocked IPs'],
+          ['incidents', 'Incidents'],
+          ['alerts', 'Alerts'],
+          ['settings', 'Security Settings'],
+          ['audit-logs', 'Audit Logs'],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            id={`security-tab-${tab}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            aria-controls={`security-panel-${tab}`}
+            onClick={() => setActiveTab(tab)}
+            className={`smc-tab-button${activeTab === tab ? ' is-active' : ''}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="smc-range-controls">
+        <label className="smc-filter-field" htmlFor="security-date-range">Date range
+          <select
+            id="security-date-range"
+            value={dateRange}
+            onChange={(event) => {
+              setEventPage(1);
+              setIpPage(1);
+              setDateRange(event.target.value as typeof dateRange);
+            }}
+            className={input}
+          >
+            <option value="1h">Last hour</option>
+            <option value="24h">Last 24 hours</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="custom">Custom date range</option>
+          </select>
+        </label>
+        {dateRange === 'custom' && <>
+          <label className="smc-filter-field" htmlFor="security-date-from">From
+            <input id="security-date-from" type="date" value={customFrom} max={customTo} onChange={(event) => setCustomFrom(event.target.value)} className={input} />
+          </label>
+          <label className="smc-filter-field" htmlFor="security-date-to">To
+            <input id="security-date-to" type="date" value={customTo} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setCustomTo(event.target.value)} className={input} />
+          </label>
+        </>}
+        <span className="smc-muted">{rangeLabel}</span>
+      </div>
       {error && <div role="alert" className="smc-inline-error smc-data-error">
         <span>{error}</span>
         <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-rose-300/30 px-2.5 font-semibold hover:bg-rose-900/30 disabled:opacity-50">
@@ -576,6 +823,7 @@ export function AdminSecurityMonitoring({
       </div>}
       {notice && <p role="status" className="smc-notice">{notice}</p>}
 
+      <div id="security-panel-overview" className="smc-tab-panel" role="tabpanel" aria-labelledby="security-tab-overview" hidden={activeTab !== 'overview'}>
       <div className="smc-metric-grid" aria-live="polite">
         {statCards.map(({ label, detail, value, icon: Icon, tone, waiting, unavailable, onClick }) => {
           const metric = waiting && value === undefined ? '…' : unavailable ? 'Unavailable' : value ?? '—';
@@ -729,7 +977,7 @@ export function AdminSecurityMonitoring({
                     {isPrimaryOwner && (
                       <div className="smc-source-actions">
                         <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label={`Temporary block duration for ${source.sourceHash.slice(0, 12)}`}>
-                          <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+                          <option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={360}>6 hours</option><option value={1440}>24 hours</option><option value={10080}>7 days</option>
                         </select>
                         <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Temporary block</button>
                         <button type="button" disabled={busySource === source.sourceHash} onClick={() => void permanentlyBlockSource(source.sourceHash)} className="smc-button smc-button--resolve">Permanent block…</button>
@@ -769,8 +1017,83 @@ export function AdminSecurityMonitoring({
           </section>
         </div>
       </section>
+      <section className={`${panel} smc-health-panel`}>
+        <div className="smc-section-heading">
+          <div><h3 className="smc-title">Security System Health</h3><p className="smc-muted">Only verified request and data-path signals are shown as operational.</p></div>
+          <span className="smc-section-icon"><ShieldCheck aria-hidden="true" /></span>
+        </div>
+        <dl className="smc-health-grid">
+          <div><dt>Admin authentication</dt><dd>{data ? 'Verified for this authenticated dashboard request' : 'Unknown'}</dd></div>
+          <div><dt>Event ingestion</dt><dd>{data ? 'Database query verified' : 'Unknown'}</dd></div>
+          <div><dt>Rate-limit engine</dt><dd>{data?.securityWindowStats.length ? 'Window counters available; enforcement state separately configured' : 'Unknown'}</dd></div>
+          <div><dt>IP block enforcement</dt><dd>{protection ? 'Application-level unauthenticated /api/admin checks only' : 'Unknown'}</dd></div>
+          <div><dt>Database connectivity</dt><dd>{data && protection ? 'Verified' : 'Unknown or degraded'}</dd></div>
+          <div><dt>Alert delivery</dt><dd>Unknown until a delivery result is recorded</dd></div>
+          <div><dt>Detection engine</dt><dd>{data ? 'Indicators evaluated on dashboard refresh' : 'Unknown'}</dd></div>
+          <div><dt>Last monitoring activity</dt><dd>{data?.events[0] ? dateTime(data.events[0].occurredAt) : 'No event in the selected page'}</dd></div>
+        </dl>
+        <p className="smc-muted">Application blocks do not cover static assets, edge-handled traffic, or requests served outside this backend. No network-wide protection is implied.</p>
+      </section>
+      </div>
 
-      <section className={`${panel} smc-protection-panel`}>
+      <section id="security-panel-ip-intelligence" className={`${panel} smc-tab-panel`} role="tabpanel" aria-labelledby="security-tab-ip-intelligence" hidden={activeTab !== 'ip-intelligence'}>
+        <div className="smc-section-heading">
+          <div><h3 className="smc-title">IP Intelligence</h3><p className="smc-muted">Pseudonymous source profiles from observed unauthorized API events · approximate location only · no external lookups.</p></div>
+          <button type="button" onClick={() => void loadIpIntelligence()} disabled={ipLoading} className="smc-button smc-button--subtle">
+            <RefreshCw className={ipLoading ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
+        {ipError && <p role="alert" className="smc-inline-error">{ipError}</p>}
+        {ipLoading && <p className="smc-empty-state">Loading IP intelligence…</p>}
+        <div className="smc-ip-list">
+          {(ipIntelligence?.sources || []).map((source) => (
+            <details key={source.sourceHash} className="smc-threat-source">
+              <summary>
+                <span>{source.maskedSourceIp || `Source ${source.sourceHash.slice(0, 12)}…`} · {source.maskedSourceIp?.includes(':') ? 'IPv6' : source.maskedSourceIp?.includes('.') ? 'IPv4' : 'IP version unavailable'}</span>
+                <strong className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${severityStyle[source.riskLevel]}`}>{source.riskLevel} risk · {source.unauthorizedRequests} unauthorized</strong>
+              </summary>
+              <dl className="smc-threat-grid">
+                <div><dt>Observed security events</dt><dd>{source.observedUnauthorizedEvents}</dd></div>
+                <div><dt>Unauthorized requests</dt><dd>{source.unauthorizedRequests}</dd></div>
+                <div><dt>Blocked requests</dt><dd>{source.blockedRequests}</dd></div>
+                <div><dt>First / last seen</dt><dd>{dateTime(source.firstSeenAt)} · {dateTime(source.lastSeenAt)}</dd></div>
+                <div><dt>Requested endpoints</dt><dd>{source.endpoints.join(', ') || 'Not Available'}</dd></div>
+                <div><dt>HTTP methods</dt><dd>{source.methods.join(', ') || 'Not Available'}</dd></div>
+                <div><dt>Response status codes</dt><dd>{source.statusCodes.join(', ') || 'Not Available'}</dd></div>
+                <div><dt>User agent</dt><dd>{source.userAgent || 'Not Available'}</dd></div>
+                <div><dt>Approximate location</dt><dd>{[source.approximateLocation?.city, source.approximateLocation?.region, source.approximateLocation?.country].filter(Boolean).join(', ') || 'Not Available'}</dd></div>
+                <div><dt>Network / ASN</dt><dd>{[source.networkProvider, source.asn].filter(Boolean).join(' · ') || 'Not Available'}</dd></div>
+                <div><dt>Hosting / proxy / VPN indicators</dt><dd>Not Available · no verified intelligence source configured</dd></div>
+                <div><dt>Current block</dt><dd>{source.block ? `${source.block.mode} · ${source.block.reason} · ${source.block.expiresAt ? dateTime(source.block.expiresAt) : 'no expiry'}` : 'Not blocked'}</dd></div>
+                <div><dt>Allowlist</dt><dd>{source.allowlisted ? `Allowlisted for automatic blocks only · ${source.allowlistReason || 'Reason unavailable'}` : 'Not allowlisted'}</dd></div>
+                <div><dt>Exact address visibility</dt><dd>Masked in this profile. Exact source reveal is owner-only, audited, and retained for up to 7 days in Security Events.</dd></div>
+              </dl>
+              {isPrimaryOwner && <div className="smc-source-actions">
+                <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label={`Temporary block duration for ${source.sourceHash.slice(0, 12)}`}>
+                  <option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={360}>6 hours</option><option value={1440}>24 hours</option><option value={10080}>7 days</option>
+                </select>
+                {source.block
+                  ? <button type="button" disabled={busySource === source.sourceHash} onClick={() => void unblockSource(source.sourceHash)} className="smc-button smc-button--subtle">Unblock</button>
+                  : <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Block IP</button>}
+                <button type="button" disabled={busySource === source.sourceHash || Boolean(source.block)} onClick={() => void permanentlyBlockSource(source.sourceHash)} className="smc-button smc-button--resolve">Permanent block…</button>
+                <button type="button" disabled={busySource === source.sourceHash} onClick={() => void updateSourceAllowlist(source.sourceHash, source.allowlisted ? 'remove' : 'add')} className="smc-button smc-button--subtle">{source.allowlisted ? 'Remove allowlist' : 'Add to allowlist'}</button>
+                {source.block?.mode === 'permanent' && <p className="smc-muted">Permanent block active. Remove it before creating a temporary block.</p>}
+              </div>}
+            </details>
+          ))}
+          {ipIntelligence && ipIntelligence.sources.length === 0 && <p className="smc-empty-state">No source records in the selected date range.</p>}
+          {!ipIntelligence && !ipLoading && !ipError && <p className="smc-empty-state">IP intelligence has not been loaded.</p>}
+        </div>
+        <div className="smc-pagination">
+          <span>{ipIntelligence ? `${ipIntelligence.total} source profiles · page ${ipPage}` : 'Source profile count unavailable'}</span>
+          <div>
+            <button type="button" disabled={ipPage <= 1 || ipLoading} onClick={() => setIpPage((page) => page - 1)} className="smc-button smc-button--subtle">Previous</button>
+            <button type="button" disabled={!ipIntelligence || ipPage * ipIntelligence.pageSize >= ipIntelligence.total || ipLoading} onClick={() => setIpPage((page) => page + 1)} className="smc-button smc-button--subtle">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="security-panel-blocked-ips" className={`smc-tab-panel ${panel} smc-protection-panel`} role="tabpanel" aria-labelledby="security-tab-blocked-ips" hidden={activeTab !== 'blocked-ips'}>
         <div className="smc-section-heading">
           <div><h3 className="smc-title">Automatic Protection Status</h3><p className="smc-muted">Exact pseudonymous sources only; expired blocks are not enforced</p></div>
           <span className="smc-section-icon"><LockKeyhole aria-hidden="true" /></span>
@@ -794,7 +1117,7 @@ export function AdminSecurityMonitoring({
                 {isPrimaryOwner && <div className="smc-source-actions">
                   {block.mode !== 'permanent' && <>
                     <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label="Temporary block duration">
-                      <option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+                      <option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={360}>6 hours</option><option value={1440}>24 hours</option><option value={10080}>7 days</option>
                     </select>
                     <button type="button" disabled={busySource === block.source_hash} onClick={() => void blockSource(block.source_hash, blockDurationMinutes)} className="smc-button smc-button--subtle">Extend</button>
                   </>}
@@ -803,11 +1126,39 @@ export function AdminSecurityMonitoring({
               </article>
             ))}
           </div>}
+          {protection.allowlist.length > 0 && <section className="smc-history-disclosure">
+            <h4 className="smc-title">Exact-source allowlist</h4>
+            <p className="smc-muted">This list suppresses automatic IP blocks only. Authentication, authorization, and rate limits remain in force.</p>
+            <ul className="smc-access-list">
+              {protection.allowlist.map((entry) => {
+                const sourceHash = typeof entry.source_hash === 'string' ? entry.source_hash : '';
+                return <li key={String(entry.id)}>
+                  <span>{String(entry.masked_source_ip || `Source ${sourceHash.slice(0, 12)}…`)} · {String(entry.reason || 'Reason unavailable')}</span>
+                  {isPrimaryOwner && sourceHash && <button type="button" disabled={busySource === sourceHash} onClick={() => void updateSourceAllowlist(sourceHash, 'remove')} className="smc-button smc-button--subtle">Remove</button>}
+                </li>;
+              })}
+            </ul>
+          </section>}
+          {protection.history.length > 0 && <details className="smc-history-disclosure">
+            <summary>Block and unblock history · {protection.history.length} recent records</summary>
+            <ul className="smc-access-list">
+              {protection.history.map((entry) => (
+                <li key={String(entry.id)}>
+                  <span>
+                    {String(entry.masked_source_ip || `Source ${String(entry.source_hash || '').slice(0, 12)}…`)} · {String(entry.active === true ? 'Active' : 'Inactive')}
+                    {' '}· {String(entry.mode || 'unknown')} · {String(entry.reason || 'Reason unavailable')}
+                    {typeof entry.unblocked_reason === 'string' ? ` · Unblocked: ${entry.unblocked_reason}` : ''}
+                  </span>
+                  <time className="smc-muted">{typeof entry.blocked_at === 'string' ? dateTime(entry.blocked_at) : 'Time unavailable'}</time>
+                </li>
+              ))}
+            </ul>
+          </details>}
         </> : <p className="smc-empty-state">{loading ? 'Loading persisted protection status…' : 'Persistent protection status is unavailable.'}</p>}
       </section>
 
       {isPrimaryOwner && (
-        <section className={`${panel} smc-rules-panel`}>
+        <section id="security-panel-settings" role="tabpanel" aria-labelledby="security-tab-settings" hidden={activeTab !== 'settings'} className={`${panel} smc-rules-panel`}>
           <div className="smc-section-heading">
             <div><h3 className="smc-title">Detection Rules</h3><p className="smc-muted">Owner-controlled thresholds · indicators are for review, not confirmed-attack verdicts</p></div>
             <button type="button" disabled={!data || savingRules} onClick={() => {
@@ -887,12 +1238,12 @@ export function AdminSecurityMonitoring({
         </section>
       )}
 
-      <section className={`${panel} smc-alerts-panel`}>
+      <section id="security-panel-incidents" role="tabpanel" aria-labelledby="security-tab-incidents" hidden={activeTab !== 'incidents'} className={`${panel} smc-alerts-panel`}>
         <div className="smc-section-heading">
           <div><h3 className="smc-title">Active Security Incidents</h3><p className="smc-muted">Grouped indicators for repeated failures, unauthorized bursts, denied access, bulk exports, and privileged changes</p></div>
           <label className="smc-filter-field">Alert status
             <select value={alertStatus} onChange={(event) => { setAlertPage(1); setAlertStatus(event.target.value as AlertStatus | 'all'); }} className={input}>
-              <option value="all">All history</option><option value="new">New</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option>
+              <option value="all">All history</option><option value="new">New</option><option value="investigating">Under Review</option><option value="monitoring">Monitoring</option><option value="mitigated">Mitigated</option><option value="resolved">Resolved</option><option value="false_positive">False Positive</option>
             </select>
           </label>
         </div>
@@ -923,8 +1274,11 @@ export function AdminSecurityMonitoring({
                   </button>
                 </div>}
               </div>
-              {canManageAlerts && alert.status !== 'resolved' && <div className="smc-alert-actions">
+              {canManageAlerts && !['resolved', 'mitigated', 'false_positive'].includes(alert.status) && <div className="smc-alert-actions">
                 {alert.status === 'new' && <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'investigating')} className="smc-button smc-button--subtle">Acknowledge</button>}
+                <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'monitoring')} className="smc-button smc-button--subtle">Monitoring</button>
+                <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'mitigated')} className="smc-button smc-button--subtle">Mitigated</button>
+                <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'false_positive')} className="smc-button smc-button--subtle">False positive</button>
                 <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'resolved')} className="smc-button smc-button--resolve">Resolve</button>
               </div>}
             </article>
@@ -941,9 +1295,42 @@ export function AdminSecurityMonitoring({
         </div>
       </section>
 
-      <section id="security-event-list" tabIndex={-1} className={`${panel} smc-events-panel`}>
+      <section id="security-panel-alerts" className={`smc-tab-panel ${panel} smc-alerts-panel`} role="tabpanel" aria-labelledby="security-tab-alerts" hidden={activeTab !== 'alerts'}>
+        <div className="smc-section-heading">
+          <div><h3 className="smc-title">Security Alert Delivery History</h3><p className="smc-muted">Sanitized Resend delivery outcomes. No test emails are sent from this dashboard.</p></div>
+          <span className="smc-section-icon"><AlertTriangle aria-hidden="true" /></span>
+        </div>
+        <div className="smc-table-wrap">
+          <table className="smc-table">
+            <thead><tr><th>Alert</th><th>Severity</th><th>Delivery</th><th>Provider</th><th>Recorded</th></tr></thead>
+            <tbody>
+              {(data?.notificationHistory || []).map((entry) => (
+                <tr key={entry.id}>
+                  <td>{String(entry.details.title || 'Security notification')}</td>
+                  <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[entry.severity]}`}>{entry.severity}</span></td>
+                  <td>{entry.details.deliveryStatus === 'sent' ? 'Sent' : entry.details.deliveryStatus === 'failed' ? `Failed · ${String(entry.details.reason || 'reason unavailable')}` : 'Unknown'}</td>
+                  <td>{String(entry.details.provider || 'Not Available')}</td>
+                  <td>{dateTime(entry.occurredAt)}</td>
+                </tr>
+              ))}
+              {data && !data.notificationHistory.length && <tr><td colSpan={5} className="smc-table-empty">No notification delivery attempts are recorded in this date range.</td></tr>}
+              {!data && <tr><td colSpan={5} className="smc-table-empty">Notification history is unavailable.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="smc-muted">Email alerts currently use the active Primary Owner recipient configured by the existing backend. Recipient management, read/unread state, and test delivery are not available here.</p>
+        <div className="smc-pagination">
+          <span>{data ? `${data.notificationTotal} delivery records · latest page` : 'Delivery history unavailable'}</span>
+          <div>
+            <button type="button" disabled={alertPage <= 1} onClick={() => setAlertPage((page) => page - 1)} className="smc-button smc-button--subtle">Previous</button>
+            <button type="button" disabled={!data || alertPage * 50 >= data.notificationTotal} onClick={() => setAlertPage((page) => page + 1)} className="smc-button smc-button--subtle">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="security-panel-events" role="tabpanel" aria-labelledby="security-tab-events" hidden={activeTab !== 'events'} tabIndex={-1} className={`${panel} smc-events-panel`}>
         <div className="smc-section-heading smc-events-heading">
-          <div><h3 className="smc-title">Incident Investigation History</h3><p className="smc-muted">Sanitized operational events and supporting evidence · listing defaults to the last 30 days</p></div>
+          <div><h3 className="smc-title">Security Event Viewer</h3><p className="smc-muted">Sanitized observed events · {rangeLabel} · paginated server-side</p></div>
           <form className="smc-event-filters" onSubmit={(event) => { event.preventDefault(); applySearch(); }}>
             <label className="sr-only" htmlFor="security-event-search">Search event types</label>
             <span className="smc-search-field"><Search aria-hidden="true" /><input id="security-event-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className={input} placeholder="Search event types" /></span>
@@ -958,20 +1345,22 @@ export function AdminSecurityMonitoring({
           <summary>Expand investigation history · {data ? `${data.eventTotal} events` : loading ? 'Loading' : 'Unavailable'}</summary>
           <div className="smc-table-wrap">
           <table className="smc-table">
-            <thead><tr><th>Event</th><th>Severity</th><th>Module / result</th><th>Actor</th><th>Time</th></tr></thead>
+            <thead><tr><th>Event ID</th><th>Category</th><th>Severity</th><th>Endpoint / status</th><th>Detection reason / action</th><th>Actor</th><th>Time</th></tr></thead>
             <tbody>
               {(data?.events || []).map((event) => (
                 <>
                   <tr key={event.id}>
-                    <td className="smc-event-name">{event.eventType.replaceAll('.', ' ')}</td>
+                    <td className="smc-event-name" title={event.id}>{event.id.slice(0, 8)}…</td>
+                    <td>{event.eventType.replaceAll('.', ' ')}</td>
                     <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[event.severity]}`}>{event.severity}</span></td>
                     <td>{event.route || '—'}{event.statusCode ? ` · HTTP ${event.statusCode}` : ''}</td>
+                    <td>{String(event.details.detectionReason || event.details.reason || event.details.enforcementAction || 'Observed event; no classification reason recorded')}</td>
                     <td className="smc-actor">{event.actorId ? `${event.actorId.slice(0, 8)}…` : 'Unauthenticated'}</td>
                     <td className="smc-event-time"><Clock3 aria-hidden="true" />{dateTime(event.occurredAt)}</td>
                   </tr>
                   {event.eventType === 'api.unauthorized' && (
                     <tr key={`${event.id}-details`} className="smc-event-detail-row">
-                      <td colSpan={5}>
+                      <td colSpan={7}>
                         <details className="smc-threat-details">
                           <summary>Threat details</summary>
                           <dl className="smc-threat-grid">
@@ -1019,8 +1408,8 @@ export function AdminSecurityMonitoring({
                   )}
                 </>
               ))}
-              {data && !data.events.length && <tr><td colSpan={5} className="smc-table-empty">No security events recorded for this period and filter.</td></tr>}
-              {!data && !loading && error && <tr><td colSpan={5} className="smc-table-empty">Security events are unavailable. Retry after resolving the data-loading error.</td></tr>}
+              {data && !data.events.length && <tr><td colSpan={7} className="smc-table-empty">No security events recorded for this period and filter.</td></tr>}
+              {!data && !loading && error && <tr><td colSpan={7} className="smc-table-empty">Security events are unavailable. Retry after resolving the data-loading error.</td></tr>}
             </tbody>
           </table>
           </div>
@@ -1034,7 +1423,7 @@ export function AdminSecurityMonitoring({
         </div>
       </section>
 
-      <section className={`${panel} smc-access-panel`}>
+      <section id="security-panel-audit-logs" role="tabpanel" aria-labelledby="security-tab-audit-logs" hidden={activeTab !== 'audit-logs'} className={`${panel} smc-access-panel`}>
         <div className="smc-section-heading"><div><h3 className="smc-title">Recent Administrator Access Changes</h3><p className="smc-muted">Recent changes to administrator access and permissions</p></div><span className="smc-section-icon"><UsersRound aria-hidden="true" /></span></div>
         {data?.recentAccessChanges.length ? <ul className="smc-access-list">
           {data.recentAccessChanges.map((change) => <li key={change.id}><span>{change.action.replaceAll('.', ' ')} <span className="smc-muted">· {change.actorIsPrimaryOwner === null ? 'Actor unavailable' : change.actorIsPrimaryOwner ? 'Primary Owner action' : 'Delegated admin action'}</span></span><time className="smc-muted">{dateTime(change.createdAt)}</time></li>)}

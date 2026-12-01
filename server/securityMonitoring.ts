@@ -1,7 +1,73 @@
 export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical';
-export type SecurityAlertStatus = 'new' | 'investigating' | 'resolved';
+export type SecurityAlertStatus =
+  | 'new'
+  | 'investigating'
+  | 'monitoring'
+  | 'mitigated'
+  | 'resolved'
+  | 'false_positive';
 export const SECURITY_WINDOW_KEYS = ['1m', '5m', '15m', '1h', '24h', '30d'] as const;
 export type SecurityWindowKey = typeof SECURITY_WINDOW_KEYS[number];
+export const SECURITY_DATE_RANGE_KEYS = ['1h', '24h', '7d', '30d', 'custom'] as const;
+export type SecurityDateRangeKey = typeof SECURITY_DATE_RANGE_KEYS[number];
+
+export interface SecurityDateRange {
+  start: string;
+  end: string;
+}
+
+export function normalizeSecuritySourceIp(value: string): string | undefined {
+  const candidate = value.trim();
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(candidate)) {
+    const parts = candidate.split('.');
+    const octets = parts.map(Number);
+    if (octets.some((octet, index) => !Number.isInteger(octet) || octet < 0 || octet > 255 ||
+      String(octet) !== parts[index])) return undefined;
+    return octets.join('.');
+  }
+  if (!candidate.includes(':') || candidate.includes('%')) return undefined;
+  try {
+    const hostname = new URL(`http://[${candidate}]/`).hostname;
+    return hostname.startsWith('[') && hostname.endsWith(']')
+      ? hostname.slice(1, -1).toLowerCase()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function resolveSecurityDateRange(
+  range: SecurityDateRangeKey,
+  from?: string,
+  to?: string,
+  now = Date.now(),
+): SecurityDateRange | undefined {
+  const duration = range === '1h' ? 60 * 60_000
+    : range === '24h' ? 24 * 60 * 60_000
+      : range === '7d' ? 7 * 24 * 60 * 60_000
+        : range === '30d' ? 30 * 24 * 60 * 60_000
+          : undefined;
+  if (duration !== undefined) {
+    return {
+      start: new Date(now - duration).toISOString(),
+      end: new Date(now).toISOString(),
+    };
+  }
+  if (range !== 'custom' || !from || !to ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return undefined;
+  const startTime = Date.parse(`${from}T00:00:00.000Z`);
+  const endTime = Date.parse(`${to}T23:59:59.999Z`);
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime) ||
+    new Date(startTime).toISOString().slice(0, 10) !== from ||
+    new Date(endTime).toISOString().slice(0, 10) !== to ||
+    startTime > endTime || to > new Date(now).toISOString().slice(0, 10)) return undefined;
+  const endExclusive = Math.min(endTime + 1, now);
+  if (startTime >= endExclusive || startTime < endExclusive - 90 * 24 * 60 * 60_000) return undefined;
+  return {
+    start: new Date(startTime).toISOString(),
+    end: new Date(endExclusive).toISOString(),
+  };
+}
 
 const SECURITY_WINDOW_MILLISECONDS: Record<SecurityWindowKey, number> = {
   '1m': 60_000,
@@ -32,6 +98,8 @@ export interface SecurityRuleSettings {
   unauthorizedRequests5MinutesHigh: number;
   unauthorizedRequests5MinutesCritical: number;
   protectionMode: 'monitor' | 'enforce';
+  automaticBlockDurationMinutes: number;
+  notificationCooldownSeconds: number;
   notifyCriticalUnauthorizedSpikes: boolean;
   notifyRepeatedFailedLogins: boolean;
   notifyAutomaticBlocks: boolean;
@@ -97,6 +165,8 @@ export const DEFAULT_SECURITY_RULES: SecurityRuleSettings = Object.freeze({
   unauthorizedRequests5MinutesHigh: 25,
   unauthorizedRequests5MinutesCritical: 50,
   protectionMode: 'monitor',
+  automaticBlockDurationMinutes: 15,
+  notificationCooldownSeconds: 900,
   notifyCriticalUnauthorizedSpikes: true,
   notifyRepeatedFailedLogins: true,
   notifyAutomaticBlocks: true,
@@ -124,8 +194,19 @@ export function securityMonitoringFailureMessage(status?: number, code?: string)
   return 'Security Monitoring data is unavailable. Check the server database connection, schema and access configuration, then retry.';
 }
 
-const SECRET_KEY = /password|passwd|token|secret|api.?key|credential|cookie|authorization|jwt|source.?ip/i;
+const SECRET_KEY = /password|passwd|token|secret|api.?key|credential|cookie|authorization|jwt|session.?id|source.?ip/i;
 const PII_KEY = /email|phone|mobile|address|name|message|contact/i;
+
+function sanitizeSecurityString(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, '$1 [redacted]')
+    .replace(/\b(password|passwd|token|secret|api[\s_-]?key|credential|cookie|authorization|jwt|session[\s_-]?id)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1=[redacted]')
+    .replace(/([?&](?:access_token|refresh_token|token|api_key|key|secret|password)=)[^&#\s]*/gi, '$1[redacted]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
+    .slice(0, 160);
+}
 
 export function sanitizeSecurityDetails(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -147,9 +228,12 @@ export function sanitizeSecurityDetails(value: unknown): Record<string, unknown>
       continue;
     }
     if (SECRET_KEY.test(key) || PII_KEY.test(key)) continue;
-    if (typeof raw === 'string') safe[key.slice(0, 48)] = raw.slice(0, 160);
-    else if (typeof raw === 'number' && Number.isFinite(raw)) safe[key.slice(0, 48)] = raw;
-    else if (typeof raw === 'boolean' || raw === null) safe[key.slice(0, 48)] = raw;
+    const safeKey = key.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 48);
+    if (!safeKey) continue;
+    if (typeof raw === 'string') {
+      safe[safeKey] = sanitizeSecurityString(raw);
+    } else if (typeof raw === 'number' && Number.isFinite(raw)) safe[safeKey] = raw;
+    else if (typeof raw === 'boolean' || raw === null) safe[safeKey] = raw;
   }
   return safe;
 }
@@ -177,10 +261,19 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
   const protectionMode = candidate.protectionMode === undefined
     ? DEFAULT_SECURITY_RULES.protectionMode
     : candidate.protectionMode;
+  const automaticBlockDurationMinutes = candidate.automaticBlockDurationMinutes === undefined
+    ? DEFAULT_SECURITY_RULES.automaticBlockDurationMinutes
+    : candidate.automaticBlockDurationMinutes;
+  const notificationCooldownSeconds = candidate.notificationCooldownSeconds === undefined
+    ? DEFAULT_SECURITY_RULES.notificationCooldownSeconds
+    : candidate.notificationCooldownSeconds;
   if (!Number.isInteger(sixty) || Number(sixty) < 2 || Number(sixty) > 500 ||
     !Number.isInteger(high) || Number(high) < 2 || Number(high) > 500 ||
     !Number.isInteger(critical) || Number(critical) < 2 || Number(critical) > 500 ||
     Number(critical) < Number(high) || Number(high) < Number(sixty) ||
+    ![15, 60, 360, 1440, 10080].includes(Number(automaticBlockDurationMinutes)) ||
+    !Number.isInteger(notificationCooldownSeconds) ||
+    Number(notificationCooldownSeconds) < 60 || Number(notificationCooldownSeconds) > 86_400 ||
     (protectionMode !== 'monitor' && protectionMode !== 'enforce')) return undefined;
   const notificationKeys = [
     'notifyCriticalUnauthorizedSpikes',
@@ -210,6 +303,8 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
       ? Number(candidate.unauthorizedRequests5MinutesCritical)
       : DEFAULT_SECURITY_RULES.unauthorizedRequests5MinutesCritical,
     protectionMode,
+    automaticBlockDurationMinutes: Number(automaticBlockDurationMinutes),
+    notificationCooldownSeconds: Number(notificationCooldownSeconds),
     notifyCriticalUnauthorizedSpikes: notificationSetting('notifyCriticalUnauthorizedSpikes'),
     notifyRepeatedFailedLogins: notificationSetting('notifyRepeatedFailedLogins'),
     notifyAutomaticBlocks: notificationSetting('notifyAutomaticBlocks'),

@@ -9850,3 +9850,105 @@ html[data-theme='light'] .admin-portal .admin-security-monitoring .smc-button--r
     transform: none;
   }
 }
+
+.admin-security-monitoring [role='tabpanel'][hidden] {
+  display: none !important;
+}
+
+.smc-tab-nav {
+  display: flex;
+  max-width: 100%;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding: 0.2rem 0 0.4rem;
+  scrollbar-width: thin;
+}
+
+.smc-tab-button {
+  min-height: 2.15rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--smc-border);
+  border-radius: 0.55rem;
+  padding: 0.4rem 0.65rem;
+  color: var(--smc-muted);
+  background: var(--smc-surface);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.smc-tab-button.is-active {
+  border-color: var(--smc-accent);
+  color: var(--smc-text);
+  background: color-mix(in srgb, var(--smc-accent) 15%, var(--smc-surface));
+}
+
+.smc-range-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+  margin: 0.2rem 0 0.75rem;
+  border: 1px solid var(--smc-border);
+  border-radius: 0.7rem;
+  padding: 0.65rem;
+  background: var(--smc-surface);
+}
+
+.smc-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.55rem;
+}
+
+.smc-health-grid > div {
+  min-width: 0;
+  border: 1px solid var(--smc-border);
+  border-radius: 0.55rem;
+  padding: 0.55rem;
+  background: var(--smc-surface-raised);
+}
+
+.smc-health-grid dt {
+  color: var(--smc-muted);
+  font-size: 0.65rem;
+}
+
+.smc-health-grid dd {
+  margin: 0.2rem 0 0;
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.smc-ip-list {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.smc-ip-list .smc-threat-source,
+.smc-health-panel,
+.smc-range-controls,
+.smc-tab-nav {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.smc-ip-list dd,
+.smc-ip-list summary span {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .smc-range-controls {
+    align-items: stretch;
+  }
+
+  .smc-range-controls > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .smc-tab-nav {
+    margin-inline: -0.15rem;
+  }
+}

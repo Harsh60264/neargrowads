@@ -179,14 +179,18 @@ import {
 import {
   canAccessSecurityMonitoring,
   detectSecurityIndicators,
+  normalizeSecuritySourceIp,
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  resolveSecurityDateRange,
+  SECURITY_DATE_RANGE_KEYS,
   securityWindowRateLimitQuery,
   SECURITY_WINDOW_KEYS,
   shouldNotifySecurityIndicator,
   validateSecurityRules,
   type SecurityAlertStatus,
+  type SecurityDateRangeKey,
   type SecurityRuleSettings,
   type SecuritySourceEvent,
 } from './server/securityMonitoring';
@@ -5069,6 +5073,7 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
   if (blogSeoPermission) return blogSeoPermission;
   if (pathName === '/security-monitoring') return { section: 'securityMonitoring', action: 'view' };
   if (pathName === '/security-monitoring/website-activity') return { section: 'securityMonitoring', action: 'view' };
+  if (pathName === '/security-monitoring/ip-intelligence') return { section: 'securityMonitoring', action: 'view' };
   if (pathName === '/security-monitoring/rules') return { section: 'securityMonitoring', action: 'edit' };
   if (/^\/security-monitoring\/alerts\/[^/]+$/.test(pathName)) return { section: 'securityMonitoring', action: 'edit' };
   if (pathName === '/security-monitoring/protection') return { section: 'securityMonitoring', action: 'view' };
@@ -5257,13 +5262,13 @@ function adminApiEndpoint(route: string): string {
 }
 
 function maskSourceIp(value: string): string | undefined {
-  if (!value) return undefined;
-  if (isIP(value) === 4) {
-    const octets = value.split('.');
+  const normalized = normalizeSecuritySourceIp(value);
+  if (!normalized) return undefined;
+  if (isIP(normalized) === 4) {
+    const octets = normalized.split('.');
     return `${octets.slice(0, 3).join('.')}.0/24`;
   }
-  if (isIP(value) === 6) {
-    const normalized = value.toLowerCase().split('%')[0];
+  if (isIP(normalized) === 6) {
     const groups = normalized.split(':').slice(0, 4);
     return `${groups.join(':')}::/64`;
   }
@@ -5277,10 +5282,11 @@ function sourceIpEncryptionKey(): Buffer {
 }
 
 function encryptSourceIp(value: string): string | undefined {
-  if (!value || isIP(value) === 0) return undefined;
+  const normalized = normalizeSecuritySourceIp(value);
+  if (!normalized) return undefined;
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', sourceIpEncryptionKey(), iv);
-  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const ciphertext = Buffer.concat([cipher.update(normalized, 'utf8'), cipher.final()]);
   return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${ciphertext.toString('base64url')}`;
 }
 
@@ -5295,7 +5301,7 @@ function decryptSourceIp(value: unknown): string | undefined {
       decipher.update(Buffer.from(encodedCiphertext, 'base64url')),
       decipher.final(),
     ]).toString('utf8');
-    return isIP(plaintext) ? plaintext : undefined;
+    return normalizeSecuritySourceIp(plaintext);
   } catch {
     return undefined;
   }
@@ -5335,19 +5341,34 @@ async function sendOwnerSecurityNotification({
   title,
   summary,
   alreadyClaimed = false,
+  cooldownSeconds = 900,
 }: {
   dedupeKey: string;
   title: string;
   summary: string;
   alreadyClaimed?: boolean;
+  cooldownSeconds?: number;
 }): Promise<void> {
+  const recordDelivery = (deliveryStatus: 'sent' | 'failed', reason?: string) => recordSecurityEventSafely({
+    eventType: 'security.notification.delivery',
+    severity: deliveryStatus === 'sent' ? 'low' : 'medium',
+    details: {
+      deliveryStatus,
+      provider: 'resend',
+      title: title.replace(/[\r\n]/g, ' ').slice(0, 120),
+      ...(reason ? { reason } : {}),
+    },
+  });
   try {
     if (!alreadyClaimed) {
       const claimed = await readSupabaseJson<boolean>(await supabaseAdminRequest(
         'rest/v1/rpc/claim_security_notification',
         {
           method: 'POST',
-          body: JSON.stringify({ p_notification_key: dedupeKey, p_min_interval_seconds: 900 }),
+          body: JSON.stringify({
+            p_notification_key: dedupeKey,
+            p_min_interval_seconds: Math.max(60, Math.min(86_400, Math.floor(cooldownSeconds))),
+          }),
         },
       ));
       if (!claimed) return;
@@ -5363,6 +5384,7 @@ async function sendOwnerSecurityNotification({
     if (typeof recipient !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient) ||
       !apiKey || !from || /[\r\n]/.test(from)) {
       console.error('[NearGrow Ads] Security notification delivery is not configured for the Primary Owner.');
+    recordDelivery('failed', 'not_configured');
       return;
     }
     const response = await fetch('https://api.resend.com/emails', {
@@ -5382,15 +5404,18 @@ async function sendOwnerSecurityNotification({
     });
     if (!response.ok) {
       console.error('[NearGrow Ads] Security owner notification delivery failed.', { status: response.status });
+      recordDelivery('failed', `http_${response.status}`);
       return;
     }
     await response.text();
+    recordDelivery('sent');
   } catch (error) {
     console.error('[NearGrow Ads] Security owner notification delivery failed.', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
       databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
     });
+    recordDelivery('failed', error instanceof SupabaseRequestError ? 'database_or_provider_error' : 'delivery_error');
   }
 }
 
@@ -6442,21 +6467,60 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.status(401).json({ message: 'The scheduled retention request is not authorized.' });
       return;
     }
+    let redactedEvents: number;
     try {
-      const redactedEvents = await readSupabaseJson<number>(await supabaseAdminRequest(
+      redactedEvents = await readSupabaseJson<number>(await supabaseAdminRequest(
         'rest/v1/rpc/redact_expired_security_source_ips',
         { method: 'POST', body: JSON.stringify({}) },
       ));
       if (!Number.isSafeInteger(redactedEvents) || redactedEvents < 0 || redactedEvents > 10_000) {
         throw new Error('The exact-IP retention function returned an invalid row count.');
       }
-      res.json({ redactedEvents });
     } catch (error) {
+      const rawErrorName = error instanceof Error ? error.name : '';
+      const databaseErrorType = /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(rawErrorName)
+        ? rawErrorName
+        : 'UnknownError';
+      const databaseStatus = error instanceof SupabaseRequestError &&
+        Number.isInteger(error.status) && error.status >= 0 && error.status <= 599
+        ? error.status
+        : undefined;
+      const rawDatabaseCode = error instanceof SupabaseRequestError ? error.code : undefined;
+      const databaseCode = rawDatabaseCode && /^[A-Z0-9_]{1,32}$/.test(rawDatabaseCode)
+        ? rawDatabaseCode
+        : undefined;
       console.error('[NearGrow Ads] Security source IP retention cleanup failed.', {
-        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+        errorName: databaseErrorType,
+        providerCode: databaseCode,
+        providerStatus: databaseStatus,
+      });
+      recordSecurityEventSafely({
+        eventType: 'security.source_ip.retention.failed',
+        severity: 'high',
+        route: 'security-retention-cron',
+        details: { databaseErrorType, databaseStatus, databaseCode },
       });
       res.status(503).json({ message: 'Security source IP retention cleanup could not be completed.' });
+      return;
     }
+
+    try {
+      await writeSecurityEvent({
+        eventType: 'security.source_ip.retention.completed',
+        severity: 'low',
+        route: 'security-retention-cron',
+        details: { redactedEvents, completedAt: new Date().toISOString() },
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Security source IP retention completed but execution evidence could not be persisted.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({
+        message: 'Security source IP retention completed, but execution evidence could not be recorded.',
+      });
+      return;
+    }
+    res.json({ redactedEvents });
   });
 
   app.get('/api/gtm-noscript', (req: Request, res: Response): void => {
@@ -6503,7 +6567,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.status(400).json({ message: 'A valid public page activity update is required.' });
       return;
     }
-    const ipHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
+    const ipHash = securityPseudonym(normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '') || '');
     const visitorHash = securityPseudonym(visitorId);
     if (!ipHash || !visitorHash) {
       res.status(503).json({ message: 'Website activity tracking is temporarily unavailable.' });
@@ -6551,7 +6615,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         if (res.statusCode !== 401 && res.statusCode !== 403) return;
         if (res.locals.securityEventRecorded === true) return;
         const identity = currentAdmin(res);
-        const sourceIp = req.ip || req.socket.remoteAddress || '';
+        const sourceIp = normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '');
         const trustedVercelMetadata = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
         const country = trustedVercelMetadata ? req.get('x-vercel-ip-country') : undefined;
         const region = trustedVercelMetadata ? req.get('x-vercel-ip-country-region') : undefined;
@@ -6561,15 +6625,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           eventType: 'api.unauthorized',
           severity: res.statusCode === 403 ? 'medium' : 'low',
           ...(identity ? { actorId: identity.id } : {}),
-          subjectHash: securityPseudonym(sourceIp),
+          subjectHash: securityPseudonym(sourceIp || ''),
           route: adminApiModule(req.path),
           statusCode: res.statusCode,
           details: {
             permissionDenied: res.statusCode === 403,
             route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
             method: req.method,
-            sourceHash: securityPseudonym(sourceIp),
-            maskedSourceIp: maskSourceIp(sourceIp),
+            sourceHash: securityPseudonym(sourceIp || ''),
+            maskedSourceIp: sourceIp ? maskSourceIp(sourceIp) : undefined,
             approximateLocation: {
               ...(country ? { country } : {}),
               ...(region ? { region } : {}),
@@ -6592,8 +6656,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       const identity = await authenticateAdminSession(req);
       if (!identity) {
-        const sourceIp = req.ip || req.socket.remoteAddress || '';
-        const sourceHash = securityPseudonym(sourceIp);
+        const sourceIp = normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '');
+        const sourceHash = securityPseudonym(sourceIp || '');
         const module = adminApiModule(req.path);
         const endpoint = adminApiEndpoint(req.path);
         const userAgent = req.get('user-agent') || '';
@@ -6613,8 +6677,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
               p_endpoint_key: endpoint,
               p_route: req.originalUrl?.split('?')[0].slice(0, 160) || req.path,
               p_method: req.method,
-              p_masked_source_ip: maskSourceIp(sourceIp) || null,
-              p_encrypted_source_ip: encryptSourceIp(sourceIp) || null,
+              p_masked_source_ip: sourceIp ? maskSourceIp(sourceIp) || null : null,
+              p_encrypted_source_ip: sourceIp ? encryptSourceIp(sourceIp) || null : null,
               p_country: country || null,
               p_region: region || null,
               p_city: city || null,
@@ -6662,18 +6726,36 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
             return;
           }
         } catch (error) {
+          const rawErrorName = error instanceof Error ? error.name : '';
+          const databaseErrorType = /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(rawErrorName)
+            ? rawErrorName
+            : 'UnknownError';
+          const databaseStatus = error instanceof SupabaseRequestError &&
+            Number.isInteger(error.status) && error.status >= 0 && error.status <= 599
+            ? error.status
+            : undefined;
+          const rawDatabaseCode = error instanceof SupabaseRequestError ? error.code : undefined;
+          const databaseCode = rawDatabaseCode && /^[A-Z0-9_]{1,32}$/.test(rawDatabaseCode)
+            ? rawDatabaseCode
+            : undefined;
           console.error('[NearGrow Ads] Persistent admin protection could not make a safe decision.', {
             requestId,
-            errorName: error instanceof Error ? error.name : 'UnknownError',
-            databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
-            databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+            errorName: databaseErrorType,
+            databaseStatus,
+            databaseCode,
           });
           recordSecurityEventSafely({
             eventType: 'security.protection.store_unavailable',
             severity: 'high',
             subjectHash: sourceHash,
             route: module,
-            details: { requestCorrelationId: requestId, databaseUnavailable: true },
+            details: {
+              requestCorrelationId: requestId,
+              databaseUnavailable: true,
+              databaseErrorType,
+              databaseStatus,
+              databaseCode,
+            },
           });
           res.setHeader('Retry-After', '30');
           res.status(503).json({
@@ -6694,13 +6776,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
       if (req.path === '/security-monitoring' ||
         req.path === '/security-monitoring/website-activity' ||
+        req.path === '/security-monitoring/ip-intelligence' ||
         req.path === '/security-monitoring/rules' ||
         req.path === '/security-monitoring/protection' ||
         /^\/security-monitoring\/events\/[^/]+\/source-ip$/.test(req.path) ||
-        /^\/security-monitoring\/sources\/[^/]+$/.test(req.path) ||
+        /^\/security-monitoring\/sources\/[^/]+(?:\/allowlist)?$/.test(req.path) ||
         /^\/security-monitoring\/alerts\/[^/]+(?:\/notes)?$/.test(req.path)) {
         const action = (req.path === '/security-monitoring' ||
           req.path === '/security-monitoring/website-activity' ||
+          req.path === '/security-monitoring/ip-intelligence' ||
           req.path === '/security-monitoring/protection' ||
           /^\/security-monitoring\/events\/[^/]+\/source-ip$/.test(req.path)) && req.method === 'GET' ? 'view' : 'edit';
         if (req.path === '/security-monitoring/rules' && !identity.isPrimaryOwner) {
@@ -9779,7 +9863,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         sourceHash: securityPseudonym(clientIp),
       },
     });
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const clientIp = normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '') || 'unknown';
     const now = Date.now();
     const attempts = (adminLoginAttempts.get(clientIp) || []).filter((time) => now - time < ADMIN_LOGIN_WINDOW_MS);
     if (attempts.length >= ADMIN_LOGIN_MAX_ATTEMPTS) {
@@ -12085,20 +12169,29 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     const pageSize = 50;
     const rawAlertStatus = req.query.alertStatus;
     const rawEventSeverity = req.query.eventSeverity;
+    const rawRange = req.query.range === undefined ? '30d' : req.query.range;
+    const rawFrom = typeof req.query.from === 'string' ? req.query.from : undefined;
+    const rawTo = typeof req.query.to === 'string' ? req.query.to : undefined;
     if (!Number.isInteger(page) || page < 1 || page > 10_000 ||
       !Number.isInteger(alertPage) || alertPage < 1 || alertPage > 10_000 ||
+      typeof rawRange !== 'string' || !SECURITY_DATE_RANGE_KEYS.includes(rawRange as SecurityDateRangeKey) ||
       (rawAlertStatus !== undefined && (typeof rawAlertStatus !== 'string' ||
-        !['all', 'new', 'investigating', 'resolved'].includes(rawAlertStatus))) ||
+        !['all', 'new', 'investigating', 'monitoring', 'mitigated', 'resolved', 'false_positive'].includes(rawAlertStatus))) ||
       (rawEventSeverity !== undefined && (typeof rawEventSeverity !== 'string' ||
         !['all', 'low', 'medium', 'high', 'critical'].includes(rawEventSeverity)))) {
       res.status(400).json({ message: 'Choose a valid security event page and alert filter.' });
+      return;
+    }
+    const selectedRange = resolveSecurityDateRange(rawRange as SecurityDateRangeKey, rawFrom, rawTo);
+    if (!selectedRange) {
+      res.status(400).json({ message: 'Choose a valid date range no longer than 90 days and not in the future.' });
       return;
     }
     const alertStatus = typeof rawAlertStatus === 'string' ? rawAlertStatus : 'all';
     const eventSeverity = typeof rawEventSeverity === 'string' ? rawEventSeverity : 'all';
     const eventSearch = typeof req.query.eventSearch === 'string' ? req.query.eventSearch.trim().slice(0, 60) : '';
     try {
-      const rangeStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const { start: rangeStart, end: rangeEnd } = selectedRange;
       const countFrom = async (tablePath: string): Promise<number> => {
         const response = await supabaseAdminRequest(tablePath, {
           method: 'HEAD',
@@ -12281,6 +12374,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
               dedupeKey: `alert:${String(created[0].id)}`,
               title: indicator.title,
               summary: indicator.summary,
+              cooldownSeconds: rules.notificationCooldownSeconds,
             });
           }
         } else {
@@ -12313,6 +12407,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
                 dedupeKey: `alert:${String(existing.id)}`,
                 title: indicator.title,
                 summary: indicator.summary,
+                cooldownSeconds: rules.notificationCooldownSeconds,
               });
             }
           }
@@ -12322,13 +12417,18 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       const eventParams = new URLSearchParams({
         select: 'id,event_type,severity,actor_id,route,status_code,details,occurred_at',
         occurred_at: `gte.${rangeStart}`,
+        and: `(occurred_at.lt.${rangeEnd})`,
         order: 'occurred_at.desc,id.desc',
         limit: String(pageSize),
         offset: String(securityEventPageOffset(page, pageSize)),
       });
       if (eventSearch) eventParams.set('event_type', `ilike.*${eventSearch.replace(/[^a-zA-Z0-9_.-]/g, '')}*`);
       if (eventSeverity !== 'all') eventParams.set('severity', `eq.${eventSeverity}`);
-      const eventCountParams = new URLSearchParams({ select: 'id', occurred_at: `gte.${rangeStart}` });
+      const eventCountParams = new URLSearchParams({
+        select: 'id',
+        occurred_at: `gte.${rangeStart}`,
+        and: `(occurred_at.lt.${rangeEnd})`,
+      });
       if (eventSearch) eventCountParams.set('event_type', `ilike.*${eventSearch.replace(/[^a-zA-Z0-9_.-]/g, '')}*`);
       if (eventSeverity !== 'all') eventCountParams.set('severity', `eq.${eventSeverity}`);
       const accessActions = [
@@ -12355,24 +12455,43 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       if (alertStatus !== 'all') alertParams.set('status', `eq.${alertStatus}`);
       const alertCountParams = new URLSearchParams({ select: 'id' });
       if (alertStatus !== 'all') alertCountParams.set('status', `eq.${alertStatus}`);
+      const notificationParams = new URLSearchParams({
+        select: 'id,severity,details,occurred_at',
+        event_type: 'eq.security.notification.delivery',
+        occurred_at: `gte.${rangeStart}`,
+        and: `(occurred_at.lt.${rangeEnd})`,
+        order: 'occurred_at.desc,id.desc',
+        limit: String(pageSize),
+        offset: String(securityEventPageOffset(alertPage, pageSize)),
+      });
+      const notificationCountParams = new URLSearchParams({
+        select: 'id',
+        event_type: 'eq.security.notification.delivery',
+        occurred_at: `gte.${rangeStart}`,
+        and: `(occurred_at.lt.${rangeEnd})`,
+      });
 
       const rateLimitWindowCountsPromise = Promise.all(SECURITY_WINDOW_KEYS.map(async (windowKey) => ({
         windowKey,
         count: await countFrom(securityWindowRateLimitQuery(windowKey)),
       })));
+      const summaryPromise = tableRows<Record<string, number>>('rest/v1/rpc/get_security_ops_summary', {
+        method: 'POST',
+        body: JSON.stringify({ p_start: rangeStart, p_end: rangeEnd }),
+      });
       const [
-        totalEvents, failedLogins, unauthorizedRequests, activeSessions, alertCount, eventTotal, filteredAlertTotal,
-        events, alerts, recentAccessChanges, securityWindowStats, rateLimitWindowCounts,
+        summary, activeSessions, alertCount, eventTotal, filteredAlertTotal, notificationTotal,
+        events, alerts, notifications, recentAccessChanges, securityWindowStats, rateLimitWindowCounts,
       ] = await Promise.all([
-        countFrom(`rest/v1/security_monitoring_feed?select=id&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
-        countFrom(`rest/v1/security_events?select=id&event_type=eq.auth.login.failed&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
-        countFrom(`rest/v1/security_events?select=id&event_type=eq.api.unauthorized&occurred_at=gte.${encodeURIComponent(rangeStart)}`),
+        summaryPromise,
         countFrom(`rest/v1/admin_sessions?${activeSessionParams}`),
         countFrom('rest/v1/security_alerts?select=id&status=in.(new,investigating)'),
         countFrom(`rest/v1/security_monitoring_feed?${eventCountParams}`),
         countFrom(`rest/v1/security_alerts?${alertCountParams}`),
+        countFrom(`rest/v1/security_events?${notificationCountParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/security_monitoring_feed?${eventParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/security_alerts?${alertParams}`),
+        tableRows<Array<Record<string, unknown>>>(`rest/v1/security_events?${notificationParams}`),
         tableRows<Array<Record<string, unknown>>>(`rest/v1/admin_audit_logs?${accessParams}`),
         readSupabaseJson<Array<{
           window_key: typeof SECURITY_WINDOW_KEYS[number];
@@ -12382,6 +12501,21 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         }>>(await supabaseAdminRequest('rest/v1/rpc/get_security_window_counts', { method: 'POST', body: '{}' })),
         rateLimitWindowCountsPromise,
       ]);
+      const summaryFields = [
+        'totalEvents',
+        'failedLogins',
+        'unauthorizedRequests',
+        'suspiciousRequests',
+        'blockedRequests',
+        'uniqueSuspiciousIps',
+        'currentlyBlockedIps',
+        'highSeverityEvents',
+        'criticalAlerts',
+        'eventsLast24Hours',
+      ] as const;
+      if (summaryFields.some((key) => !Number.isSafeInteger(summary[key]) || summary[key] < 0)) {
+        throw new Error('The Security Operations summary response was incomplete.');
+      }
       const rateLimitCountsByWindow = new Map(
         rateLimitWindowCounts.map(({ windowKey, count }) => [windowKey, count]),
       );
@@ -12406,6 +12540,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         rangeStart,
+        rangeEnd,
+        range: rawRange,
         page,
         pageSize,
         eventTotal,
@@ -12420,7 +12556,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           details: sanitizeSecurityDetails(event.details),
           occurredAt: event.occurred_at,
         })),
-        counters: { totalEvents, failedLogins, unauthorizedRequests, suspiciousAlerts: alertCount, activeSessions },
+        counters: {
+          ...Object.fromEntries(summaryFields.map((key) => [key, summary[key]])),
+          suspiciousAlerts: alertCount,
+          activeSessions,
+        },
         securityWindowStats: securityWindowStats.map((row) => ({
           window: row.window_key,
           unauthorizedRequests: row.unauthorized_requests,
@@ -12428,6 +12568,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           rateLimitedRequests: rateLimitCountsByWindow.get(row.window_key) ?? 0,
         })),
         alerts,
+        notificationHistory: notifications.map((event) => ({
+          id: event.id,
+          severity: event.severity,
+          details: sanitizeSecurityDetails(event.details),
+          occurredAt: event.occurred_at,
+        })),
+        notificationTotal,
         alertPage,
         alertTotal: filteredAlertTotal,
         alertStatus,
@@ -12460,6 +12607,59 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         message: securityMonitoringFailureMessage(databaseStatus, databaseCode),
         databaseCode,
       });
+    }
+  });
+
+  app.get('/api/admin/security-monitoring/ip-intelligence', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    const rawRange = req.query.range === undefined ? '30d' : req.query.range;
+    const range = typeof rawRange === 'string' && SECURITY_DATE_RANGE_KEYS.includes(rawRange as SecurityDateRangeKey)
+      ? resolveSecurityDateRange(
+        rawRange as SecurityDateRangeKey,
+        typeof req.query.from === 'string' ? req.query.from : undefined,
+        typeof req.query.to === 'string' ? req.query.to : undefined,
+      )
+      : undefined;
+    const page = Number(req.query.page || 1);
+    const pageSize = Number(req.query.pageSize || 50);
+    if (!range || !Number.isInteger(page) || page < 1 || page > 10_000 ||
+      !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      res.status(400).json({ message: 'Choose a valid date range and IP intelligence page.' });
+      return;
+    }
+    try {
+      const rows = await readSupabaseJson<Array<{ total_sources: number; sources: unknown }>>(
+        await supabaseAdminRequest('rest/v1/rpc/get_security_ip_intelligence', {
+          method: 'POST',
+          body: JSON.stringify({
+            p_start: range.start,
+            p_end: range.end,
+            p_page: page,
+            p_page_size: pageSize,
+          }),
+        }),
+      );
+      const row = rows[0];
+      if (!row || !Number.isSafeInteger(row.total_sources) || row.total_sources < 0 ||
+        !Array.isArray(row.sources)) {
+        throw new Error('The IP intelligence response was incomplete.');
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        rangeStart: range.start,
+        rangeEnd: range.end,
+        page,
+        pageSize,
+        total: row.total_sources,
+        sources: row.sources,
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Security IP intelligence query failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+        databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(503).json({ message: 'IP intelligence data is unavailable. Verify the approved security operations migration and database access.' });
     }
   });
 
@@ -12568,14 +12768,31 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         active: 'eq.true',
         or: `(expires_at.is.null,expires_at.gt.${new Date().toISOString()})`,
         order: 'blocked_at.desc',
-        select: 'id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at',
+        select: 'id,source_hash,masked_source_ip,country,reason,mode,blocked_at,expires_at,blocked_by,unblocked_by,unblocked_at,unblocked_reason',
       });
-      const [blocks, ruleRows] = await Promise.all([
+      const historyQuery = new URLSearchParams({
+        order: 'blocked_at.desc',
+        select: 'id,source_hash,masked_source_ip,country,reason,mode,active,blocked_at,expires_at,blocked_by,unblocked_by,unblocked_at,unblocked_reason',
+        limit: '100',
+      });
+      const allowlistQuery = new URLSearchParams({
+        active: 'eq.true',
+        order: 'added_at.desc',
+        select: 'id,source_hash,masked_source_ip,reason,added_at,added_by',
+        limit: '100',
+      });
+      const [blocks, ruleRows, history, allowlist] = await Promise.all([
         readSupabaseJson<Array<Record<string, unknown>>>(await supabaseAdminRequest(
           `rest/v1/security_blocked_sources?${blockQuery}`,
         )),
         readSupabaseJson<Array<{ settings?: unknown }>>(await supabaseAdminRequest(
           'rest/v1/security_detection_rules?select=settings&id=eq.default&limit=1',
+        )),
+        readSupabaseJson<Array<Record<string, unknown>>>(await supabaseAdminRequest(
+          `rest/v1/security_blocked_sources?${historyQuery}`,
+        )),
+        readSupabaseJson<Array<Record<string, unknown>>>(await supabaseAdminRequest(
+          `rest/v1/security_source_allowlist?${allowlistQuery}`,
         )),
       ]);
       const currentRules = validateSecurityRules(ruleRows[0]?.settings);
@@ -12584,6 +12801,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         protectionMode: currentRules?.protectionMode || 'monitor',
         automaticProtectionEnabled: currentRules?.protectionMode === 'enforce',
         blocks,
+        history,
+        allowlist,
       });
     } catch (error) {
       console.error('[NearGrow Ads] Persistent protection status could not be loaded.', {
@@ -12601,12 +12820,18 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
     const durationMinutes = Number(req.body?.durationMinutes);
     if (!/^[a-f0-9]{64}$/i.test(sourceHash) || reason.length < 3 ||
-      ![5, 15, 60, 1440].includes(durationMinutes)) {
-      res.status(400).json({ message: 'Choose a valid source, review reason, and temporary duration of 5 minutes, 15 minutes, 1 hour, or 24 hours.' });
+      ![15, 60, 360, 1440, 10080].includes(durationMinutes)) {
+      res.status(400).json({ message: 'Choose a valid source, review reason, and temporary duration from 15 minutes through 7 days.' });
       return;
     }
-    const requestSourceHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
-    if (requestSourceHash && requestSourceHash === sourceHash.toLowerCase()) {
+    const requestSourceHash = securityPseudonym(
+      normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '') || '',
+    );
+    if (!requestSourceHash) {
+      res.status(503).json({ message: 'The current administrator source could not be verified, so the lockout safeguard is unavailable.' });
+      return;
+    }
+    if (requestSourceHash === sourceHash.toLowerCase()) {
       res.status(409).json({ message: 'You cannot block the source address currently used for this owner action.' });
       return;
     }
@@ -12628,7 +12853,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         ? latestDetails.approximateLocation as Record<string, unknown>
         : {};
       const result = await readSupabaseJson<{ block?: Record<string, unknown> }>(
-        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block', {
+        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block_v2', {
           method: 'POST',
           body: JSON.stringify({
             p_action: 'block',
@@ -12667,8 +12892,14 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.status(400).json({ message: 'Confirm the permanent restriction and provide a valid source and review reason.' });
       return;
     }
-    const requestSourceHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
-    if (requestSourceHash && requestSourceHash === sourceHash.toLowerCase()) {
+    const requestSourceHash = securityPseudonym(
+      normalizeSecuritySourceIp(req.ip || req.socket.remoteAddress || '') || '',
+    );
+    if (!requestSourceHash) {
+      res.status(503).json({ message: 'The current administrator source could not be verified, so the lockout safeguard is unavailable.' });
+      return;
+    }
+    if (requestSourceHash === sourceHash.toLowerCase()) {
       res.status(409).json({ message: 'You cannot permanently block the source address currently used for this owner action.' });
       return;
     }
@@ -12726,19 +12957,20 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.post('/api/admin/security-monitoring/sources/:sourceHash/unblock', async (req: Request, res: Response): Promise<void> => {
     if (!requireOwner(req, res)) return;
     const sourceHash = req.params.sourceHash;
-    if (!/^[a-f0-9]{64}$/i.test(sourceHash)) {
-      res.status(400).json({ message: 'Provide a valid pseudonymous source identifier.' });
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+    if (!/^[a-f0-9]{64}$/i.test(sourceHash) || reason.length < 3) {
+      res.status(400).json({ message: 'Provide a valid pseudonymous source identifier and review reason.' });
       return;
     }
     try {
       const actor = currentAdmin(res)!;
       const result = await readSupabaseJson<{ changed?: boolean }>(
-        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block', {
+        await supabaseAdminRequest('rest/v1/rpc/manage_security_source_block_v2', {
           method: 'POST',
           body: JSON.stringify({
             p_action: 'unblock',
             p_source_hash: sourceHash.toLowerCase(),
-            p_reason: 'Owner requested source unblock',
+            p_reason: reason,
             p_duration_minutes: null,
             p_actor_id: actor.id,
           }),
@@ -12752,6 +12984,56 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
         databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
       });
+
+      app.post('/api/admin/security-monitoring/sources/:sourceHash/allowlist', async (req: Request, res: Response): Promise<void> => {
+        if (!requireOwner(req, res)) return;
+        const sourceHash = req.params.sourceHash;
+        const action = req.body?.action;
+        const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+        if (!/^[a-f0-9]{64}$/i.test(sourceHash) || !['add', 'remove'].includes(action) || reason.length < 3) {
+          res.status(400).json({ message: 'Choose a valid source, allowlist action, and review reason.' });
+          return;
+        }
+        try {
+          const actor = currentAdmin(res)!;
+          const detailsParams = new URLSearchParams({
+            select: 'details',
+            event_type: 'eq.api.unauthorized',
+            subject_hash: `eq.${sourceHash.toLowerCase()}`,
+            order: 'occurred_at.desc',
+            limit: '1',
+          });
+          const evidence = await readSupabaseJson<Array<{ details?: Record<string, unknown> }>>(
+            await supabaseAdminRequest(`rest/v1/security_events?${detailsParams}`),
+          );
+          const maskedSourceIp = evidence[0]?.details?.maskedSourceIp;
+          const result = await readSupabaseJson<{ changed?: boolean; entry?: Record<string, unknown> }>(
+            await supabaseAdminRequest('rest/v1/rpc/manage_security_source_allowlist', {
+              method: 'POST',
+              body: JSON.stringify({
+                p_action: action,
+                p_source_hash: sourceHash.toLowerCase(),
+                p_reason: reason,
+                p_actor_id: actor.id,
+                p_masked_source_ip: typeof maskedSourceIp === 'string' ? maskedSourceIp : null,
+              }),
+            }),
+          );
+          res.setHeader('Cache-Control', 'no-store');
+          res.json({
+            action,
+            changed: result.changed === true,
+            message: 'Exact-source allowlisting never bypasses authentication, authorization, or rate limits.',
+          });
+        } catch (error) {
+          console.error('[NearGrow Ads] Security source allowlist update failed.', {
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+            databaseStatus: error instanceof SupabaseRequestError ? error.status : undefined,
+            databaseCode: error instanceof SupabaseRequestError ? error.code : undefined,
+          });
+          res.status(503).json({ message: 'The exact-source allowlist could not be updated.' });
+        }
+      });
       res.status(503).json({
         message: 'The source could not be unblocked. Persistent protection storage is unavailable.',
       });
@@ -12761,8 +13043,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.patch('/api/admin/security-monitoring/alerts/:id', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     const status = req.body?.status as SecurityAlertStatus;
-    if (!['investigating', 'resolved'].includes(status)) {
-      res.status(400).json({ message: 'Choose Investigating or Resolved for this alert.' });
+    if (!['investigating', 'monitoring', 'mitigated', 'resolved', 'false_positive'].includes(status)) {
+      res.status(400).json({ message: 'Choose a supported investigation status for this alert.' });
       return;
     }
     try {

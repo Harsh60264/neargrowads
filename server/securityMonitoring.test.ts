@@ -5,9 +5,11 @@ import {
   DEFAULT_SECURITY_RULES,
   canAccessSecurityMonitoring,
   detectSecurityIndicators,
+  normalizeSecuritySourceIp,
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
   securityEventPageOffset,
+  resolveSecurityDateRange,
   securityWindowRateLimitQuery,
   SECURITY_WINDOW_KEYS,
   shouldNotifySecurityIndicator,
@@ -44,6 +46,42 @@ test('sanitizes security metadata and removes credentials and personal details',
     recordCount: 24,
     maskedSourceIp: '203.0.113.0/24',
     approximateLocation: { country: 'IN', city: 'Delhi' },
+  });
+});
+
+test('sanitizes control characters from untrusted security log strings', () => {
+  assert.deepEqual(sanitizeSecurityDetails({
+    userAgent: 'Browser\r\nAuthorization: secret\u0000',
+    '\u0000route': '/api/admin',
+  }), {
+    userAgent: 'Browser Authorization=[redacted] ',
+    route: '/api/admin',
+  });
+});
+
+test('validates and canonicalizes IPv4 and IPv6 source addresses', () => {
+  assert.equal(normalizeSecuritySourceIp('203.0.113.8'), '203.0.113.8');
+  assert.equal(normalizeSecuritySourceIp('2001:0db8:0:0:0:0:0:1'), '2001:db8::1');
+  assert.equal(normalizeSecuritySourceIp('::ffff:c000:201'), '::ffff:c000:201');
+  assert.equal(normalizeSecuritySourceIp('203.000.113.8'), undefined);
+  assert.equal(normalizeSecuritySourceIp('203.0.113.999'), undefined);
+  assert.equal(normalizeSecuritySourceIp('2001:db8::gg'), undefined);
+  assert.equal(normalizeSecuritySourceIp('fe80::1%eth0'), undefined);
+});
+
+test('preserves bounded protection-store diagnostics without provider messages or secrets', () => {
+  assert.deepEqual(sanitizeSecurityDetails({
+    databaseUnavailable: true,
+    databaseErrorType: 'TimeoutError',
+    databaseStatus: 503,
+    databaseCode: 'PGRST000',
+    providerMessage: 'Sensitive provider response',
+    apiKey: 'must-not-persist',
+  }), {
+    databaseUnavailable: true,
+    databaseErrorType: 'TimeoutError',
+    databaseStatus: 503,
+    databaseCode: 'PGRST000',
   });
 });
 
@@ -172,10 +210,36 @@ test('requires Primary Owner or explicit view permission, with edit separately r
 test('validates bounded owner-configurable thresholds and paginates safely', () => {
   assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, failedLogins: 1 }), undefined);
   assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, windowMinutes: 1441 }), undefined);
+  assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, automaticBlockDurationMinutes: 20 }), undefined);
+  assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, notificationCooldownSeconds: 30 }), undefined);
   assert.deepEqual(validateSecurityRules(DEFAULT_SECURITY_RULES), DEFAULT_SECURITY_RULES);
   assert.equal(securityEventPageOffset(3, 50), 100);
   assert.throws(() => securityEventPageOffset(0, 50));
   assert.throws(() => securityEventPageOffset(1, 101));
+});
+
+test('resolves preset and bounded inclusive custom security date ranges', () => {
+  const now = Date.parse('2026-12-02T00:00:00.000Z');
+  assert.deepEqual(resolveSecurityDateRange('1h', undefined, undefined, now), {
+    start: '2026-12-01T23:00:00.000Z',
+    end: '2026-12-02T00:00:00.000Z',
+  });
+  assert.deepEqual(resolveSecurityDateRange('custom', '2026-12-01', '2026-12-02', now), {
+    start: '2026-12-01T00:00:00.000Z',
+    end: '2026-12-02T00:00:00.000Z',
+  });
+  assert.deepEqual(resolveSecurityDateRange(
+    'custom',
+    '2026-12-02',
+    '2026-12-02',
+    Date.parse('2026-12-02T12:00:00.000Z'),
+  ), {
+    start: '2026-12-02T00:00:00.000Z',
+    end: '2026-12-02T12:00:00.000Z',
+  });
+  assert.equal(resolveSecurityDateRange('custom', '2026-12-03', '2026-12-02', now), undefined);
+  assert.equal(resolveSecurityDateRange('custom', '2026-08-01', '2026-12-02', now), undefined);
+  assert.equal(resolveSecurityDateRange('custom', '2026-02-30', '2026-03-01', now), undefined);
 });
 
 test('counts HTTP 429s across legacy and current event types in each dashboard window', () => {
@@ -218,6 +282,31 @@ test('exact source IP reveal is owner-only, audited before response, and non-cac
   assert.match(route, /Date\.now\(\) - 7 \* 24 \* 60 \* 60 \* 1000/);
 });
 
+test('security source tracking trusts configured proxy hops and never parses forwarded headers directly', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  assert.match(serverSource, /app\.set\('trust proxy', proxyHops\)/);
+  assert.match(serverSource, /serverless \? 1 : Number\(process\.env\.TRUST_PROXY_HOPS \?\? 0\)/);
+  assert.doesNotMatch(serverSource, /req\.get\(['"]x-forwarded-for['"]\)/i);
+  assert.match(serverSource, /normalizeSecuritySourceIp\(req\.ip \|\| req\.socket\.remoteAddress \|\| ''\)/);
+});
+
+test('security IP retention cron persists completion evidence after redaction succeeds', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const routeStart = serverSource.indexOf("app.get('/api/cron/redact-expired-security-source-ips'");
+  const routeEnd = serverSource.indexOf("\n  app.get('/api/gtm-noscript'", routeStart);
+  const route = serverSource.slice(routeStart, routeEnd);
+  const rpcIndex = route.indexOf('rpc/redact_expired_security_source_ips');
+  const validationIndex = route.indexOf('Number.isSafeInteger(redactedEvents)');
+  const completionIndex = route.indexOf("eventType: 'security.source_ip.retention.completed'");
+  const responseIndex = route.indexOf('res.json({ redactedEvents })');
+
+  assert.ok(routeStart >= 0);
+  assert.ok(routeEnd > routeStart);
+  assert.ok(rpcIndex >= 0 && validationIndex > rpcIndex);
+  assert.ok(completionIndex > validationIndex && responseIndex > completionIndex);
+  assert.match(route, /eventType: 'security\.source_ip\.retention\.failed'/);
+});
+
 test('permanent blocks require owner confirmation and exact-source lockout protection', () => {
   const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
   const routeStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/permanent-block'");
@@ -231,6 +320,30 @@ test('permanent blocks require owner confirmation and exact-source lockout prote
   assert.match(route, /requestSourceHash === sourceHash\.toLowerCase\(\)/);
   assert.match(route, /manage_security_source_permanent_block/);
   assert.match(route, /event_type: 'eq\.api\.unauthorized'/);
+});
+
+test('manual source protection is owner-only, reasoned, bounded, and lockout-guarded', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const temporaryStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/block'");
+  const permanentStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/permanent-block'", temporaryStart);
+  const unblockStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/unblock'", permanentStart);
+  const allowlistStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/sources/:sourceHash/allowlist'", unblockStart);
+  const temporaryRoute = serverSource.slice(temporaryStart, permanentStart);
+  const unblockRoute = serverSource.slice(unblockStart, allowlistStart);
+  const allowlistRoute = serverSource.slice(allowlistStart, serverSource.indexOf("\n  app.patch('/api/admin/security-monitoring/alerts", allowlistStart));
+
+  assert.ok(temporaryStart >= 0 && permanentStart > temporaryStart);
+  assert.ok(unblockStart > permanentStart && allowlistStart > unblockStart);
+  assert.match(temporaryRoute, /if \(!requireOwner\(req, res\)\) return;/);
+  assert.match(temporaryRoute, /!\[15, 60, 360, 1440, 10080\]\.includes\(durationMinutes\)/);
+  assert.match(temporaryRoute, /manage_security_source_block_v2/);
+  assert.match(temporaryRoute, /normalizeSecuritySourceIp/);
+  assert.match(temporaryRoute, /requestSourceHash === sourceHash\.toLowerCase\(\)/);
+  assert.match(unblockRoute, /reason\.length < 3/);
+  assert.match(unblockRoute, /manage_security_source_block_v2/);
+  assert.match(allowlistRoute, /if \(!requireOwner\(req, res\)\) return;/);
+  assert.match(allowlistRoute, /manage_security_source_allowlist/);
+  assert.ok(serverSource.includes(String.raw`/^\/security-monitoring\/sources\/[^/]+(?:\/allowlist)?$/.test(req.path)`));
 });
 
 test('seven-day IP cleanup preserves security event rows and only redacts encrypted IP fields', () => {

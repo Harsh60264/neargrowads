@@ -7,19 +7,23 @@ import { AdminSecurityMonitoring } from './AdminSecurityMonitoring';
 const source = readFileSync(new URL('./AdminSecurityMonitoring.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 
-test('security monitoring renders the six metrics and responsive dashboard sections', () => {
+test('security monitoring renders the operational metrics and responsive dashboard sections', () => {
   const markup = renderToStaticMarkup(
     <AdminSecurityMonitoring isPrimaryOwner canManageAlerts />,
   );
 
   for (const label of [
     'Security Monitoring Center',
-    'Active Visitors',
-    'Security Events',
-    'Failed Logins',
-    'Unauthorized API',
-    'Suspicious Indicators',
-    'Active Admin Sessions',
+    'Total Security Events',
+    'Failed Authentication',
+    'Unauthorized API Requests',
+    'Suspicious Requests',
+    'Blocked Requests',
+    'Unique Suspicious IPs',
+    'Currently Blocked IPs',
+    'High Severity Events',
+    'Critical Security Alerts',
+    'Events in Last 24 Hours',
     'Security Event Timeline',
     'Most-Viewed Active Pages',
     'Active Visitor Devices',
@@ -30,7 +34,7 @@ test('security monitoring renders the six metrics and responsive dashboard secti
     assert.ok(markup.includes(label), `expected dashboard to render ${label}`);
   }
 
-  assert.equal((markup.match(/class="smc-metric-card/g) || []).length, 6);
+  assert.equal((markup.match(/class="smc-metric-card/g) || []).length, 10);
   assert.match(markup, /role="img" aria-label="Daily security event counts/);
   assert.match(markup, /Restore Defaults/);
   assert.match(source, /Save detection rules/);
@@ -75,7 +79,7 @@ test('existing refresh, filters, detection-rule saves, alert permissions, and al
   assert.match(source, /securityFetch\('\/api\/admin\/security-monitoring\/website-activity'/);
   assert.match(source, /setEventSearch\('api\.unauthorized'\)/);
   assert.match(source, /method: 'PUT'[\s\S]*body: JSON\.stringify\(nextRules\)/);
-  assert.match(source, /canManageAlerts && alert\.status !== 'resolved'/);
+  assert.match(source, /canManageAlerts && !\['resolved', 'mitigated', 'false_positive'\]\.includes\(alert\.status\)/);
   assert.match(source, /method: 'PATCH'[\s\S]*body: JSON\.stringify\(\{ status \}\)/);
   assert.match(source, /onClick=\{\(\) => \{ void load\(\); void loadProtection\(\); void refreshWebsiteActivity\(\); \}\}/);
 });
@@ -113,4 +117,20 @@ test('threat source endpoints render masked metadata and preserve unavailable ne
   assert.match(source, /source\.networkProvider, source\.asn/);
   assert.match(source, /Temporary block/);
   assert.match(styles, /\.smc-endpoint-list code \{\s*min-width: 0;\s*flex: 1 1 auto;\s*overflow-wrap: anywhere/);
+});
+
+test('renders compact operations tabs, date filters, IP profiles, and owner-only enforcement actions', () => {
+  const markup = renderToStaticMarkup(
+    <AdminSecurityMonitoring isPrimaryOwner canManageAlerts />,
+  );
+  for (const tab of ['Overview', 'Security Events', 'IP Intelligence', 'Blocked IPs', 'Incidents', 'Alerts', 'Security Settings', 'Audit Logs']) {
+    assert.ok(markup.includes(tab), `expected a ${tab} operations tab`);
+  }
+  assert.match(markup, /Custom date range/);
+  assert.match(source, /security-monitoring\/ip-intelligence/);
+  assert.match(source, /15 minutes<\/option><option value=\{60\}>1 hour<\/option><option value=\{360\}>6 hours<\/option>/);
+  assert.match(source, /never bypasses authentication or rate limits/i);
+  assert.match(source, /Exact address visibility/);
+  assert.match(source, /Not Available · no verified intelligence source configured/);
+  assert.match(source, /read\/unread state/);
 });
