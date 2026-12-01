@@ -1765,7 +1765,9 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                 <div className="grid gap-3 p-3 lg:hidden">
                   {filteredPosts.map((item) => {
                     const image = resolveBlogImage(item.featuredImage, item.featuredImageAltText ?? '', item.featuredImageVariants, imageTheme).image.url;
-                    const views = item.status === 'published' ? analyticsByArticleId.get(item.id || '')?.totalViews : undefined;
+                    const views = item.status === 'published'
+                      ? (analytics ? analyticsByArticleId.get(item.id || '')?.totalViews ?? 0 : undefined)
+                      : undefined;
                     return (
                       <article key={item.slug} className={`min-w-0 rounded-2xl border p-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
