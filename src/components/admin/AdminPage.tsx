@@ -241,7 +241,15 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const lastActivityReportAt = useRef(0);
   const activityRequest = useRef<Promise<void> | null>(null);
   const leadsRequest = useRef<Promise<void> | null>(null);
-  const navigate = onNavigate || ((path: string) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); });
+  const navigate = (path: string) => {
+    setMobileNavOpen(false);
+    if (onNavigate) {
+      onNavigate(path);
+      return;
+    }
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   sessionAuthenticated.current = Boolean(session?.authenticated);
   const handleProtectionRateLimited = useCallback((retrySeconds?: number) => {
     setProtectionRateLimited(true);
