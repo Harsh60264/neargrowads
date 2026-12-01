@@ -21,6 +21,14 @@ export interface PartnerWorkspaceActivityData {
     notes: string;
     created_at: string;
   }>;
+  handovers?: Array<{
+    id: string;
+    effective_quantity: number;
+    handed_over_at: string;
+    handover_source: string;
+    acknowledgement_status: string;
+    note: string;
+  }>;
   requests: Array<{
     id: string;
     assignment_id: string | null;
@@ -84,6 +92,13 @@ export function buildPartnerWorkspaceActivity(data: PartnerWorkspaceActivityData
         ? campaignByAssignmentId.get(movement.assignment_id) || 'Campaign'
         : 'Partner-wide inventory'} · ${movement.quantity > 0 ? '+' : ''}${formatNumber(movement.quantity)} WildCards${movement.notes ? ` · ${movement.notes}` : ''}`,
       status: 'recorded',
+    })),
+    ...(data.handovers || []).map((handover) => ({
+      id: `handover:${handover.id}`,
+      createdAt: handover.handed_over_at,
+      type: handover.handover_source === 'manual_offline' ? 'Manual offline card handover' : 'Card handover',
+      details: `${formatNumber(handover.effective_quantity)} WildCards · ${handover.acknowledgement_status.replaceAll('_', ' ')}${handover.note ? ` · ${handover.note}` : ''}`,
+      status: handover.acknowledgement_status,
     })),
     ...data.requests.map((request) => ({
       id: `request:${request.id}`,

@@ -3767,6 +3767,143 @@
   }
 }
 
+.dt-stock-history-filters {
+  margin-top: 16px;
+}
+
+.dt-stock-history-filters .dt-field select,
+.dt-stock-history-filters .dt-field input {
+  min-width: 0;
+  width: 100%;
+}
+
+.dt-manual-handover-modal {
+  max-width: 860px;
+}
+
+.dt-manual-handover-readonly {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 8px 0 4px;
+}
+
+.dt-manual-handover-readonly > span,
+.dt-manual-handover-preview > div > span {
+  background: var(--dt-elevated);
+  border: 1px solid var(--dt-border);
+  border-radius: 9px;
+  color: var(--dt-muted);
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+  font-size: 0.68rem;
+}
+
+.dt-manual-handover-readonly strong,
+.dt-manual-handover-preview b {
+  color: var(--dt-text);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.dt-manual-handover-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dt-manual-handover-fields > .dt-field {
+  min-width: 0;
+}
+
+.dt-manual-handover-fields input,
+.dt-manual-handover-fields select,
+.dt-manual-handover-fields textarea,
+.dt-manual-handover-modal .dt-form > .dt-field input,
+.dt-manual-handover-modal .dt-form > .dt-field textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.dt-manual-handover-fields textarea,
+.dt-manual-handover-modal .dt-form > .dt-field textarea {
+  min-height: 82px;
+  resize: vertical;
+}
+
+.dt-manual-handover-allocation,
+.dt-manual-handover-notes,
+.dt-manual-handover-proof {
+  grid-column: 1 / -1;
+}
+
+.dt-manual-handover-proof small {
+  align-items: center;
+  color: var(--dt-muted);
+  display: flex;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.dt-manual-handover-preview {
+  background: var(--dt-sage);
+  border: 1px solid var(--dt-border);
+  border-radius: 12px;
+  margin-top: 14px;
+  padding: 13px;
+}
+
+.dt-manual-handover-preview h4 {
+  margin: 0 0 10px;
+}
+
+.dt-manual-handover-preview > div {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dt-manual-handover-preview > small {
+  color: var(--dt-muted);
+  display: block;
+  line-height: 1.45;
+  margin-top: 9px;
+}
+
+.dt-manual-handover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  .dt-manual-handover-readonly,
+  .dt-manual-handover-fields,
+  .dt-manual-handover-preview > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dt-manual-handover-allocation,
+  .dt-manual-handover-notes,
+  .dt-manual-handover-proof {
+    grid-column: auto;
+  }
+
+  .dt-manual-handover-actions {
+    flex-direction: column-reverse;
+  }
+
+  .dt-manual-handover-actions > button {
+    width: 100%;
+  }
+}
+
 .dt-stock-dashboard {
   gap: 14px;
   margin-bottom: 20px;

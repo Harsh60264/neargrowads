@@ -3,7 +3,7 @@ import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Bell, Boxes, BriefcaseBusiness, CalendarDays,
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Coins, ExternalLink,
   HelpCircle, Info, LoaderCircle, Mail, MapPin, Minus, PackageCheck, Phone, Plus, RefreshCw, Search, ShoppingBag,
-  Settings2, ShieldCheck, Truck, UsersRound, X, FileCheck2,
+  Settings2, ShieldCheck, Truck, UsersRound, X, FileCheck2, Upload,
 } from 'lucide-react';
 import './adminDeliveryTeam.css';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
@@ -110,15 +110,55 @@ interface DeliveryTeamPartnerDetail {
     campaign_name?: string;
     previous_balance?: number | null;
     resulting_balance?: number | null;
+    campaign_request_id?: string | null;
+    confirmed_handover_id?: string | null;
+    handover_correction_id?: string | null;
+  }>;
+  allocationHistory: Array<{
+    id: string;
+    movement_type: string;
+    quantity: number;
+    notes: string;
+    created_at: string;
+    administrator_id: string | null;
+    administrator_name: string;
+    previous_balance: number | null;
+    resulting_balance: number | null;
   }>;
   handovers?: Array<{
     id: string;
     allocation_movement_id: string;
     quantity: number;
+    effective_quantity: number;
     handed_over_at: string;
     note: string;
     recorded_by: string;
+    administrator_name: string;
+    handover_source: 'allocation' | 'manual_offline';
+    proof_path: string | null;
+    proofUrl?: string;
     acknowledged_at: string | null;
+    acknowledged_by?: string | null;
+    admin_confirmed_at?: string | null;
+    admin_confirmed_by?: string | null;
+    admin_confirmation_note?: string | null;
+    partner_received_quantity?: number | null;
+    partner_discrepancy_note?: string | null;
+    partner_discrepancy_reported_at?: string | null;
+    reversed_at?: string | null;
+    reversal_note?: string | null;
+    acknowledgement_status: 'awaiting_partner' | 'partner_confirmed' | 'admin_confirmed_offline' | 'discrepancy_reported' | 'reversed';
+    stock_before: number | null;
+    stock_after: number | null;
+    corrections: Array<{
+      id: string;
+      previous_quantity: number;
+      corrected_quantity: number;
+      quantity_delta: number;
+      reason: string;
+      administrator_name: string;
+      created_at: string;
+    }>;
   }>;
   assignments: Array<{
     id: string;
@@ -195,6 +235,22 @@ interface DeliveryTeamCardsSnapshot {
     quantity: number;
     acknowledged_at: string | null;
   }>;
+}
+
+function localDateTimeInput(value = new Date()): string {
+  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function readImageDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string'
+      ? resolve(reader.result)
+      : reject(new Error('The selected handover proof could not be read.'));
+    reader.onerror = () => reject(new Error('The selected handover proof could not be read.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 interface DeliveryTeamStockAccounting {
@@ -431,6 +487,7 @@ function storedPartnerValue(partner: DeliveryTeamPartner, keys: string[]): strin
 function DeliveryPartnerProfile({
   detail,
   cards,
+  canEdit,
   onBack,
   onOpenCompleteHistory,
   onRefresh,
@@ -446,9 +503,10 @@ function DeliveryPartnerProfile({
 }: {
   detail: DeliveryTeamPartnerDetail;
   cards: DeliveryTeamCardsSnapshot | null;
+  canEdit: boolean;
   onBack: () => void;
   onOpenCompleteHistory: () => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   refreshing: boolean;
   onOpenManagement: () => void;
   onOpenCardManagement: () => void;
@@ -461,24 +519,46 @@ function DeliveryPartnerProfile({
 }) {
   const { partner } = detail;
   const stock = detail.stockSummary;
+  const [manualHandoverOpen, setManualHandoverOpen] = useState(false);
+  const [manualQuantity, setManualQuantity] = useState('');
+  const [manualDate, setManualDate] = useState(() => localDateTimeInput());
+  const [manualNote, setManualNote] = useState('');
+  const [manualAcknowledgement, setManualAcknowledgement] = useState<'awaiting_partner' | 'confirmed_offline'>('awaiting_partner');
+  const [manualAdminNote, setManualAdminNote] = useState('');
+  const [manualAllocationId, setManualAllocationId] = useState('');
+  const [manualProof, setManualProof] = useState<File | null>(null);
+  const [manualBusy, setManualBusy] = useState(false);
+  const [manualError, setManualError] = useState('');
+  const manualHandoverKey = useRef<{ fingerprint: string; key: string } | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<NonNullable<DeliveryTeamPartnerDetail['handovers']>[number] | null>(null);
+  const [correctedQuantity, setCorrectedQuantity] = useState('');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionBusy, setCorrectionBusy] = useState(false);
+  const [correctionError, setCorrectionError] = useState('');
+  const correctionKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const cardPartner = cards?.partners.find((item) => item.id === partner.id);
   const legacyUnknown = cardPartner?.legacyHandoverUnknown;
   const outstandingAllocations = cards?.allocations
     .filter((allocation) => allocation.partnerProfileId === partner.id)
     .reduce((sum, allocation) => sum + allocation.remaining, 0);
-  const pendingHandovers = detail.handovers?.filter((handover) => !handover.acknowledged_at);
-  const awaitingAcknowledgement = pendingHandovers?.reduce((sum, handover) => sum + handover.quantity, 0);
+  const pendingHandovers = detail.handovers?.filter((handover) =>
+    handover.acknowledgement_status === 'awaiting_partner' ||
+    handover.acknowledgement_status === 'discrepancy_reported');
+  const awaitingAcknowledgement = pendingHandovers?.reduce((sum, handover) => sum + handover.effective_quantity, 0);
   const assigned = typeof outstandingAllocations === 'number' && typeof awaitingAcknowledgement === 'number'
     ? stock.totalReceived + awaitingAcknowledgement + outstandingAllocations
     : null;
   const handedOver = detail.handovers
-    ? detail.handovers.reduce((sum, handover) => sum + handover.quantity, 0)
+    ? detail.handovers.reduce((sum, handover) => sum + handover.effective_quantity, 0)
     : null;
   const progress = assigned && assigned > 0
     ? Math.min(100, Math.round((stock.delivered / assigned) * 100))
     : 0;
   const [historyStatus, setHistoryStatus] = useState('all');
   const [historyPage, setHistoryPage] = useState(1);
+  const [stockEventType, setStockEventType] = useState('all');
+  const [stockFromDate, setStockFromDate] = useState('');
+  const [stockToDate, setStockToDate] = useState('');
   const now = Date.now();
   const query = search.trim().toLowerCase();
   const proofs = [...detail.proofHistory]
@@ -521,6 +601,188 @@ function DeliveryPartnerProfile({
     setHistoryPage(1);
     setHistoryStatus(value);
   };
+  const partnerAllocations = cards?.allocations.filter((allocation) => allocation.partnerProfileId === partner.id) || [];
+  const manualQuantityNumber = Number(manualQuantity);
+  const manualPreviewQuantity = Number.isSafeInteger(manualQuantityNumber) && manualQuantityNumber > 0
+    ? manualQuantityNumber
+    : 0;
+  const selectedAllocation = partnerAllocations.find((allocation) => allocation.id === manualAllocationId);
+  const autoAllocationAvailable = manualPreviewQuantity > 0 &&
+    partnerAllocations.some((allocation) => allocation.remaining >= manualPreviewQuantity);
+  const unhandedAllocationQuantity = partnerAllocations.reduce(
+    (total, allocation) => total + Math.max(0, allocation.remaining),
+    0,
+  );
+  const allocationSplitRequired = manualPreviewQuantity > 0 && !manualAllocationId &&
+    !autoAllocationAvailable && unhandedAllocationQuantity > 0;
+  const createsAllocation = manualPreviewQuantity > 0 && !manualAllocationId &&
+    !autoAllocationAvailable && unhandedAllocationQuantity === 0;
+  const movements = detail.stockHistory;
+  const stockEventRows = [
+    ...(detail.handovers || []).map((handover) => ({
+      id: handover.id,
+      eventType: handover.handover_source === 'manual_offline' ? 'Manual offline handover' : 'Allocated physical handover',
+      quantity: handover.effective_quantity,
+      at: handover.handed_over_at,
+      acknowledgement: handover.acknowledgement_status.replaceAll('_', ' '),
+      administrator: handover.administrator_name,
+      note: handover.reversal_note
+        ? `${handover.note} · Correction: ${handover.reversal_note}`
+        : handover.note,
+      reference: handover.id,
+      stockBefore: handover.stock_before,
+      stockAfter: handover.stock_after,
+      proofUrl: handover.proofUrl,
+    })),
+    ...detail.allocationHistory.map((movement) => ({
+      id: movement.id,
+      eventType: movement.movement_type === 'allocated'
+        ? 'Card allocation'
+        : movement.movement_type === 'allocation_reversal' ? 'Allocation reversal' : 'Stock correction',
+      quantity: movement.quantity,
+      at: movement.created_at,
+      acknowledgement: 'Not applicable',
+      administrator: movement.administrator_name,
+      note: movement.notes || 'No administrator note recorded',
+      reference: movement.id,
+      stockBefore: movement.previous_balance,
+      stockAfter: movement.resulting_balance,
+      proofUrl: undefined,
+    })),
+    ...movements
+      .filter((movement) => !movement.handover_id && !movement.confirmed_handover_id)
+      .map((movement) => ({
+        id: movement.id,
+        eventType: movement.campaign_request_id && movement.movement_type === 'restocked'
+          ? 'Partner-requested handover'
+          : movement.movement_type === 'distributed' ? 'Verified delivery'
+            : movement.movement_type === 'returned' ? 'Card return'
+              : movement.movement_type === 'damaged' ? 'Damaged or lost cards'
+                : movement.movement_type === 'adjusted' ? 'Stock correction'
+                  : movement.movement_type === 'restocked' ? 'Partner stock restock' : 'Card allocation / legacy issue',
+        quantity: movement.quantity,
+        at: movement.created_at,
+        acknowledgement: movement.handover_correction_id ? 'Correction recorded'
+          : movement.handover_id ? 'Partner confirmed' : 'Not applicable',
+        administrator: 'Not recorded',
+        note: movement.notes || 'No administrator note recorded',
+        reference: movement.id,
+        stockBefore: movement.previous_balance ?? null,
+        stockAfter: movement.resulting_balance ?? null,
+        proofUrl: undefined,
+      })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const filteredStockEventRows = stockEventRows.filter((event) => {
+    if (stockEventType !== 'all' && event.eventType !== stockEventType) return false;
+    const eventDate = event.at.slice(0, 10);
+    if (stockFromDate && eventDate < stockFromDate) return false;
+    if (stockToDate && eventDate > stockToDate) return false;
+    return true;
+  });
+  const openManualHandover = () => {
+    setManualError('');
+    setManualHandoverOpen(true);
+  };
+  const submitManualHandover = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const quantity = Number(manualQuantity);
+    const handedOverAt = new Date(manualDate);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 ||
+      Number.isNaN(handedOverAt.getTime()) || handedOverAt.getTime() > Date.now() + 5 * 60_000 ||
+      manualNote.trim().length < 3 || manualNote.trim().length > 500 ||
+      (manualAcknowledgement === 'confirmed_offline' && manualAdminNote.trim().length < 3)) {
+      setManualError('Enter a valid quantity, handover date, administrator note, and acknowledgement details.');
+      return;
+    }
+    setManualBusy(true);
+    setManualError('');
+    try {
+      const proofDataUrl = manualProof ? await readImageDataUrl(manualProof) : null;
+      const fingerprint = JSON.stringify({
+        partnerId: partner.id,
+        quantity,
+        handedOverAt: handedOverAt.toISOString(),
+        note: manualNote.trim(),
+        acknowledgement: manualAcknowledgement,
+        adminNote: manualAdminNote.trim(),
+        allocationId: manualAllocationId || null,
+        proofName: manualProof?.name || null,
+        proofSize: manualProof?.size || null,
+        proofModifiedAt: manualProof?.lastModified || null,
+      });
+      if (manualHandoverKey.current?.fingerprint !== fingerprint) {
+        manualHandoverKey.current = { fingerprint, key: crypto.randomUUID() };
+      }
+      await requestJson('/api/admin/delivery-team/cards/manual-handover', {
+        method: 'POST',
+        body: JSON.stringify({
+          partnerProfileId: partner.id,
+          quantity,
+          handedOverAt: handedOverAt.toISOString(),
+          note: manualNote.trim(),
+          acknowledgement: manualAcknowledgement,
+          adminConfirmationNote: manualAcknowledgement === 'confirmed_offline' ? manualAdminNote.trim() : '',
+          allocationMovementId: manualAllocationId || null,
+          proofDataUrl,
+          idempotencyKey: manualHandoverKey.current.key,
+        }),
+      });
+      manualHandoverKey.current = null;
+      setManualQuantity('');
+      setManualNote('');
+      setManualAdminNote('');
+      setManualAllocationId('');
+      setManualProof(null);
+      setManualDate(localDateTimeInput());
+      setManualAcknowledgement('awaiting_partner');
+      setManualHandoverOpen(false);
+      await onRefresh();
+    } catch (requestError) {
+      setManualError(requestError instanceof Error ? requestError.message : 'The manual handover could not be recorded.');
+    } finally {
+      setManualBusy(false);
+    }
+  };
+  const submitHandoverCorrection = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!correctionTarget) return;
+    const quantity = Number(correctedQuantity);
+    if (!Number.isSafeInteger(quantity) || quantity < 0 ||
+      quantity >= correctionTarget.effective_quantity || correctionReason.trim().length < 3 ||
+      correctionReason.trim().length > 500) {
+      setCorrectionError('Enter a lower whole-card quantity and provide a correction reason.');
+      return;
+    }
+    setCorrectionBusy(true);
+    setCorrectionError('');
+    try {
+      const fingerprint = JSON.stringify({
+        handoverId: correctionTarget.id,
+        quantity,
+        reason: correctionReason.trim(),
+      });
+      if (correctionKey.current?.fingerprint !== fingerprint) {
+        correctionKey.current = { fingerprint, key: crypto.randomUUID() };
+      }
+      await requestJson(`/api/admin/delivery-team/cards/handovers/${encodeURIComponent(correctionTarget.id)}/correct`, {
+        method: 'POST',
+        body: JSON.stringify({
+          correctedQuantity: quantity,
+          reason: correctionReason.trim(),
+          idempotencyKey: correctionKey.current.key,
+        }),
+      });
+      correctionKey.current = null;
+      setCorrectionTarget(null);
+      setCorrectedQuantity('');
+      setCorrectionReason('');
+      await onRefresh();
+    } catch (requestError) {
+      setCorrectionError(requestError instanceof Error ? requestError.message : 'The handover correction could not be recorded.');
+    } finally {
+      setCorrectionBusy(false);
+    }
+  };
   const profileTabs: Array<{ key: PartnerProfileTab; label: string }> = [
     { key: 'history', label: 'Delivery History' },
     { key: 'allocation', label: 'Card Allocation' },
@@ -554,8 +816,6 @@ function DeliveryPartnerProfile({
     const y = (mapBounds.north - proof.latitude) / (mapBounds.north - mapBounds.south);
     return { left: `${8 + Math.max(0, Math.min(1, x)) * 84}%`, top: `${8 + Math.max(0, Math.min(1, y)) * 84}%` };
   };
-  const movements = detail.stockHistory;
-
   return <section className="dt-profile-screen" aria-label={`${partner.full_name} partner profile`}>
     <header className="dt-profile-page-header">
       <nav className="dt-profile-breadcrumbs" aria-label="Breadcrumb">
@@ -586,6 +846,10 @@ function DeliveryPartnerProfile({
                 event.currentTarget.closest('details')?.removeAttribute('open');
                 onOpenCardManagement();
               }}>Open Cards &amp; Handover</button>
+              {canEdit && <button type="button" role="menuitem" onClick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                openManualHandover();
+              }}>+ Manual Handover</button>}
             </div>
           </details>
         </div>
@@ -775,7 +1039,12 @@ function DeliveryPartnerProfile({
     </section>}
 
     {tab === 'handovers' && <section className="dt-profile-ledger">
-      <h3>Stock &amp; Handovers</h3><p>Allocation, physical handover, acknowledgement, delivery, returns and corrections remain separate ledger events.</p>
+      <div className="dt-profile-section-heading">
+        <div><h3>Stock &amp; Handovers</h3><p>Allocation, physical handover, acknowledgement, delivery, returns and corrections remain separate ledger events.</p></div>
+        {canEdit && <button type="button" className="dt-button dt-button--primary" onClick={openManualHandover}>
+          <Plus size={15} /> Manual Handover
+        </button>}
+      </div>
       <div className="dt-profile-stock-strip">
         <span>Available <b>{formatNumber(stock.available)}</b></span>
         <span>Reserved <b>{formatNumber(stock.reserved)}</b></span>
@@ -783,13 +1052,41 @@ function DeliveryPartnerProfile({
         <span>Returned <b>{formatNumber(stock.returned)}</b></span>
         <span>Damaged / lost <b>{formatNumber(stock.damaged)}</b></span>
       </div>
-      <div className="dt-profile-table-wrap"><table className="dt-profile-table"><thead><tr><th>Event</th><th>Quantity</th><th>Handover date</th><th>Acknowledgement</th><th>Administrator note</th></tr></thead>
-        <tbody>{(detail.handovers || []).map((handover) => <tr key={handover.id}><td>Physical handover</td><td>{formatNumber(handover.quantity)}</td>
-          <td>{formatDate(handover.handed_over_at)}</td><td>{handover.acknowledged_at ? `Received · ${formatDate(handover.acknowledged_at)}` : 'Awaiting acknowledgement'}</td><td>{handover.note || 'Not recorded'}</td></tr>)}
-          {movements.map((movement) => <tr key={movement.id}><td>{movement.handover_id ? 'Receipt acknowledgement (stock ledger)' : movement.movement_type.replaceAll('_', ' ')}</td><td>{movement.quantity > 0 ? '+' : ''}{formatNumber(movement.quantity)}</td>
-            <td>{formatDate(movement.created_at)}</td><td>{movement.handover_id ? 'Partner acknowledgement recorded' : 'Not applicable / not recorded'}</td>
-            <td>{movement.notes || 'Not recorded'}{movement.related_movement_id && <small>Linked ledger entry {movement.related_movement_id}</small>}</td></tr>)}
-          {!detail.handovers?.length && !movements.length && <tr><td colSpan={5}><p className="dt-empty">No stock or handover history recorded.</p></td></tr>}</tbody>
+      <div className="dt-history-filters dt-stock-history-filters">
+        <label className="dt-field"><span>Event type</span><select value={stockEventType} onChange={(event) => setStockEventType(event.target.value)}>
+          <option value="all">All stock events</option>
+          {[...new Set(stockEventRows.map((event) => event.eventType))].sort().map((eventType) =>
+            <option key={eventType} value={eventType}>{eventType}</option>)}
+        </select></label>
+        <label className="dt-field"><span>From date</span><input type="date" value={stockFromDate} onChange={(event) => setStockFromDate(event.target.value)} /></label>
+        <label className="dt-field"><span>To date</span><input type="date" value={stockToDate} onChange={(event) => setStockToDate(event.target.value)} /></label>
+      </div>
+      <div className="dt-profile-table-wrap"><table className="dt-profile-table"><thead><tr>
+        <th>Unique transaction / event</th><th>Source and quantity</th><th>Date &amp; time</th><th>Acknowledgement</th>
+        <th>Administrator</th><th>Stock before / after</th><th>Notes / proof</th><th>Correction</th>
+      </tr></thead>
+        <tbody>{filteredStockEventRows.map((event) => {
+          const handover = detail.handovers?.find((item) => item.id === event.id);
+          return <tr key={`${event.eventType}-${event.id}`}>
+            <td><strong>{event.eventType}</strong><small>{event.reference}</small></td>
+            <td>{event.quantity > 0 ? '+' : ''}{formatNumber(event.quantity)} cards</td>
+            <td>{formatDate(event.at)}</td><td>{event.acknowledgement}</td><td>{event.administrator}</td>
+            <td>{event.stockBefore === null ? '—' : formatNumber(event.stockBefore)} / {event.stockAfter === null ? '—' : formatNumber(event.stockAfter)}</td>
+            <td>{event.note}{event.proofUrl && <a className="dt-link-button" href={event.proofUrl} target="_blank" rel="noreferrer">View private proof</a>}
+              {handover?.corrections.map((correction) => <small key={correction.id}>
+                Correction {formatNumber(correction.previous_quantity)} → {formatNumber(correction.corrected_quantity)} · {correction.administrator_name} · {correction.reason}
+              </small>)}
+            </td>
+            <td>{canEdit && handover && handover.acknowledgement_status !== 'reversed' &&
+              <button type="button" className="dt-button dt-button--quiet" onClick={() => {
+                setCorrectionTarget(handover);
+                setCorrectedQuantity(String(handover.effective_quantity));
+                setCorrectionReason('');
+                setCorrectionError('');
+              }}>Correct / reverse</button>}</td>
+          </tr>;
+        })}
+          {!filteredStockEventRows.length && <tr><td colSpan={8}><p className="dt-empty">No stock or handover events match these filters.</p></td></tr>}</tbody>
       </table></div>
     </section>}
 
@@ -828,13 +1125,154 @@ function DeliveryPartnerProfile({
           ...detail.stockHistory.map((movement) => ({ id: movement.id, time: movement.created_at, type: `Stock ${movement.movement_type.replaceAll('_', ' ')}`, details: movement.notes || 'Not recorded', reference: movement.proof_id || movement.assignment_id || 'Not recorded' })),
           ...detail.coinHistory.map((entry) => ({ id: entry.id, time: entry.created_at, type: `NGA Coin ${entry.entry_type}`, details: entry.notes || entry.status, reference: entry.reference || 'Not recorded' })),
           ...detail.proofHistory.map((proof) => ({ id: proof.id, time: proof.submitted_at, type: `Proof ${proof.status.replaceAll('_', ' ')}`, details: proof.business_name || proof.delivery_address || 'Not recorded', reference: proof.id })),
-          ...(detail.handovers || []).map((handover) => ({ id: handover.id, time: handover.handed_over_at, type: 'Physical handover', details: handover.note || 'Not recorded', reference: handover.allocation_movement_id })),
+          ...(detail.handovers || []).map((handover) => ({
+            id: handover.id, time: handover.handed_over_at,
+            type: handover.handover_source === 'manual_offline' ? 'Manual offline handover' : 'Physical handover',
+            details: `${formatNumber(handover.effective_quantity)} cards · ${handover.acknowledgement_status.replaceAll('_', ' ')} · ${handover.administrator_name} · ${handover.note || 'Not recorded'}`,
+            reference: handover.id,
+          })),
+          ...detail.allocationHistory.map((movement) => ({
+            id: movement.id, time: movement.created_at, type: `Stock ${movement.movement_type.replaceAll('_', ' ')}`,
+            details: `${movement.quantity > 0 ? '+' : ''}${formatNumber(movement.quantity)} cards · ${movement.notes}`,
+            reference: movement.id,
+          })),
         ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).map((event) => <tr key={event.id}>
           <td>{formatDate(event.time)}</td><td>{event.type}</td><td>{event.details}</td><td><code>{event.reference}</code></td></tr>)}
-          {!detail.stockHistory.length && !detail.coinHistory.length && !detail.proofHistory.length && !detail.handovers?.length &&
+          {!detail.stockHistory.length && !detail.coinHistory.length && !detail.proofHistory.length &&
+            !detail.handovers?.length && !detail.allocationHistory.length &&
             <tr><td colSpan={4}><p className="dt-empty">No activity records for this partner.</p></td></tr>}</tbody>
       </table></div>
     </section>}
+
+    {manualHandoverOpen && <div className="dt-modal-backdrop" role="presentation"
+      onMouseDown={(event) => { if (event.target === event.currentTarget && !manualBusy) setManualHandoverOpen(false); }}>
+      <section className="dt-modal dt-manual-handover-modal" role="dialog" aria-modal="true"
+        aria-labelledby="dt-manual-handover-title">
+        <button className="dt-icon-button" type="button" aria-label="Close manual handover form"
+          disabled={manualBusy} onClick={() => setManualHandoverOpen(false)}><X size={17} /></button>
+        <h3 id="dt-manual-handover-title">Manual Offline Handover</h3>
+        <p>Record cards physically handed to this partner. No partner request is required.</p>
+        <form className="dt-form" onSubmit={(event) => void submitManualHandover(event)}>
+          <div className="dt-manual-handover-readonly">
+            <span>Selected partner<strong>{partner.full_name}</strong></span>
+            <span>Partner ID<strong>{partner.id}</strong></span>
+            <span>Handover method<strong>Physical / Offline</strong></span>
+          </div>
+          <div className="dt-manual-handover-fields">
+            <label className="dt-field"><span>Cards handed over</span><input type="number" min="1" max="100" step="1"
+              required value={manualQuantity} onChange={(event) => setManualQuantity(event.target.value)} /></label>
+            <label className="dt-field"><span>Handover date and time</span><input type="datetime-local" required
+              value={manualDate} onChange={(event) => setManualDate(event.target.value)} /></label>
+            <label className="dt-field dt-manual-handover-allocation"><span>Use an existing allocation</span>
+              <select value={manualAllocationId} onChange={(event) => setManualAllocationId(event.target.value)}>
+                <option value="">Automatic: reuse a matching allocation or create one</option>
+                {partnerAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>
+                  {formatNumber(allocation.remaining)} unhanded · {allocation.id}
+                </option>)}
+              </select>
+            </label>
+            <label className="dt-field dt-manual-handover-notes"><span>Administrator notes</span>
+              <textarea required minLength={3} maxLength={500} value={manualNote}
+                onChange={(event) => setManualNote(event.target.value)}
+                placeholder="Record the physical handover context." /></label>
+            <label className="dt-field dt-manual-handover-proof"><span>Optional receipt or proof (JPEG, PNG or WebP, up to 2 MB)</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                const file = event.target.files?.[0] || null;
+                if (file && (file.size > 2 * 1024 * 1024 ||
+                  !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+                  setManualError('Choose a JPEG, PNG or WebP proof image no larger than 2 MB.');
+                  event.target.value = '';
+                  setManualProof(null);
+                  return;
+                }
+                setManualError('');
+                setManualProof(file);
+                manualHandoverKey.current = null;
+              }} />
+              {manualProof && <small><Upload size={13} /> {manualProof.name}</small>}
+            </label>
+            <label className="dt-field"><span>Partner acknowledgement status</span>
+              <select value={manualAcknowledgement} onChange={(event) => {
+                setManualAcknowledgement(event.target.value as typeof manualAcknowledgement);
+                setManualError('');
+              }}>
+                <option value="awaiting_partner">Awaiting partner confirmation</option>
+                <option value="confirmed_offline">Confirmed offline by administrator</option>
+              </select>
+            </label>
+            {manualAcknowledgement === 'confirmed_offline' && <label className="dt-field dt-manual-handover-notes">
+              <span>Required administrator confirmation note</span>
+              <textarea required minLength={3} maxLength={500} value={manualAdminNote}
+                onChange={(event) => setManualAdminNote(event.target.value)}
+                placeholder="Explain how receipt was independently confirmed." />
+              <small>This records an administrator confirmation, not a partner acknowledgement.</small>
+            </label>}
+          </div>
+          <div className="dt-manual-handover-preview" aria-live="polite">
+            <h4>Inventory summary</h4>
+            <div>
+              <span>Online stock<b>{formatNumber(stock.available)} → {formatNumber(stock.available +
+                (manualAcknowledgement === 'confirmed_offline' ? manualPreviewQuantity : 0))}</b></span>
+              <span>Total assigned<b>{assigned === null ? 'Unavailable' : `${formatNumber(assigned)} → ${formatNumber(assigned +
+                (createsAllocation ? manualPreviewQuantity : 0))}`}</b></span>
+              <span>Cards handed over<b>{handedOver === null ? 'Unavailable' : `${formatNumber(handedOver)} → ${formatNumber(handedOver + manualPreviewQuantity)}`}</b></span>
+              <span>Delivered<b>{formatNumber(stock.delivered)} (unchanged)</b></span>
+              <span>Remaining cards<b>{formatNumber(stock.available + stock.reserved)} → {formatNumber(
+                stock.available + stock.reserved +
+                (manualAcknowledgement === 'confirmed_offline' ? manualPreviewQuantity : 0),
+              )}</b></span>
+            </div>
+            {createsAllocation && <small>This handover will create a new allocation from central stock in the same database transaction.
+              {cards?.centralAvailable !== null && cards?.centralAvailable !== undefined
+                ? ` Central stock available: ${formatNumber(cards.centralAvailable)}.`
+                : ' Central stock availability will be validated by the server.'}</small>}
+            {(autoAllocationAvailable || manualAllocationId !== '') &&
+              <small>Existing allocated cards are reused; total assigned stock will not be increased.</small>}
+            {allocationSplitRequired && <small>Existing unhanded cards are split across allocations. Select one matching allocation or record separate handovers; additional stock will not be allocated.</small>}
+            {manualAcknowledgement === 'awaiting_partner' &&
+              <small>Cards remain unavailable online until the partner acknowledges receipt.</small>}
+          </div>
+          {manualError && <p className="dt-error" role="alert">{manualError}</p>}
+          <div className="dt-manual-handover-actions">
+            <button type="button" className="dt-button dt-button--quiet" disabled={manualBusy}
+              onClick={() => setManualHandoverOpen(false)}>Cancel</button>
+            <button type="submit" className="dt-button dt-button--primary" disabled={manualBusy ||
+              (manualAllocationId !== '' && (!selectedAllocation || selectedAllocation.remaining < manualPreviewQuantity)) ||
+              allocationSplitRequired ||
+              (createsAllocation && typeof cards?.centralAvailable === 'number' && cards.centralAvailable < manualPreviewQuantity)}>
+              {manualBusy ? 'Recording…' : 'Confirm Manual Handover'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>}
+
+    {correctionTarget && <div className="dt-modal-backdrop" role="presentation"
+      onMouseDown={(event) => { if (event.target === event.currentTarget && !correctionBusy) setCorrectionTarget(null); }}>
+      <section className="dt-modal dt-manual-handover-modal" role="dialog" aria-modal="true"
+        aria-labelledby="dt-handover-correction-title">
+        <button className="dt-icon-button" type="button" aria-label="Close handover correction"
+          disabled={correctionBusy} onClick={() => setCorrectionTarget(null)}><X size={17} /></button>
+        <h3 id="dt-handover-correction-title">Correct or reverse handover</h3>
+        <p>Original handover {correctionTarget.id} remains in the audit history. Corrections can only reduce its quantity; additional cards require a new handover.</p>
+        <form className="dt-form" onSubmit={(event) => void submitHandoverCorrection(event)}>
+          <label className="dt-field"><span>Corrected quantity (0 to {correctionTarget.effective_quantity - 1})</span>
+            <input type="number" min="0" max={correctionTarget.effective_quantity - 1} step="1" required
+              value={correctedQuantity} onChange={(event) => setCorrectedQuantity(event.target.value)} /></label>
+          <label className="dt-field"><span>Required correction reason</span>
+            <textarea minLength={3} maxLength={500} required value={correctionReason}
+              onChange={(event) => setCorrectionReason(event.target.value)} /></label>
+          {correctionError && <p className="dt-error" role="alert">{correctionError}</p>}
+          <div className="dt-manual-handover-actions">
+            <button type="button" className="dt-button dt-button--quiet" disabled={correctionBusy}
+              onClick={() => setCorrectionTarget(null)}>Cancel</button>
+            <button type="submit" className="dt-button dt-button--primary" disabled={correctionBusy}>
+              {correctionBusy ? 'Saving…' : 'Record correction'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>}
   </section>;
 }
 
@@ -1216,6 +1654,25 @@ export function AdminDeliveryTeam({
     }
   }, [refresh, selectedPartner]);
 
+  const refreshPartnerProfile = useCallback(async () => {
+    await refresh();
+    const partnerId = selectedPartner?.partner.id;
+    if (!partnerId) return;
+    const requestId = ++partnerDetailRequest.current;
+    try {
+      const response = await requestJson<{ detail: DeliveryTeamPartnerDetail }>(
+        `/api/admin/delivery-team/partners/${encodeURIComponent(partnerId)}`,
+      );
+      if (requestId === partnerDetailRequest.current) setSelectedPartner(response.detail);
+    } catch (detailError) {
+      if (requestId === partnerDetailRequest.current) {
+        setError(detailError instanceof Error
+          ? `The action was saved, but partner details did not refresh: ${detailError.message}`
+          : 'The action was saved, but partner details did not refresh.');
+      }
+    }
+  }, [refresh, selectedPartner]);
+
   const updateBusinessOrderFulfillment = useCallback(async (
     order: WildcardBusinessOrder,
     fulfillmentStatus: WildcardBusinessOrder['fulfillmentStatus'],
@@ -1552,11 +2009,12 @@ export function AdminDeliveryTeam({
       <div className={`dt-dashboard-layout${selectedPartner ? ' is-profile-view' : ''}`}>
         {selectedPartner
           ? <DeliveryPartnerProfile detail={selectedPartner} cards={stockAccounting?.cards || null}
+            canEdit={canEdit}
             tab={profileTab} onTabChange={setProfileTab}
             search={profileHistorySearch} onSearchChange={setProfileHistorySearch}
             range={profileHistoryRange} onRangeChange={setProfileHistoryRange}
             onBack={() => { setSelectedPartner(null); setPartnerManagementOpen(false); }}
-            onRefresh={refresh}
+            onRefresh={refreshPartnerProfile}
             refreshing={refreshing}
             onOpenManagement={() => setPartnerManagementOpen(true)}
             onOpenCardManagement={() => { setPartnerManagementOpen(false); setTab('cards'); }}

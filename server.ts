@@ -4007,12 +4007,21 @@ function partnerInFilter(ids: readonly string[]): string {
   return `in.(${ids.join(',')})`;
 }
 
-async function createPartnerProofPhoto(profileId: string, contentType: string, bytes: Buffer): Promise<string> {
+async function createPartnerProofPhoto(
+  profileId: string,
+  contentType: string,
+  bytes: Buffer,
+  options: { subdirectory?: string; fileName?: string; upsert?: boolean } = {},
+): Promise<string> {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!baseUrl || !serviceKey) throw new Error('Partner proof storage is not configured.');
   const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
-  const objectPath = `${profileId}/${randomUUID()}.${extension}`;
+  const subdirectory = options.subdirectory ? `${options.subdirectory.replace(/[^a-z0-9_-]/gi, '')}/` : '';
+  const objectName = options.fileName && /^[0-9a-f-]{36}$/i.test(options.fileName)
+    ? options.fileName
+    : randomUUID();
+  const objectPath = `${profileId}/${subdirectory}${objectName}.${extension}`;
   const response = await fetch(
     `${baseUrl}/storage/v1/object/partner-proofs/${objectPath.split('/').map(encodeURIComponent).join('/')}`,
     {
@@ -4021,7 +4030,7 @@ async function createPartnerProofPhoto(profileId: string, contentType: string, b
         apikey: serviceKey,
         Authorization: `Bearer ${serviceKey}`,
         'Content-Type': contentType,
-        'x-upsert': 'false',
+        'x-upsert': options.upsert ? 'true' : 'false',
       },
       body: new Uint8Array(bytes),
     },
@@ -4486,10 +4495,18 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       quantity: number;
       handed_over_at: string;
       note: string;
+      handover_source: 'allocation' | 'manual_offline';
+      proof_path: string | null;
       acknowledged_at: string | null;
+      admin_confirmed_at: string | null;
+      admin_confirmation_note: string | null;
+      partner_received_quantity: number | null;
+      partner_discrepancy_note: string | null;
+      partner_discrepancy_reported_at: string | null;
+      reversed_at: string | null;
     }>('partner_stock_handovers', {
       partner_profile_id: `eq.${partnerId}`,
-      select: 'id,quantity,handed_over_at,note,acknowledged_at',
+      select: 'id,quantity,handed_over_at,note,handover_source,proof_path,acknowledged_at,admin_confirmed_at,admin_confirmation_note,partner_received_quantity,partner_discrepancy_note,partner_discrepancy_reported_at,reversed_at',
       order: 'handed_over_at.desc',
       limit: '100',
     }),
@@ -4498,6 +4515,24 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
     partnerId,
     new Set(proofs.slice(0, 50).map((proof) => proof.id)),
   );
+  const handoverCorrections = handovers.length ? await readPartnerWorkspaceTable<{
+    id: string;
+    handover_id: string;
+    quantity_delta: number;
+    reason: string;
+    created_at: string;
+  }>('partner_stock_handover_corrections', {
+    handover_id: partnerInFilter(handovers.map((handover) => handover.id)),
+    select: 'id,handover_id,quantity_delta,reason,created_at',
+    order: 'created_at.asc',
+    limit: '1000',
+  }) : [];
+  const correctionsByHandover = new Map<string, typeof handoverCorrections>();
+  for (const correction of handoverCorrections) {
+    const records = correctionsByHandover.get(correction.handover_id) || [];
+    records.push(correction);
+    correctionsByHandover.set(correction.handover_id, records);
+  }
   const campaignIds = [...new Set(assignments.map((assignment) => assignment.campaign_id))];
   const campaignFilter = campaignIds.length ? partnerInFilter(campaignIds) : 'in.(00000000-0000-0000-0000-000000000000)';
   const [campaigns, sites] = campaignIds.length ? await Promise.all([
@@ -4586,12 +4621,23 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
       })),
     };
   }));
+  const handoverViews = await Promise.all(handovers.map(async (handover) => ({
+    ...handover,
+    proofUrl: handover.proof_path ? await getPartnerProofPhotoUrl(handover.proof_path) : '',
+    effective_quantity: Math.max(0, handover.quantity +
+      (correctionsByHandover.get(handover.id) || []).reduce((total, item) => total + item.quantity_delta, 0)),
+    acknowledgement_status: handover.reversed_at ? 'reversed'
+      : handover.acknowledged_at ? 'partner_confirmed'
+        : handover.admin_confirmed_at ? 'admin_confirmed_offline'
+          : handover.partner_discrepancy_reported_at ? 'discrepancy_reported' : 'awaiting_partner',
+    corrections: correctionsByHandover.get(handover.id) || [],
+  })));
   return {
     user: profile,
     campaigns: campaignViews,
     proofs: proofViews,
     stockHistory: movements,
-    handovers,
+    handovers: handoverViews,
     requests,
     inventory,
     damageReports,
@@ -4626,13 +4672,22 @@ interface DeliveryTeamOverviewItem {
 function summarizeDeliveryTeamDetails(value: unknown): string {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
   const details = value as Record<string, unknown>;
-  const reason = typeof details.reason === 'string' ? details.reason : '';
+  const reason = typeof details.reason === 'string'
+    ? details.reason
+    : typeof details.confirmation === 'string' ? details.confirmation : '';
   const campaign = typeof details.campaignName === 'string' ? details.campaignName : '';
   const quantity = typeof details.quantity === 'number' ? `${details.quantity} WildCards` : '';
   const amount = typeof details.amount === 'number' ? `${details.amount} NGA Coins` : '';
-  const balances = typeof details.previousBalance === 'number' && typeof details.resultingBalance === 'number'
-    ? `Balance ${details.previousBalance} → ${details.resultingBalance}` : '';
-  return [campaign, quantity, amount, balances, reason].filter(Boolean).join(' · ');
+  const previous = typeof details.previousBalance === 'number' ? details.previousBalance : details.previousStock;
+  const resulting = typeof details.resultingBalance === 'number' ? details.resultingBalance : details.updatedStock;
+  const balances = typeof previous === 'number' && typeof resulting === 'number'
+    ? `Stock ${previous} → ${resulting}` : '';
+  const partnerId = typeof details.partnerId === 'string' ? `Partner ${details.partnerId}` : '';
+  const transactionId = typeof details.transactionId === 'string' ? `Transaction ${details.transactionId}` : '';
+  const administrator = typeof details.administratorName === 'string' ? details.administratorName : '';
+  const acknowledgement = typeof details.acknowledgement === 'string' ? details.acknowledgement.replaceAll('_', ' ') : '';
+  return [campaign, quantity, balances, acknowledgement, administrator, partnerId, transactionId, amount, reason]
+    .filter(Boolean).join(' · ');
 }
 
 async function loadDeliveryTeamActivity(): Promise<DeliveryTeamActivityItem[]> {
@@ -7352,6 +7407,47 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.post('/api/partners/stock-handovers/:handoverId/discrepancy', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Handover discrepancies must be submitted from this website.' });
+      return;
+    }
+    const profile = await requirePartnerSession(req, res);
+    if (!profile) return;
+    const { receivedQuantity, note } = req.body || {};
+    if (!isUuid(req.params.handoverId) ||
+      !Number.isSafeInteger(receivedQuantity) || receivedQuantity < 1 || receivedQuantity > 100 ||
+      typeof note !== 'string' || note.trim().length < 3 || note.trim().length > 500) {
+      res.status(400).json({ message: 'Enter the quantity physically received and a note describing the discrepancy.' });
+      return;
+    }
+    try {
+      const status = await readSupabaseJson<string>(await supabaseAdminRequest(
+        'rest/v1/rpc/partner_report_stock_handover_discrepancy',
+        { method: 'POST', body: JSON.stringify({
+          p_partner_profile_id: profile.id,
+          p_handover_id: req.params.handoverId,
+          p_received_quantity: receivedQuantity,
+          p_note: note.trim(),
+        }) },
+      ));
+      res.json({ reported: status === 'discrepancy_reported', status });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Partner handover discrepancy failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/not found|no longer awaiting|already been submitted/i.test(providerMessage) ? 409 : 503).json({
+        message: /not found/i.test(providerMessage)
+          ? 'This handover is not available for your account.'
+          : /already been submitted/i.test(providerMessage)
+            ? 'A quantity discrepancy is already awaiting administrator review.'
+            : 'The handover discrepancy could not be saved. Refresh and retry.',
+      });
+    }
+  });
+
   app.post('/api/partners/proofs', async (req: Request, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
     if (!isSameOriginRequest(req)) {
@@ -7737,11 +7833,20 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           })),
         };
       }));
+      const handovers = Array.isArray(detail.handovers)
+        ? await Promise.all((detail.handovers as Array<Record<string, unknown>>).map(async (handover) => ({
+          ...handover,
+          proofUrl: typeof handover.proof_path === 'string'
+            ? await getPartnerProofPhotoUrl(handover.proof_path)
+            : '',
+        })))
+        : [];
       res.json({
         detail: {
           ...detail,
           partner: { ...partnerDetails, email: authUser.email },
           proofHistory,
+          handovers,
         },
       });
     } catch (error) {
@@ -8060,6 +8165,144 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           : /not found/i.test(message)
             ? 'This allocation is not available for handover.'
             : 'The physical handover could not be recorded.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/manual-handover', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Manual handovers must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const {
+      partnerProfileId, quantity, handedOverAt, note, acknowledgement,
+      adminConfirmationNote, allocationMovementId, proofDataUrl, idempotencyKey,
+    } = req.body || {};
+    const handoverTime = typeof handedOverAt === 'string' ? Date.parse(handedOverAt) : NaN;
+    const proof = proofDataUrl === undefined || proofDataUrl === null
+      ? undefined
+      : parsePartnerProofPhoto(proofDataUrl);
+    if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
+      !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 ||
+      typeof handedOverAt !== 'string' || Number.isNaN(handoverTime) ||
+      new Date(handoverTime).toISOString() !== handedOverAt || handoverTime > Date.now() + 5 * 60_000 ||
+      typeof note !== 'string' || note.trim().length < 3 || note.trim().length > 500 ||
+      !['awaiting_partner', 'confirmed_offline'].includes(acknowledgement) ||
+      (acknowledgement === 'confirmed_offline' &&
+        (typeof adminConfirmationNote !== 'string' || adminConfirmationNote.trim().length < 3 ||
+          adminConfirmationNote.trim().length > 500)) ||
+      (acknowledgement === 'awaiting_partner' && adminConfirmationNote !== '') ||
+      (allocationMovementId !== null && allocationMovementId !== undefined &&
+        (typeof allocationMovementId !== 'string' || !isUuid(allocationMovementId))) ||
+      (proofDataUrl !== undefined && proofDataUrl !== null && !proof) ||
+      typeof idempotencyKey !== 'string' || !isUuid(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter valid manual handover details, acknowledgement status and request key.' });
+      return;
+    }
+    try {
+      const proofFileName = proof
+        ? createHash('sha256')
+          .update('manual-handover-proof\0')
+          .update(idempotencyKey)
+          .update('\0')
+          .update(proof.bytes)
+          .digest('hex')
+          .slice(0, 32)
+          .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
+        : undefined;
+      const proofPath = proof
+        ? await createPartnerProofPhoto(partnerProfileId, proof.contentType, proof.bytes, {
+          subdirectory: 'handovers',
+          fileName: proofFileName,
+          upsert: true,
+        })
+        : null;
+      const result = await readSupabaseJson<Record<string, unknown>>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_record_manual_partner_stock_handover',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_partner_profile_id: partnerProfileId,
+          p_quantity: quantity,
+          p_handed_over_at: handedOverAt,
+          p_note: note.trim(),
+          p_acknowledgement: acknowledgement,
+          p_admin_confirmation_note: acknowledgement === 'confirmed_offline'
+            ? adminConfirmationNote.trim() : null,
+          p_allocation_movement_id: allocationMovementId || null,
+          p_proof_path: proofPath,
+          p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(result.replayed === true ? 200 : 201).json({ recorded: true, ...result });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Manual offline handover failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/insufficient|allocation|active delivery partner|idempotency/i.test(providerMessage) ? 409 : 503).json({
+        message: /insufficient central/i.test(providerMessage)
+          ? 'Central stock is insufficient for this manual handover.'
+          : /existing partner allocations contain unhanded cards/i.test(providerMessage)
+            ? 'Existing unhanded cards are split across allocations. Select one matching allocation or split this handover into separate transactions.'
+            : /selected partner allocation|unhanded cards/i.test(providerMessage)
+              ? 'The selected allocation does not contain enough unhanded cards.'
+            : /active delivery partner/i.test(providerMessage)
+              ? 'The selected delivery partner is not active.'
+              : /idempotency key/i.test(providerMessage)
+                ? 'This handover request key was already used with different details.'
+                : 'The manual handover could not be recorded. Refresh and retry.',
+      });
+    }
+  });
+
+  app.post('/api/admin/delivery-team/cards/handovers/:handoverId/correct', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Handover corrections must be recorded from this website.' });
+      return;
+    }
+    const identity = currentAdmin(res);
+    if (!identity) {
+      res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+      return;
+    }
+    const { correctedQuantity, reason, idempotencyKey } = req.body || {};
+    if (!isUuid(req.params.handoverId) ||
+      !Number.isSafeInteger(correctedQuantity) || correctedQuantity < 0 || correctedQuantity > 100 ||
+      typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500 ||
+      typeof idempotencyKey !== 'string' || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      res.status(400).json({ message: 'Enter a corrected quantity, reason and unique request key.' });
+      return;
+    }
+    try {
+      const result = await readSupabaseJson<Record<string, unknown>>(await supabaseAdminRequest(
+        'rest/v1/rpc/admin_correct_partner_stock_handover',
+        { method: 'POST', body: JSON.stringify({
+          p_admin_id: identity.id,
+          p_handover_id: req.params.handoverId,
+          p_corrected_quantity: correctedQuantity,
+          p_reason: reason.trim(),
+          p_idempotency_key: idempotencyKey,
+        }) },
+      ));
+      res.status(result.replayed === true ? 200 : 201).json({ corrected: true, ...result });
+    } catch (error) {
+      const providerMessage = error instanceof SupabaseRequestError ? error.providerMessage : '';
+      console.error('[NearGrow Ads] Manual handover correction failed.', {
+        providerCode: error instanceof SupabaseRequestError ? error.code : undefined,
+      });
+      res.status(/already|reduce|reversed|allocation|reserved|negative|idempotency/i.test(providerMessage) ? 409 : 503).json({
+        message: /reserved|negative/i.test(providerMessage)
+          ? 'The correction would consume cards reserved for pending proofs or completed deliveries.'
+          : /reduce/i.test(providerMessage)
+            ? 'A correction must reduce the recorded quantity. Record extra cards as a new handover.'
+            : /already|reversed/i.test(providerMessage)
+              ? 'This handover has already been corrected or reversed.'
+              : 'The handover correction could not be recorded.',
       });
     }
   });

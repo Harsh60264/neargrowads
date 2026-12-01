@@ -142,6 +142,24 @@ interface StockMovement {
   created_at: string;
 }
 
+interface StockHandover {
+  id: string;
+  quantity: number;
+  effective_quantity: number;
+  handed_over_at: string;
+  note: string;
+  handover_source: 'allocation' | 'manual_offline';
+  proofUrl: string;
+  acknowledged_at: string | null;
+  admin_confirmed_at: string | null;
+  admin_confirmation_note: string | null;
+  partner_received_quantity: number | null;
+  partner_discrepancy_note: string | null;
+  partner_discrepancy_reported_at: string | null;
+  reversed_at: string | null;
+  acknowledgement_status: 'awaiting_partner' | 'partner_confirmed' | 'admin_confirmed_offline' | 'discrepancy_reported' | 'reversed';
+}
+
 interface CampaignRequest {
   id: string;
   assignment_id: string | null;
@@ -200,6 +218,7 @@ interface PartnerWorkspaceData {
   campaigns: PartnerCampaign[];
   proofs: PartnerProof[];
   stockHistory: StockMovement[];
+  handovers: StockHandover[];
   requests: CampaignRequest[];
   damageReports: DamageReport[];
   ledger: CoinLedgerEntry[];
@@ -588,6 +607,10 @@ function IndependentInventorySection({ data, onNavigate, onRefresh }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [handoverBusyId, setHandoverBusyId] = useState('');
+  const [discrepancyHandoverId, setDiscrepancyHandoverId] = useState('');
+  const [discrepancyQuantity, setDiscrepancyQuantity] = useState('');
+  const [discrepancyNote, setDiscrepancyNote] = useState('');
 
   const submitDamage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -620,11 +643,119 @@ function IndependentInventorySection({ data, onNavigate, onRefresh }: {
       }).reverse().slice(0, 100);
   }, [data.stockHistory]);
   const restockRequests = data.requests.filter((request) => request.request_type === 'additional_stock');
+  const pendingHandovers = data.handovers.filter((handover) =>
+    handover.acknowledgement_status === 'awaiting_partner' ||
+    handover.acknowledgement_status === 'discrepancy_reported');
+
+  const acknowledgeHandover = async (handoverId: string) => {
+    setHandoverBusyId(handoverId);
+    setError('');
+    setMessage('');
+    try {
+      await partnerApi(`/api/partners/stock-handovers/${encodeURIComponent(handoverId)}/acknowledge`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setMessage('Card receipt acknowledged. The received quantity is now available in your inventory.');
+      await onRefresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The card receipt could not be acknowledged.');
+    } finally {
+      setHandoverBusyId('');
+    }
+  };
+
+  const reportHandoverDiscrepancy = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const quantity = Number(discrepancyQuantity);
+    if (!discrepancyHandoverId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 ||
+      discrepancyNote.trim().length < 3 || discrepancyNote.trim().length > 500) {
+      setError('Enter the whole-card quantity you physically received and explain the difference.');
+      return;
+    }
+    setHandoverBusyId(discrepancyHandoverId);
+    setError('');
+    setMessage('');
+    try {
+      await partnerApi(`/api/partners/stock-handovers/${encodeURIComponent(discrepancyHandoverId)}/discrepancy`, {
+        method: 'POST',
+        body: JSON.stringify({ receivedQuantity: quantity, note: discrepancyNote.trim() }),
+      });
+      setDiscrepancyHandoverId('');
+      setDiscrepancyQuantity('');
+      setDiscrepancyNote('');
+      setMessage('Your reported quantity is saved. The handover is awaiting administrator review.');
+      await onRefresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The quantity discrepancy could not be reported.');
+    } finally {
+      setHandoverBusyId('');
+    }
+  };
 
   return <section className="nwg-screen nwg-inventory-screen" aria-labelledby="partner-workspace-page-title">
     <PageHeading eyebrow="WildCard inventory" title="WildCard Inventory"
       description="Track your physical cards, request a restock, report damage, and review stock history." />
     <PartnerInventorySection data={data} onRefresh={onRefresh} onNavigate={onNavigate} />
+    {pendingHandovers.length > 0 && <section className="nwg-card nwg-handover-card" aria-labelledby="partner-handover-title">
+      <CardHeading icon={Package} title="Card handovers awaiting your receipt" />
+      <p>Only confirm cards you have physically received. Cards are not usable until your receipt is confirmed or an administrator records an offline confirmation.</p>
+      {pendingHandovers.map((handover) => <article key={handover.id} className="nwg-handover-row">
+        <div><strong>{formatNumber(handover.effective_quantity)} WildCards</strong>
+          <span>Handed over {formatDate(handover.handed_over_at)}</span>
+          {handover.handover_source === 'manual_offline' && <small>Your NearGrow Ads administrator recorded a physical handover of {formatNumber(handover.effective_quantity)} WildCard cards to your account.</small>}
+          <small>{handover.note}</small>
+          {handover.acknowledgement_status === 'discrepancy_reported' &&
+            <small>Reported receipt: {formatNumber(handover.partner_received_quantity || 0)} cards. Your discrepancy is awaiting administrator review.</small>}
+        </div>
+        {handover.acknowledgement_status === 'awaiting_partner'
+          ? <div className="nwg-handover-actions">
+            <button type="button" className="nwg-button nwg-button-primary" disabled={Boolean(handoverBusyId)}
+              onClick={() => void acknowledgeHandover(handover.id)}>
+              {handoverBusyId === handover.id ? 'Saving…' : 'Acknowledge receipt'}
+            </button>
+            <button type="button" className="nwg-button nwg-button-secondary"
+              disabled={Boolean(handoverBusyId)} onClick={() => {
+                setError('');
+                setMessage('');
+                setDiscrepancyHandoverId((current) => current === handover.id ? '' : handover.id);
+                setDiscrepancyQuantity(String(handover.effective_quantity));
+                setDiscrepancyNote('');
+              }}>Report quantity discrepancy</button>
+          </div>
+          : <StatusPill status="discrepancy_reported" />}
+        {handover.proofUrl && <a className="nwg-photo-link" href={handover.proofUrl} target="_blank" rel="noreferrer">View handover receipt</a>}
+        {discrepancyHandoverId === handover.id && <form className="nwg-inline-form nwg-handover-discrepancy-form"
+          onSubmit={(event) => void reportHandoverDiscrepancy(event)}>
+          <label>Quantity physically received
+            <input type="number" min="1" max="100" step="1" required value={discrepancyQuantity}
+              onChange={(event) => setDiscrepancyQuantity(event.target.value)} />
+          </label>
+          <label>What differs?
+            <textarea minLength={3} maxLength={500} required value={discrepancyNote}
+              onChange={(event) => setDiscrepancyNote(event.target.value)} />
+          </label>
+          <button type="submit" className="nwg-button nwg-button-primary" disabled={Boolean(handoverBusyId)}>
+            {handoverBusyId === handover.id ? 'Saving…' : 'Submit discrepancy'}
+          </button>
+        </form>}
+      </article>)}
+      {error && <p className="nwg-feedback is-error" role="alert">{error}</p>}
+      {message && <p className="nwg-feedback" role="status">{message}</p>}
+    </section>}
+    {data.handovers.length > 0 && <section className="nwg-card nwg-restock-history" aria-labelledby="partner-handover-history-title">
+      <CardHeading icon={Package} title="Handover History"
+        description="Recorded physical handovers and their separate partner or administrator confirmation status." />
+      {data.handovers.map((handover) => <article key={handover.id} className="nwg-request-row nwg-handover-history-row">
+        <span className="nwg-request-icon"><Package size={18} /></span>
+        <div><strong>{formatNumber(handover.effective_quantity)} cards · {handover.handover_source === 'manual_offline' ? 'Manual offline' : 'Allocated handover'}</strong>
+          <p>{formatDate(handover.handed_over_at)} · {handover.note}</p>
+          {handover.admin_confirmation_note && <small>Administrator confirmation: {handover.admin_confirmation_note}</small>}
+          {handover.partner_discrepancy_note && <small>Your discrepancy: {handover.partner_discrepancy_note}</small>}
+          {handover.proofUrl && <a className="nwg-photo-link" href={handover.proofUrl} target="_blank" rel="noreferrer">View handover receipt</a>}</div>
+        <StatusPill status={handover.acknowledgement_status} />
+      </article>)}
+    </section>}
     <section className="nwg-card nwg-table-card nwg-stock-history">
       <CardHeading icon={Package} title="Stock Movement History"
         description="Audited issues, restocks, deliveries, returns, and adjustments." />
