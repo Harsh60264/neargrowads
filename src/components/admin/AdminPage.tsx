@@ -1074,7 +1074,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               aria-label="Open CMS navigation"
               aria-expanded={mobileNavOpen}
               aria-controls="admin-mobile-navigation"
-              className="grid h-11 w-11 place-items-center rounded-lg border border-white/15 text-[#D7E3D9] transition hover:bg-white/10"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/15 text-[#D7E3D9] transition hover:bg-white/10"
             >
               <span className="sr-only">Open navigation</span>
               <Menu className="h-5 w-5" aria-hidden="true" />
