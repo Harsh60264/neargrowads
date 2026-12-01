@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock3, LoaderCircle, LockKeyhole, Monitor, RefreshCw, Search, ShieldAlert, ShieldCheck, Smartphone, Tablet, UsersRound } from 'lucide-react';
 import { DEFAULT_SECURITY_RULES, type SecurityRuleSettings } from '../../../server/securityMonitoring';
 
@@ -1348,7 +1348,7 @@ export function AdminSecurityMonitoring({
             <thead><tr><th>Event ID</th><th>Category</th><th>Severity</th><th>Endpoint / status</th><th>Detection reason / action</th><th>Actor</th><th>Time</th></tr></thead>
             <tbody>
               {(data?.events || []).map((event) => (
-                <>
+                <Fragment key={event.id}>
                   <tr key={event.id}>
                     <td className="smc-event-name" title={event.id}>{event.id.slice(0, 8)}…</td>
                     <td>{event.eventType.replaceAll('.', ' ')}</td>
@@ -1406,7 +1406,7 @@ export function AdminSecurityMonitoring({
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
               {data && !data.events.length && <tr><td colSpan={7} className="smc-table-empty">No security events recorded for this period and filter.</td></tr>}
               {!data && !loading && error && <tr><td colSpan={7} className="smc-table-empty">Security events are unavailable. Retry after resolving the data-loading error.</td></tr>}
