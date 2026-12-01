@@ -7,6 +7,7 @@ import { BLOG_FEATURED_IMAGE_CLASS_NAME } from './blogImagePresentation';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { getBlogImageAdjustmentStyle, normalizeBlogImageAdjustment } from '../../data/blogImageAdjustments';
 import { SERVICES } from '../../data/servicesData';
+import { getBlogViewEventId } from '../../data/blogAnalytics';
 import { displayBlogSectionHeading, selectRelatedBlogPosts } from './blogPostPresentation';
 import './blogPostPage.css';
 
@@ -171,6 +172,43 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
       root.style.scrollBehavior = previousScrollBehavior;
     };
   }, [previewEditing]);
+
+  useEffect(() => {
+    const articleId = post.id;
+    if (!articleId || post.status !== 'published' || previewEditing ||
+      window.location.pathname.startsWith('/admin') ||
+      new URLSearchParams(window.location.search).get('ng-cms-preview') === '1') return;
+
+    let active = true;
+    const recordView = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', recordView);
+      try {
+        const eventId = getBlogViewEventId(articleId, window.sessionStorage);
+        void fetch('/api/blog-views', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ articleId, eventId }),
+          keepalive: true,
+        }).then((response) => {
+          if (!response.ok && response.status !== 429) {
+            throw new Error(`Blog view tracking returned ${response.status}.`);
+          }
+        }).catch((error: unknown) => {
+          console.warn('[NearGrow Ads] Blog view tracking could not be recorded.', error);
+        });
+      } catch (error) {
+        console.warn('[NearGrow Ads] Blog view tracking could not be initialized.', error);
+      }
+    };
+    document.addEventListener('visibilitychange', recordView);
+    recordView();
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', recordView);
+    };
+  }, [post.id, post.status, previewEditing]);
 
   useEffect(() => {
     if (previewEditing) return;

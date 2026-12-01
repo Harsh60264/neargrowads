@@ -5060,6 +5060,12 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
   if (/^\/blog-categories\/[^/]+$/.test(pathName)) {
     return { section: 'categories', action: req.method === 'DELETE' ? 'delete' : 'edit' };
   }
+  if (pathName === '/blogs/analytics' && req.method === 'GET') {
+    return { section: 'blogs', action: 'view' };
+  }
+  if (/^\/blogs\/analytics\/[a-zA-Z0-9_-]{8,80}$/.test(pathName) && req.method === 'GET') {
+    return { section: 'blogs', action: 'view' };
+  }
   if (pathName === '/blogs') {
     return { section: 'blogs', action: req.method === 'GET' ? 'view' : 'create' };
   }
@@ -12936,12 +12942,92 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       const posts = await readBlogPosts();
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ posts: posts.filter((post) => post.status === 'published') });
+      res.json({
+        posts: posts
+          .filter((post) => post.status === 'published')
+          .map((post) => ({ ...post, id: post.id || stableBlogId(post.slug) })),
+      });
     } catch (error) {
       console.error('[NearGrow Ads] Published blog API query failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       res.status(503).json({ message: 'Published blog data is temporarily unavailable.' });
+    }
+  });
+
+  app.post('/api/blog-views', async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Blog analytics events must come from this website.' });
+      return;
+    }
+
+    const body = req.body as { articleId?: unknown; eventId?: unknown } | undefined;
+    if (typeof body?.articleId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(body.articleId) ||
+      typeof body.eventId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.eventId)) {
+      res.status(400).json({ message: 'Send a valid article and event identifier.' });
+      return;
+    }
+
+    const userAgent = req.get('user-agent') || '';
+    const isLocalRequest = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.get('host') || '');
+    const isPreviewDeployment = process.env.VERCEL_ENV !== undefined && process.env.VERCEL_ENV !== 'production';
+    const referrer = req.get('referer') || '';
+    let referrerIsAdminOrPreview = false;
+    if (referrer) {
+      try {
+        const source = new URL(referrer);
+        referrerIsAdminOrPreview = source.origin !== `${req.protocol}://${req.get('host')}` ||
+          source.pathname.startsWith('/admin') || source.searchParams.get('ng-cms-preview') === '1';
+      } catch {
+        referrerIsAdminOrPreview = true;
+      }
+    }
+    if (isLocalRequest || isPreviewDeployment || referrerIsAdminOrPreview ||
+      describeRequestUserAgent(userAgent).suspectedAutomatedTraffic === true) {
+      res.status(204).end();
+      return;
+    }
+
+    const sourceHash = securityPseudonym(req.ip || req.socket.remoteAddress || '');
+    if (!sourceHash) {
+      res.status(503).json({ message: 'Blog analytics rate limiting is not configured.' });
+      return;
+    }
+
+    try {
+      const posts = await readBlogPosts();
+      const article = posts.find((post) => post.status === 'published' &&
+        (post.id || stableBlogId(post.slug)) === body.articleId);
+      if (!article) {
+        res.status(404).json({ message: 'This published article could not be found.' });
+        return;
+      }
+
+      const recorded = await readSupabaseJson<boolean>(await supabaseAdminRequest(
+        'rest/v1/rpc/record_blog_article_view',
+        {
+          method: 'POST',
+          signal: AbortSignal.timeout(3000),
+          body: JSON.stringify({
+            p_article_id: body.articleId,
+            p_event_id: body.eventId,
+            p_source_hash: sourceHash,
+          }),
+        },
+      ));
+      if (typeof recorded !== 'boolean') throw new Error('Blog view storage returned an invalid result.');
+      if (!recorded) {
+        res.setHeader('Retry-After', '60');
+        res.status(429).json({ message: 'Blog view traffic exceeded the per-minute limit.' });
+        return;
+      }
+      res.status(204).end();
+    } catch (error) {
+      console.error('[NearGrow Ads] Blog view event could not be stored.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Blog view analytics are temporarily unavailable.' });
     }
   });
 
@@ -13583,6 +13669,79 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.get('/api/admin/blogs/analytics', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const summary = await readSupabaseJson<{
+        trackingStartedAt?: unknown;
+        articles?: unknown;
+      }>(await supabaseAdminRequest('rest/v1/rpc/get_blog_view_summary', {
+        method: 'POST',
+        body: '{}',
+      }));
+      if (typeof summary.trackingStartedAt !== 'string' || !Array.isArray(summary.articles)) {
+        throw new Error('Blog analytics summary has an invalid shape.');
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(summary);
+    } catch (error) {
+      console.error('[NearGrow Ads] Blog view summary could not be loaded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Blog analytics are temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/admin/blogs/analytics/:articleId', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(req.params.articleId)) {
+      res.status(400).json({ message: 'Choose a valid article.' });
+      return;
+    }
+    try {
+      const posts = await readBlogPosts();
+      const post = posts.find((item) => (item.id || stableBlogId(item.slug)) === req.params.articleId);
+      if (!post) {
+        res.status(404).json({ message: 'This article could not be found.' });
+        return;
+      }
+      const rows = await readSupabaseJson<Array<{
+        article_id?: unknown;
+        total_views?: unknown;
+        views_today?: unknown;
+        views_last_7_days?: unknown;
+        views_last_30_days?: unknown;
+        tracking_started_at?: unknown;
+        daily_views?: unknown;
+      }>>(await supabaseAdminRequest('rest/v1/rpc/get_blog_article_view_analytics', {
+        method: 'POST',
+        body: JSON.stringify({ p_article_id: req.params.articleId }),
+      }));
+      const result = rows[0];
+      if (!result || result.article_id !== req.params.articleId ||
+        typeof result.tracking_started_at !== 'string' || !Array.isArray(result.daily_views)) {
+        throw new Error('Article analytics returned an invalid shape.');
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        articleId: result.article_id,
+        title: post.title,
+        publishedDate: post.publishedDate || null,
+        totalViews: result.total_views,
+        viewsToday: result.views_today,
+        viewsLast7Days: result.views_last_7_days,
+        viewsLast30Days: result.views_last_30_days,
+        trackingStartedAt: result.tracking_started_at,
+        dailyViews: result.daily_views,
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Article views could not be loaded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Article analytics are temporarily unavailable.' });
+    }
+  });
+
   app.get('/api/admin/blogs/seo-health', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     try {
@@ -13729,11 +13888,16 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           res.status(expectedRevision ? 409 : 428).json({ message: 'Blog content changed or the revision is missing. Reload the list before saving.' });
           return;
         }
-        const next = [post, ...posts];
+        const savedPost = { ...post, id: post.id || randomUUID() };
+        if (posts.some((item) => item.id === savedPost.id)) {
+          res.status(409).json({ message: 'That article ID is already in use.' });
+          return;
+        }
+        const next = [savedPost, ...posts];
         await writeBlogPosts(next);
         const revision = contentRevision(next);
         res.setHeader('ETag', revision);
-        res.status(201).json({ post, revision });
+        res.status(201).json({ post: savedPost, revision });
       });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog create error:', err);

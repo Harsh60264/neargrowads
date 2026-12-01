@@ -3,7 +3,7 @@ import { BLOG_POSTS, blogAuthorDisplayName, resolveBlogImage, type BlogPost } fr
 import { SERVICES } from '../../data/servicesData';
 import { BLOG_CATEGORIES } from '../../data/blogCategories';
 import type { BlogCategory } from '../../data/blogCategories';
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Bold, CalendarDays, Check, CircleCheck, Clock3, Code2, Eye, FileText, Heading2, Heading3, Heading4, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, LoaderCircle, Paintbrush, PenLine, Plus, Quote, Redo2, Search, Send, Strikethrough, Table2, Tag, Trash2, Underline, Undo2 } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, Bold, CalendarDays, Check, CircleCheck, Clock3, Code2, Eye, FileText, Heading2, Heading3, Heading4, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, LoaderCircle, Paintbrush, PenLine, Plus, Quote, Redo2, Search, Send, Strikethrough, Table2, Tag, Trash2, Underline, Undo2, X } from 'lucide-react';
 import { blogImageMarker, blogTextToEditorHtml, normalizeBlogTextColor, renderBlogInlineImage, sanitizeBlogHtml } from '../../utils/blogRichText';
 import { ImageThemeTabs } from './ImageThemeTabs';
 import type { PublicImageTheme } from '../../data/themeImages';
@@ -20,6 +20,7 @@ import { BLOG_FEATURED_IMAGE_CLASS_NAME } from '../blog/blogImagePresentation';
 import { BlogImageAdjustControls } from './BlogImageAdjustControls';
 import { AdminBlogSeoHealth } from './AdminBlogSeoHealth';
 import { uploadAdminMedia } from './uploadAdminMedia';
+import { formatBlogViewCount, validBlogViewCount, type BlogAnalyticsSummary, type BlogArticleAnalytics, type BlogArticleViewCount } from '../../data/blogAnalytics';
 
 interface BlogRecord extends BlogPost {
   status: 'draft' | 'published';
@@ -176,6 +177,16 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [sortOrder, setSortOrder] = useState<'mostViewed' | 'leastViewed' | 'recentlyPublished' | 'recentlyUpdated'>('recentlyUpdated');
+  const [analytics, setAnalytics] = useState<BlogAnalyticsSummary | null>(null);
+  const [analyticsError, setAnalyticsError] = useState('');
+  const [selectedAnalyticsPost, setSelectedAnalyticsPost] = useState<BlogRecord | null>(null);
+  const [selectedArticleAnalytics, setSelectedArticleAnalytics] = useState<BlogArticleAnalytics | null>(null);
+  const [loadingArticleAnalytics, setLoadingArticleAnalytics] = useState(false);
+  const [articleAnalyticsError, setArticleAnalyticsError] = useState('');
+  const analyticsRequestId = useRef(0);
+  const analyticsDialogRef = useRef<HTMLElement>(null);
+  const analyticsTriggerRef = useRef<HTMLElement | null>(null);
   const [customSlug, setCustomSlug] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadingImage, setUploadingImage] = useState<{
@@ -353,13 +364,145 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
     return () => { alive = false; };
   }, [canViewCategories]);
 
+  useEffect(() => {
+    if (mode !== 'list') return;
+    let active = true;
+    fetch('/api/admin/blogs/analytics', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await apiMessage(response));
+        return apiData<BlogAnalyticsSummary>(response);
+      })
+      .then((result) => {
+        if (!result || typeof result.trackingStartedAt !== 'string' || !Array.isArray(result.articles) ||
+          !result.articles.every((item: BlogArticleViewCount) =>
+            typeof item.articleId === 'string' && validBlogViewCount(item.totalViews) &&
+            validBlogViewCount(item.viewsToday) && validBlogViewCount(item.viewsLast7Days) &&
+            validBlogViewCount(item.viewsLast30Days) && typeof item.trackingStartedAt === 'string')) {
+          throw new Error('The blog analytics response was incomplete.');
+        }
+        if (active) {
+          setAnalytics(result);
+          setAnalyticsError('');
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) setAnalyticsError(requestError(reason, 'Could not load blog analytics.'));
+      });
+    return () => { active = false; };
+  }, [mode]);
+
+  useEffect(() => {
+    if (!selectedAnalyticsPost) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        analyticsRequestId.current += 1;
+        setSelectedAnalyticsPost(null);
+        setSelectedArticleAnalytics(null);
+        setLoadingArticleAnalytics(false);
+        setArticleAnalyticsError('');
+        return;
+      }
+      if (event.key !== 'Tab' || !analyticsDialogRef.current) return;
+      const focusable = Array.from(analyticsDialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      ));
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleDialogKeyDown);
+    analyticsDialogRef.current?.focus();
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown);
+      document.body.style.overflow = previousOverflow;
+      analyticsTriggerRef.current?.focus();
+      analyticsTriggerRef.current = null;
+    };
+  }, [selectedAnalyticsPost]);
+
   const filteredPosts = useMemo(
     () => posts.filter((item) =>
       (filter === 'all' || item.status === filter) &&
       (!query.trim() || [item.title, item.category, item.author.name, item.excerpt]
-        .some((value) => value.toLowerCase().includes(query.trim().toLowerCase())))),
-    [posts, filter, query],
+        .some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))))
+      .sort((left, right) => {
+        const leftViews = analytics?.articles.find((item) => item.articleId === left.id)?.totalViews || 0;
+        const rightViews = analytics?.articles.find((item) => item.articleId === right.id)?.totalViews || 0;
+        if (sortOrder === 'mostViewed') return rightViews - leftViews || left.title.localeCompare(right.title);
+        if (sortOrder === 'leastViewed') return leftViews - rightViews || left.title.localeCompare(right.title);
+        if (sortOrder === 'recentlyPublished') return Date.parse(right.publishedDate) - Date.parse(left.publishedDate);
+        return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+      }),
+    [posts, filter, query, sortOrder, analytics],
   );
+
+  const analyticsByArticleId = useMemo(
+    () => new Map(analytics?.articles.map((item) => [item.articleId, item]) || []),
+    [analytics],
+  );
+  const publishedPosts = posts.filter((item) => item.status === 'published');
+  const mostViewedPost = [...publishedPosts]
+    .sort((left, right) =>
+      (analyticsByArticleId.get(right.id || '')?.totalViews || 0) -
+      (analyticsByArticleId.get(left.id || '')?.totalViews || 0))[0];
+  const mostViewedPostViews = analyticsByArticleId.get(mostViewedPost?.id || '')?.totalViews || 0;
+  const analyticsTotals = analytics?.articles.reduce((totals, item) => ({
+    total: totals.total + item.totalViews,
+    today: totals.today + item.viewsToday,
+    last7: totals.last7 + item.viewsLast7Days,
+    last30: totals.last30 + item.viewsLast30Days,
+  }), { total: 0, today: 0, last7: 0, last30: 0 });
+
+  const openArticleAnalytics = async (item: BlogRecord) => {
+    analyticsTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!item.id) {
+      setArticleAnalyticsError('This article has no stable ID yet. Save it before opening analytics.');
+      setSelectedAnalyticsPost(item);
+      return;
+    }
+    const requestId = ++analyticsRequestId.current;
+    setSelectedAnalyticsPost(item);
+    setSelectedArticleAnalytics(null);
+    setArticleAnalyticsError('');
+    setLoadingArticleAnalytics(true);
+    try {
+      const response = await fetch(`/api/admin/blogs/analytics/${encodeURIComponent(item.id)}`, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(await apiMessage(response));
+      const detail = await apiData<BlogArticleAnalytics>(response);
+      if (detail.articleId !== item.id || !validBlogViewCount(detail.totalViews) ||
+        !validBlogViewCount(detail.viewsToday) || !validBlogViewCount(detail.viewsLast7Days) ||
+        !validBlogViewCount(detail.viewsLast30Days) || typeof detail.trackingStartedAt !== 'string' ||
+        !Array.isArray(detail.dailyViews) ||
+        !detail.dailyViews.every((day) => typeof day.date === 'string' && validBlogViewCount(day.views))) {
+        throw new Error('Article analytics returned incomplete data.');
+      }
+      if (requestId === analyticsRequestId.current) setSelectedArticleAnalytics(detail);
+    } catch (reason) {
+      if (requestId === analyticsRequestId.current) {
+        setArticleAnalyticsError(requestError(reason, 'Could not load article analytics.'));
+      }
+    } finally {
+      if (requestId === analyticsRequestId.current) setLoadingArticleAnalytics(false);
+    }
+  };
+
+  const closeArticleAnalytics = () => {
+    analyticsRequestId.current += 1;
+    setSelectedAnalyticsPost(null);
+    setSelectedArticleAnalytics(null);
+    setArticleAnalyticsError('');
+    setLoadingArticleAnalytics(false);
+  };
 
   const setField = <K extends keyof BlogRecord>(key: K, value: BlogRecord[K]) => {
     setPost((current) => ({ ...current, [key]: value, updatedAt: new Date().toISOString() }));
@@ -1536,19 +1679,67 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
           </>
         ) : (
           <>
+            <section aria-label="Blog analytics summary" className={`mb-5 rounded-3xl border p-4 shadow-sm sm:p-5 ${dark ? 'border-[#304135] bg-[#19241D]' : 'border-[#E2E8E1] bg-white'}`}>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className={`text-sm font-bold ${text}`}>Blog analytics</h2>
+                  <p className={`mt-1 text-[11px] ${muted}`}>
+                    {analytics
+                      ? `First-party view tracking since ${new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(analytics.trackingStartedAt))}.`
+                      : 'Loading recorded article views…'}
+                  </p>
+                </div>
+                {analyticsError && <p role="status" className="max-w-lg text-xs text-amber-300">{analyticsError}</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                {[
+                  { label: 'Total blog views', value: analyticsTotals ? formatBlogViewCount(analyticsTotals.total) : '—' },
+                  { label: 'Views today', value: analyticsTotals ? formatBlogViewCount(analyticsTotals.today) : '—' },
+                  { label: 'Last 7 days', value: analyticsTotals ? formatBlogViewCount(analyticsTotals.last7) : '—' },
+                  { label: 'Last 30 days', value: analyticsTotals ? formatBlogViewCount(analyticsTotals.last30) : '—' },
+                  {
+                    label: 'Most viewed blog',
+                    value: mostViewedPostViews > 0 && mostViewedPost
+                      ? mostViewedPost.title
+                      : analyticsTotals?.total
+                        ? 'No current article views'
+                        : analytics ? 'No views recorded' : '—',
+                    detail: mostViewedPostViews > 0
+                      ? formatBlogViewCount(mostViewedPostViews)
+                      : undefined,
+                  },
+                  { label: 'Published blogs', value: formatBlogViewCount(publishedPosts.length) },
+                ].map((stat) => (
+                  <div key={stat.label} className={`min-w-0 rounded-2xl border px-3 py-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
+                    <p className={`text-[10px] font-semibold ${muted}`}>{stat.label}</p>
+                    <p title={stat.value} className={`mt-1 truncate text-sm font-bold ${text}`}>{stat.value}</p>
+                    {stat.detail && <p className="mt-1 text-[10px] text-[#72D28B]">{stat.detail} views</p>}
+                  </div>
+                ))}
+              </div>
+            </section>
             <section className={`mb-5 rounded-3xl border p-5 shadow-sm ${dark ? 'border-[#304135] bg-[#19241D]' : 'border-[#E2E8E1] bg-white'}`}>
-              <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex flex-col gap-3 xl:flex-row">
                 <label className={`flex h-11 flex-1 items-center gap-2 rounded-xl border px-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#DFE6DF] bg-[#FAFBF9]'}`}>
                   <Search className={`h-4 w-4 ${muted}`} />
                   <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search articles" aria-label="Search blog articles" className={`min-w-0 flex-1 bg-transparent text-xs outline-none ${text}`} />
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(['all', 'published', 'draft'] as const).map((value) => (
                     <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)} className={`admin-blog-filter rounded-xl border px-3 py-2 text-xs font-semibold capitalize ${filter === value ? 'border-[#3EA259] bg-[#3EA259]/10 text-[#72D28B]' : dark ? 'border-[#304135] text-[#A9B8AD]' : 'border-[#E1E7E0] text-[#526056]'}`}>
                       {value === 'all' ? `All (${posts.length})` : `${value} (${posts.filter((item) => item.status === value).length})`}
                     </button>
                   ))}
                 </div>
+                <label className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 text-xs ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#DFE6DF] bg-[#FAFBF9]'}`}>
+                  <span className={`shrink-0 ${muted}`}>Sort</span>
+                  <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)} aria-label="Sort blog articles" className={`min-w-0 bg-transparent outline-none ${text}`}>
+                    <option value="mostViewed">Most viewed</option>
+                    <option value="leastViewed">Least viewed</option>
+                    <option value="recentlyPublished">Recently published</option>
+                    <option value="recentlyUpdated">Recently updated</option>
+                  </select>
+                </label>
               </div>
             </section>
             <AdminBlogSeoHealth
@@ -1571,11 +1762,50 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
               </section>
             ) : (
               <section className={`overflow-hidden rounded-3xl border shadow-sm ${dark ? 'border-[#304135] bg-[#19241D]' : 'border-[#E2E8E1] bg-white'}`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] text-left">
+                <div className="grid gap-3 p-3 lg:hidden">
+                  {filteredPosts.map((item) => {
+                    const image = resolveBlogImage(item.featuredImage, item.featuredImageAltText ?? '', item.featuredImageVariants, imageTheme).image.url;
+                    const views = item.status === 'published' ? analyticsByArticleId.get(item.id || '')?.totalViews : undefined;
+                    return (
+                      <article key={item.slug} className={`min-w-0 rounded-2xl border p-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
+                        <div className="flex min-w-0 items-start gap-3">
+                          {image
+                            ? <img src={image} alt="" className="h-16 w-20 shrink-0 rounded-xl object-cover" />
+                            : <span className={`grid h-16 w-20 shrink-0 place-items-center rounded-xl ${dark ? 'bg-[#202D24] text-[#83A889]' : 'bg-[#EFF5EF] text-[#6F9977]'}`}><BookOpen className="h-5 w-5" /></span>}
+                          <div className="min-w-0 flex-1">
+                            <h3 className={`break-words text-sm font-semibold ${text}`}>{item.title}</h3>
+                            <p className={`mt-1 break-words text-[11px] ${muted}`}>{item.category} · {blogAuthorDisplayName(item.author)}</p>
+                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <span className={`admin-blog-status admin-blog-status-${item.status} rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'published' ? (dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700') : (dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-800')}`}>{item.status === 'published' ? 'Published' : 'Draft'}</span>
+                              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><Clock3 className="h-3 w-3" />{item.readTime}</span>
+                              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><CalendarDays className="h-3 w-3" />{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.updatedAt))}</span>
+                            </div>
+                          </div>
+                        </div>
+                        {item.status === 'published' && (
+                          <button
+                            type="button"
+                            onClick={() => void openArticleAnalytics(item)}
+                            aria-label={`View analytics for ${item.title}: ${views === undefined ? 'loading' : `${formatBlogViewCount(views)} views`}`}
+                            className={`mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${dark ? 'border-[#304135] text-[#A9B8AD] hover:text-[#72D28B]' : 'border-[#DFE6DF] text-[#526056] hover:text-[#286D3B]'}`}
+                          >
+                            <Eye className="h-4 w-4" /> {views === undefined ? 'Views loading' : `${formatBlogViewCount(views)} views`}
+                          </button>
+                        )}
+                        <div className={`mt-3 flex flex-wrap gap-2 border-t pt-3 ${dark ? 'border-[#304135]' : 'border-[#E7ECE6]'}`}>
+                          {canEdit && <button type="button" onClick={() => onNavigate(`/admin/blog/${encodeURIComponent(item.slug)}`)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#526056] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><PenLine className="h-4 w-4" /> Edit</button>}
+                          {item.status === 'published' && <a href={`/blog/${encodeURIComponent(item.slug)}`} target="_blank" rel="noreferrer" className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#526056] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><Eye className="h-4 w-4" /> Preview</a>}
+                          {canDelete && <button type="button" onClick={() => void removePost(item)} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"><Trash2 className="h-4 w-4" /> Delete</button>}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                <div className="hidden overflow-x-auto lg:block">
+                  <table className="w-full min-w-[1040px] text-left">
                     <thead className={`${dark ? 'bg-[#131D16]' : 'bg-[#FAFBF9]'} text-[10px] uppercase tracking-[0.12em] ${muted}`}>
                       <tr>
-                        <th className="px-5 py-4">Article</th><th className="px-4 py-4">Category</th><th className="px-4 py-4">Author name</th><th className="px-4 py-4">Status</th><th className="px-4 py-4">Last updated</th><th className="px-4 py-4 text-right">Actions</th>
+                        <th className="px-5 py-4">Article</th><th className="px-4 py-4">Category</th><th className="px-4 py-4">Author name</th><th className="px-4 py-4">Views</th><th className="px-4 py-4">Status</th><th className="px-4 py-4">Last updated</th><th className="px-4 py-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${dark ? 'divide-[#304135]' : 'divide-[#EEF1ED]'}`}>
@@ -1599,6 +1829,13 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                               {blogAuthorDisplayName(item.author)}
                             </span>
                           </td>
+                          <td className="px-4 py-4">
+                            {item.status === 'published' ? (
+                              <button type="button" onClick={() => void openArticleAnalytics(item)} aria-label={`View analytics for ${item.title}`} className={`inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#526056] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}>
+                                <Eye className="h-4 w-4" /> {analytics ? formatBlogViewCount(analyticsByArticleId.get(item.id || '')?.totalViews || 0) : '—'}
+                              </button>
+                            ) : <span className={`text-xs ${muted}`}>—</span>}
+                          </td>
                           <td className="px-4 py-4"><span className={`admin-blog-status admin-blog-status-${item.status} rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'published' ? (dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700') : (dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-800')}`}>{item.status === 'published' ? 'Published' : 'Draft'}</span></td>
                           <td className={`whitespace-nowrap px-4 py-4 text-xs ${muted}`}>
                             <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.updatedAt))}</span>
@@ -1620,6 +1857,87 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
           </>
         )}
       </div>
+      {selectedAnalyticsPost && (
+        <div
+          className="fixed inset-0 z-[130] grid place-items-center overflow-y-auto bg-black/70 p-3 sm:p-5"
+          role="presentation"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) closeArticleAnalytics(); }}
+        >
+          <section
+            ref={analyticsDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="blog-analytics-dialog-title"
+            tabIndex={-1}
+            className={`my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border p-4 shadow-2xl outline-none sm:max-h-[calc(100dvh-2.5rem)] sm:p-6 ${dark ? 'border-[#304135] bg-[#19241D] text-[#ECF3EE]' : 'border-[#E2E8E1] bg-white text-[#17261B]'}`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 id="blog-analytics-dialog-title" className="text-lg font-bold">Article analytics</h2>
+                <p className={`mt-1 break-words text-sm ${muted}`}>{selectedAnalyticsPost.title}</p>
+              </div>
+              <button type="button" aria-label="Close article analytics" onClick={closeArticleAnalytics} className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B]' : 'text-[#526056] hover:bg-[#EEF5EF]'}`}>
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {loadingArticleAnalytics ? (
+              <div className={`grid min-h-40 place-items-center text-sm ${muted}`}><LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> Loading analytics…</div>
+            ) : articleAnalyticsError ? (
+              <p role="alert" className="mt-5 rounded-xl border border-rose-400/30 bg-rose-950/25 px-4 py-3 text-sm text-rose-200">{articleAnalyticsError}</p>
+            ) : selectedArticleAnalytics && (
+              <>
+                <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ['Total views', selectedArticleAnalytics.totalViews],
+                    ['Today', selectedArticleAnalytics.viewsToday],
+                    ['Last 7 days', selectedArticleAnalytics.viewsLast7Days],
+                    ['Last 30 days', selectedArticleAnalytics.viewsLast30Days],
+                  ].map(([label, count]) => (
+                    <div key={label} className={`min-w-0 rounded-xl border p-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
+                      <p className={`text-[10px] ${muted}`}>{label}</p>
+                      <p className={`mt-1 text-lg font-bold ${text}`}>{formatBlogViewCount(count as number)}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className={`mt-5 rounded-2xl border p-4 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className={`text-sm font-bold ${text}`}>Daily views · last 30 days</h3>
+                      <p className={`mt-1 text-[11px] ${muted}`}>Views recorded since {new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(selectedArticleAnalytics.trackingStartedAt))}</p>
+                    </div>
+                    <p className={`text-[11px] ${muted}`}>
+                      Published {selectedArticleAnalytics.publishedDate
+                        ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(selectedArticleAnalytics.publishedDate))
+                        : 'date unavailable'}
+                    </p>
+                  </div>
+                  {selectedArticleAnalytics.totalViews === 0 ? (
+                    <p className={`mt-5 rounded-xl px-3 py-4 text-center text-sm ${dark ? 'bg-[#19241D] text-[#A9B8AD]' : 'bg-white text-[#526056]'}`}>No views have been recorded for this article yet.</p>
+                  ) : (
+                    <div className="mt-5">
+                      <div role="img" aria-label="Daily recorded blog views over the last 30 days" className="flex h-32 items-end gap-1">
+                        {selectedArticleAnalytics.dailyViews.map((day) => {
+                          const peak = Math.max(...selectedArticleAnalytics.dailyViews.map((entry) => entry.views), 1);
+                          return (
+                            <div key={day.date} title={`${day.date}: ${formatBlogViewCount(day.views)} views`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                              <div className="w-full rounded-t-sm bg-[#45A849]" style={{ height: `${day.views ? Math.max(4, (day.views / peak) * 100) : 0}%` }} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className={`mt-2 flex justify-between text-[9px] ${muted}`} aria-hidden="true">
+                        {selectedArticleAnalytics.dailyViews.filter((_, index) => index % 5 === 0 || index === 29).map((day) => (
+                          <span key={day.date}>{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(`${day.date}T00:00:00`))}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
       {imageDialog && (
         <div className="fixed inset-0 z-[120] grid place-items-center overflow-y-auto bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setImageDialog(null); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="blog-image-dialog-title" className="my-auto max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#304135] bg-[#19241D] p-5 text-[#ECF3EE] shadow-2xl sm:p-6">

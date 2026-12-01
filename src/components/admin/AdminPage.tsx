@@ -15,6 +15,7 @@ import { AdminSecurityMonitoring } from './AdminSecurityMonitoring';
 import { AdminDeliveryTeam, DeliveryTeamOverviewWidget, type DeliveryTeamOverview } from './AdminDeliveryTeam';
 import { retryAfterSeconds } from './deliveryTeamApi';
 import type { SiteContent } from '../../data/siteContent';
+import './adminResponsive.css';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -233,6 +234,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const mobileDrawerCloseRef = useRef<HTMLButtonElement>(null);
   const mobileDrawerRef = useRef<HTMLElement>(null);
+  const mobileDrawerWasOpen = useRef(false);
   const sessionAuthenticated = useRef(false);
   const lastLeadsFetchedAt = useRef(0);
   const lastSessionValidatedAt = useRef(0);
@@ -262,9 +264,15 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
 
   useEffect(() => {
     if (!mobileNavOpen) {
-      mobileMenuButtonRef.current?.focus();
+      if (mobileDrawerWasOpen.current) mobileMenuButtonRef.current?.focus();
+      mobileDrawerWasOpen.current = false;
       return;
     }
+    mobileDrawerWasOpen.current = true;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscrollBehavior = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
     mobileDrawerCloseRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileNavOpen(false);
@@ -284,7 +292,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       }
     };
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscrollBehavior;
+    };
   }, [mobileNavOpen]);
 
   useEffect(() => {
