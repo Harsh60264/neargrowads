@@ -1293,72 +1293,60 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
                 </div>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left">
-                  <thead className="bg-[#FAFBF9] text-[10px] font-semibold uppercase tracking-[0.11em] text-[#859087]">
-                    <tr>
-                      {hasAction('leads', 'export') && <th className="w-10 px-3 py-3.5">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all leads on this page"
-                          checked={filteredLeads.length > 0 && filteredLeads.every((lead) => selectedLeadIds.includes(lead.id))}
-                          onChange={(event) => setSelectedLeadIds((current) => event.target.checked
-                            ? [...new Set([...current, ...filteredLeads.map((lead) => lead.id)])]
-                            : current.filter((id) => !filteredLeads.some((lead) => lead.id === id)))}
-                        />
-                      </th>}
-                      <th className="px-6 py-3.5">Business / contact</th>
-                      <th className="px-4 py-3.5">Interested in</th>
-                      <th className="px-4 py-3.5">Received</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5"><span className="sr-only">Open lead</span></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F0F2EF]">
-                    {filteredLeads.map((lead) => (
-                      <tr key={lead.id} className="group transition hover:bg-[#FCFDFC]">
-                        {hasAction('leads', 'export') && <td className="px-3 py-4 align-top">
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${lead.businessName || lead.name} lead`}
-                            checked={selectedLeadIds.includes(lead.id)}
-                            onChange={(event) => setSelectedLeadIds((current) => event.target.checked
-                              ? [...new Set([...current, lead.id])]
-                              : current.filter((id) => id !== lead.id))}
-                          />
-                        </td>}
-                        <td className="max-w-[360px] px-6 py-4">
-                          <button type="button" onClick={() => setSelectedLead(lead)} className="text-left">
-                            <span className="block break-words text-sm font-semibold text-[#29372C] group-hover:text-[#286D3B]">{lead.businessName || lead.name}</span>
+              <>
+                <div className="divide-y divide-[#F0F2EF] lg:hidden" role="list">
+                  {filteredLeads.map((lead) => {
+                    const leadLabel = lead.businessName || lead.name;
+                    return (
+                      <article key={lead.id} role="listitem" className="min-w-0 px-4 py-4">
+                        <div className="flex min-w-0 items-start gap-3">
+                          {hasAction('leads', 'export') && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${leadLabel} lead`}
+                              checked={selectedLeadIds.includes(lead.id)}
+                              onChange={(event) => setSelectedLeadIds((current) => event.target.checked
+                                ? [...new Set([...current, lead.id])]
+                                : current.filter((id) => id !== lead.id))}
+                              className="mt-1 shrink-0"
+                            />
+                          )}
+                          <button type="button" onClick={() => setSelectedLead(lead)} className="min-w-0 flex-1 text-left">
+                            <span className="block break-words text-sm font-semibold text-[#29372C]">{leadLabel}</span>
                             {lead.businessName && <span className="mt-0.5 block break-words text-[11px] text-[#89938A]">{lead.name}</span>}
                           </button>
-                          <div className="mt-2 flex flex-col gap-1.5 text-xs">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <Mail className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
-                              {lead.email
-                                ? <><a href={`mailto:${lead.email}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.email}</a><button type="button" onClick={() => void copyLeadContact(lead.email, `${lead.id}-email`)} aria-label={`Copy email for ${lead.businessName || lead.name}`} title="Copy email" className="rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-email` && <span className="text-[10px] text-[#328148]">Copied</span>}</>
-                                : <span className="text-[#A0AAA1]">—</span>}
-                            </div>
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <Phone className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
-                              {lead.phone
-                                ? <><a href={`tel:${lead.phone}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.phone}</a><button type="button" onClick={() => void copyLeadContact(lead.phone || '', `${lead.id}-phone`)} aria-label={`Copy phone for ${lead.businessName || lead.name}`} title="Copy phone number" className="rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-phone` && <span className="text-[10px] text-[#328148]">Copied</span>}</>
-                                : <span className="text-[#A0AAA1]">—</span>}
-                            </div>
+                          <button type="button" onClick={() => setSelectedLead(lead)} aria-label={`View ${leadLabel} enquiry`} className="shrink-0 rounded-lg p-2 text-[#91A094] transition hover:bg-[#EEF6EF] hover:text-[#286D3B]"><ArrowUpRight className="h-4 w-4" /></button>
+                        </div>
+
+                        <div className="mt-3 space-y-2 text-xs">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
+                            {lead.email
+                              ? <><a href={`mailto:${lead.email}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.email}</a><button type="button" onClick={() => void copyLeadContact(lead.email, `${lead.id}-email`)} aria-label={`Copy email for ${leadLabel}`} title="Copy email" className="shrink-0 rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-email` && <span className="shrink-0 text-[10px] text-[#328148]">Copied</span>}</>
+                              : <span className="text-[#A0AAA1]">—</span>}
                           </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F1F5F0] px-2 py-1 text-[11px] font-medium text-[#5C6D5F]"><BriefcaseBusiness className="h-3 w-3" />{lead.serviceInterest}</span>
-                        </td>
-                        <td className="px-4 py-4 text-xs text-[#788379]">{formatDate(lead.createdAt)}</td>
-                        <td className="px-4 py-4">
-                          <label className="relative inline-flex">
-                            <span className="sr-only">Change status for {lead.businessName}</span>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
+                            {lead.phone
+                              ? <><a href={`tel:${lead.phone}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.phone}</a><button type="button" onClick={() => void copyLeadContact(lead.phone || '', `${lead.id}-phone`)} aria-label={`Copy phone for ${leadLabel}`} title="Copy phone number" className="shrink-0 rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-phone` && <span className="shrink-0 text-[10px] text-[#328148]">Copied</span>}</>
+                              : <span className="text-[#A0AAA1]">—</span>}
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-[#F1F5F0] px-2 py-1 text-[11px] font-medium text-[#5C6D5F]"><BriefcaseBusiness className="h-3 w-3 shrink-0" /><span className="break-words">{lead.serviceInterest}</span></span>
+                          <span className="text-xs text-[#788379]">{formatDate(lead.createdAt)}</span>
+                        </div>
+
+                        <div className="mt-3 flex min-w-0 items-center justify-between gap-3">
+                          <span className="text-xs text-[#788379]">Status</span>
+                          <label className="relative inline-flex min-w-0">
+                            <span className="sr-only">Change status for {leadLabel}</span>
                             <select
                               value={lead.status}
                               disabled={busy || !hasAction('leads', 'edit')}
                               onChange={(event) => void updateStatus(lead, event.target.value as LeadStatus)}
-                              className={`admin-lead-status admin-lead-status-${lead.status} appearance-none rounded-full border py-1.5 pl-2.5 pr-7 text-[10px] font-semibold outline-none disabled:opacity-60 ${
+                              className={`admin-lead-status admin-lead-status-${lead.status} max-w-full appearance-none rounded-full border py-1.5 pl-2.5 pr-7 text-[10px] font-semibold outline-none disabled:opacity-60 ${
                                 lead.status === 'new' ? 'border-[#CDE7D1] bg-[#EFF9F0] text-[#327646]' :
                                   lead.status === 'reviewed' ? 'border-[#F0DCA7] bg-[#FFF8E8] text-[#987222]' :
                                     'border-[#D6DDF4] bg-[#F2F4FD] text-[#5E6B9D]'
@@ -1370,15 +1358,99 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
                             </select>
                             <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2" />
                           </label>
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <button type="button" onClick={() => setSelectedLead(lead)} aria-label={`View ${lead.businessName} enquiry`} className="rounded-lg p-2 text-[#91A094] transition hover:bg-[#EEF6EF] hover:text-[#286D3B]"><ArrowUpRight className="h-4 w-4" /></button>
-                        </td>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto lg:block">
+                  <table className="w-full min-w-[640px] text-left">
+                    <thead className="bg-[#FAFBF9] text-[10px] font-semibold uppercase tracking-[0.11em] text-[#859087]">
+                      <tr>
+                        {hasAction('leads', 'export') && <th className="w-10 px-3 py-3.5">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all leads on this page"
+                            checked={filteredLeads.length > 0 && filteredLeads.every((lead) => selectedLeadIds.includes(lead.id))}
+                            onChange={(event) => setSelectedLeadIds((current) => event.target.checked
+                              ? [...new Set([...current, ...filteredLeads.map((lead) => lead.id)])]
+                              : current.filter((id) => !filteredLeads.some((lead) => lead.id === id)))}
+                          />
+                        </th>}
+                        <th className="px-6 py-3.5">Business / contact</th>
+                        <th className="px-4 py-3.5">Interested in</th>
+                        <th className="px-4 py-3.5">Received</th>
+                        <th className="px-4 py-3.5">Status</th>
+                        <th className="px-4 py-3.5"><span className="sr-only">Open lead</span></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0F2EF]">
+                      {filteredLeads.map((lead) => (
+                        <tr key={lead.id} className="group transition hover:bg-[#FCFDFC]">
+                          {hasAction('leads', 'export') && <td className="px-3 py-4 align-top">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${lead.businessName || lead.name} lead`}
+                              checked={selectedLeadIds.includes(lead.id)}
+                              onChange={(event) => setSelectedLeadIds((current) => event.target.checked
+                                ? [...new Set([...current, lead.id])]
+                                : current.filter((id) => id !== lead.id))}
+                            />
+                          </td>}
+                          <td className="max-w-[360px] px-6 py-4">
+                            <button type="button" onClick={() => setSelectedLead(lead)} className="text-left">
+                              <span className="block break-words text-sm font-semibold text-[#29372C] group-hover:text-[#286D3B]">{lead.businessName || lead.name}</span>
+                              {lead.businessName && <span className="mt-0.5 block break-words text-[11px] text-[#89938A]">{lead.name}</span>}
+                            </button>
+                            <div className="mt-2 flex flex-col gap-1.5 text-xs">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <Mail className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
+                                {lead.email
+                                  ? <><a href={`mailto:${lead.email}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.email}</a><button type="button" onClick={() => void copyLeadContact(lead.email, `${lead.id}-email`)} aria-label={`Copy email for ${lead.businessName || lead.name}`} title="Copy email" className="rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-email` && <span className="text-[10px] text-[#328148]">Copied</span>}</>
+                                  : <span className="text-[#A0AAA1]">—</span>}
+                              </div>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <Phone className="h-3.5 w-3.5 shrink-0 text-[#829084]" />
+                                {lead.phone
+                                  ? <><a href={`tel:${lead.phone}`} className="min-w-0 break-all text-[#526A56] hover:text-[#286D3B] hover:underline">{lead.phone}</a><button type="button" onClick={() => void copyLeadContact(lead.phone || '', `${lead.id}-phone`)} aria-label={`Copy phone for ${lead.businessName || lead.name}`} title="Copy phone number" className="rounded p-1 text-[#829084] hover:bg-[#EEF6EF] hover:text-[#286D3B]"><Copy className="h-3 w-3" /></button>{copiedContact === `${lead.id}-phone` && <span className="text-[10px] text-[#328148]">Copied</span>}</>
+                                  : <span className="text-[#A0AAA1]">—</span>}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F1F5F0] px-2 py-1 text-[11px] font-medium text-[#5C6D5F]"><BriefcaseBusiness className="h-3 w-3" />{lead.serviceInterest}</span>
+                          </td>
+                          <td className="px-4 py-4 text-xs text-[#788379]">{formatDate(lead.createdAt)}</td>
+                          <td className="px-4 py-4">
+                            <label className="relative inline-flex">
+                              <span className="sr-only">Change status for {lead.businessName}</span>
+                              <select
+                                value={lead.status}
+                                disabled={busy || !hasAction('leads', 'edit')}
+                                onChange={(event) => void updateStatus(lead, event.target.value as LeadStatus)}
+                                className={`admin-lead-status admin-lead-status-${lead.status} appearance-none rounded-full border py-1.5 pl-2.5 pr-7 text-[10px] font-semibold outline-none disabled:opacity-60 ${
+                                  lead.status === 'new' ? 'border-[#CDE7D1] bg-[#EFF9F0] text-[#327646]' :
+                                    lead.status === 'reviewed' ? 'border-[#F0DCA7] bg-[#FFF8E8] text-[#987222]' :
+                                      'border-[#D6DDF4] bg-[#F2F4FD] text-[#5E6B9D]'
+                                }`}
+                              >
+                                <option value="new">New</option>
+                                <option value="reviewed">Reviewed</option>
+                                <option value="contacted">Contacted</option>
+                              </select>
+                              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2" />
+                            </label>
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <button type="button" onClick={() => setSelectedLead(lead)} aria-label={`View ${lead.businessName} enquiry`} className="rounded-lg p-2 text-[#91A094] transition hover:bg-[#EEF6EF] hover:text-[#286D3B]"><ArrowUpRight className="h-4 w-4" /></button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
             <div className="flex items-center justify-between border-t border-[#EDF0EC] px-5 py-3 text-xs text-[#6D796F] sm:px-6">
               <span>
