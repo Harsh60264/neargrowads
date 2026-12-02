@@ -72,7 +72,6 @@ export interface SearchConsoleUrlInspection {
   indexingState: string | null;
   coverageState: string | null;
   robotsTxtState: string | null;
-  indexingAllowed: string | null;
   pageFetchState: string | null;
   googleCanonical: string | null;
   userCanonical: string | null;

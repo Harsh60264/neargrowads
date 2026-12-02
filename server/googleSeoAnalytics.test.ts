@@ -159,7 +159,6 @@ test('read-only Search Console indexing sync maps sitemap and canonical inspecti
             indexingState: 'INDEXING_ALLOWED',
             coverageState: 'Submitted and indexed',
             robotsTxtState: 'ALLOWED',
-            indexingAllowed: 'ALLOWED',
             pageFetchState: 'SUCCESSFUL',
             googleCanonical: body.inspectionUrl,
             userCanonical: body.inspectionUrl,

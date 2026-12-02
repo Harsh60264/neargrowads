@@ -400,7 +400,7 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
                             {inspection.error
                               ? <p className="mt-1 text-amber-200">{inspection.error}</p>
                               : <>
-                                <p className="mt-1 text-[#A9B8AD]">{inspection.indexingState || 'Index state unavailable'} · {inspection.coverageState || 'Coverage unavailable'} · indexing allowed {inspection.indexingAllowed || 'unavailable'}</p>
+                                <p className="mt-1 text-[#A9B8AD]">{inspection.indexingState || 'Index state unavailable'} · {inspection.coverageState || 'Coverage unavailable'}</p>
                                 <p className="mt-1 text-[#819087]">Robots {inspection.robotsTxtState || 'unavailable'} · fetch {inspection.pageFetchState || 'unavailable'} · last crawl {dateTime(inspection.lastCrawlTime)}</p>
                                 <p className={canonicalMismatch ? 'mt-1 break-all text-amber-200' : 'mt-1 break-all text-[#819087]'}>Google canonical: {inspection.googleCanonical || 'Unavailable'} · user canonical: {inspection.userCanonical || 'Unavailable'}</p>
                                 {inspection.sitemaps.length > 0 && <p className="mt-1 break-all text-[#819087]">Sitemaps: {inspection.sitemaps.join(', ')}</p>}

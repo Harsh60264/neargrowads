@@ -94,7 +94,6 @@ interface SearchConsoleInspectionPayload {
       indexingState?: unknown;
       coverageState?: unknown;
       robotsTxtState?: unknown;
-      indexingAllowed?: unknown;
       pageFetchState?: unknown;
       googleCanonical?: unknown;
       userCanonical?: unknown;
@@ -495,7 +494,6 @@ function mapInspection(url: string, payload: SearchConsoleInspectionPayload): Se
     indexingState: nullableText(index.indexingState),
     coverageState: nullableText(index.coverageState),
     robotsTxtState: nullableText(index.robotsTxtState),
-    indexingAllowed: nullableText(index.indexingAllowed),
     pageFetchState: nullableText(index.pageFetchState),
     googleCanonical: nullableText(index.googleCanonical),
     userCanonical: nullableText(index.userCanonical),
@@ -533,7 +531,6 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
           indexingState: null,
           coverageState: null,
           robotsTxtState: null,
-          indexingAllowed: null,
           pageFetchState: null,
           googleCanonical: null,
           userCanonical: null,
