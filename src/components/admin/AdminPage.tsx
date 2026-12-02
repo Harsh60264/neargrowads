@@ -427,7 +427,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
 
   useEffect(() => {
     if (!session?.authenticated || sessionExpired || protectionRateLimited ||
-      deliveryTeamOverviewAccessDenied || !canViewDeliveryTeam) {
+      deliveryTeamOverviewAccessDenied || !canViewDeliveryTeam || section === 'deliveryTeam') {
       setDeliveryTeamOverview(null);
       if (!protectionRateLimited) setDeliveryTeamOverviewError('');
       return;
@@ -445,17 +445,21 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           signal: controller.signal,
         });
         if (response.status === 401) {
+          controller.abort();
+          if (timer !== undefined) window.clearInterval(timer);
           setSessionExpired(true);
           broadcastAdminSessionEvent('expired');
           return;
         }
         if (response.status === 403) {
+          controller.abort();
           setDeliveryTeamOverviewAccessDenied(true);
           setDeliveryTeamOverviewError('Your account does not have permission to access Delivery Team data.');
           if (timer !== undefined) window.clearInterval(timer);
           return;
         }
         if (response.status === 429) {
+          controller.abort();
           setDeliveryTeamOverviewError('Delivery Team requests are temporarily rate-limited.');
           if (timer !== undefined) window.clearInterval(timer);
           handleProtectionRateLimited(retryAfterSeconds(response.headers.get('Retry-After')));
@@ -485,7 +489,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       controller.abort();
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [session?.authenticated, sessionExpired, protectionRateLimited, deliveryTeamOverviewAccessDenied, canViewDeliveryTeam, handleProtectionRateLimited]);
+  }, [session?.authenticated, sessionExpired, protectionRateLimited, deliveryTeamOverviewAccessDenied, canViewDeliveryTeam, handleProtectionRateLimited, section]);
 
   useEffect(() => {
     if (!session?.authenticated || sessionExpired || leadsAccessDenied || !canViewLeads || section !== 'leads') return;

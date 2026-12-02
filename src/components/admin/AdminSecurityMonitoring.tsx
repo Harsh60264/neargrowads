@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, CheckCircle2, Clock3, LoaderCircle, LockKeyhol
 import { DEFAULT_SECURITY_RULES, type SecurityRuleSettings } from '../../../server/securityMonitoring';
 
 type Severity = 'low' | 'medium' | 'high' | 'critical';
+type SourceRiskLevel = Severity | 'under_review';
 type AlertStatus = 'new' | 'investigating' | 'monitoring' | 'mitigated' | 'resolved' | 'false_positive';
 type SecurityTab = 'overview' | 'events' | 'ip-intelligence' | 'blocked-ips' | 'incidents' | 'alerts' | 'settings' | 'audit-logs';
 
@@ -143,7 +144,14 @@ interface IpIntelligenceSource {
   blockedRequests: number;
   firstSeenAt: string;
   lastSeenAt: string;
-  riskLevel: Severity;
+  riskLevel: SourceRiskLevel;
+  originalRiskLevel: Severity;
+  classificationReason: string;
+  supportingEvidence: string[];
+  confidence: 'low';
+  automaticallyClassified: true;
+  administratorReviewed: false;
+  sourceIdentity: 'masked_network' | 'pseudonymous_source' | 'unknown';
   endpoints: string[];
   methods: string[];
   statusCodes: number[];
@@ -171,6 +179,10 @@ const severityStyle: Record<Severity, string> = {
   medium: 'bg-amber-500/15 text-amber-300',
   high: 'bg-orange-500/15 text-orange-300',
   critical: 'bg-rose-500/15 text-rose-300',
+};
+const sourceRiskStyle: Record<SourceRiskLevel, string> = {
+  ...severityStyle,
+  under_review: 'bg-slate-500/20 text-slate-200',
 };
 
 function dateTime(value: string): string {
@@ -226,7 +238,13 @@ function isIpIntelligenceSource(value: unknown): value is IpIntelligenceSource {
     Number.isSafeInteger(source.blockedRequests) && Number(source.blockedRequests) >= 0 &&
     typeof source.firstSeenAt === 'string' && Number.isFinite(Date.parse(source.firstSeenAt)) &&
     typeof source.lastSeenAt === 'string' && Number.isFinite(Date.parse(source.lastSeenAt)) &&
-    ['low', 'medium', 'high', 'critical'].includes(String(source.riskLevel)) &&
+    ['low', 'medium', 'high', 'critical', 'under_review'].includes(String(source.riskLevel)) &&
+    ['low', 'medium', 'high', 'critical'].includes(String(source.originalRiskLevel)) &&
+    typeof source.classificationReason === 'string' &&
+    Array.isArray(source.supportingEvidence) && source.supportingEvidence.every((entry) => typeof entry === 'string') &&
+    source.confidence === 'low' && source.automaticallyClassified === true &&
+    source.administratorReviewed === false &&
+    ['masked_network', 'pseudonymous_source', 'unknown'].includes(String(source.sourceIdentity)) &&
     Array.isArray(source.endpoints) && source.endpoints.every((entry) => typeof entry === 'string') &&
     Array.isArray(source.methods) && source.methods.every((entry) => typeof entry === 'string') &&
     Array.isArray(source.statusCodes) && source.statusCodes.every((entry) => Number.isInteger(entry)) &&
@@ -658,7 +676,7 @@ export function AdminSecurityMonitoring({
       setError('The permanent-block review reason must be between 3 and 300 characters.');
       return;
     }
-    if (!window.confirm(`Permanently block exact source ${sourceHash.slice(0, 12)}…? This will not block a subnet. You can unblock it later.`)) return;
+    if (!window.confirm(`Permanently block exact source IP ${sourceHash.slice(0, 12)}…? This may affect other users sharing that IP, but will not block the displayed subnet. You can unblock it later.`)) return;
     setBusySource(sourceHash);
     setError('');
     setNotice('');
@@ -730,7 +748,7 @@ export function AdminSecurityMonitoring({
     { label: 'Currently Blocked IPs', detail: 'Active exact-source blocks', value: counters?.currentlyBlockedIps, icon: LockKeyhole, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Failed Authentication', detail: rangeLabel, value: counters?.failedLogins, icon: UsersRound, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'High Severity Events', detail: rangeLabel, value: counters?.highSeverityEvents, icon: AlertTriangle, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
-    { label: 'Critical Security Alerts', detail: 'Unresolved · selected range', value: counters?.criticalAlerts, icon: ShieldAlert, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Recorded Critical Alerts', detail: `Stored severity includes unreviewed unauthorized bursts · ${rangeLabel}`, value: counters?.criticalAlerts, icon: ShieldAlert, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Events in Last 24 Hours', detail: 'Rolling 24 hours', value: counters?.eventsLast24Hours, icon: Clock3, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
   ];
   const devices = [
@@ -1038,7 +1056,7 @@ export function AdminSecurityMonitoring({
 
       <section id="security-panel-ip-intelligence" className={`${panel} smc-tab-panel`} role="tabpanel" aria-labelledby="security-tab-ip-intelligence" hidden={activeTab !== 'ip-intelligence'}>
         <div className="smc-section-heading">
-          <div><h3 className="smc-title">IP Intelligence</h3><p className="smc-muted">Pseudonymous source profiles from observed unauthorized API events · approximate location only · no external lookups.</p></div>
+          <div><h3 className="smc-title">IP Intelligence</h3><p className="smc-muted">Raw unauthorized API events remain counted. Masked /24 profiles can represent multiple people and do not identify an individual.</p></div>
           <button type="button" onClick={() => void loadIpIntelligence()} disabled={ipLoading} className="smc-button smc-button--subtle">
             <RefreshCw className={ipLoading ? 'animate-spin' : ''} /> Refresh
           </button>
@@ -1049,10 +1067,17 @@ export function AdminSecurityMonitoring({
           {(ipIntelligence?.sources || []).map((source) => (
             <details key={source.sourceHash} className="smc-threat-source">
               <summary>
-                <span>{source.maskedSourceIp || `Source ${source.sourceHash.slice(0, 12)}…`} · {source.maskedSourceIp?.includes(':') ? 'IPv6' : source.maskedSourceIp?.includes('.') ? 'IPv4' : 'IP version unavailable'}</span>
-                <strong className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${severityStyle[source.riskLevel]}`}>{source.riskLevel} risk · {source.unauthorizedRequests} unauthorized</strong>
+                <span>{source.maskedSourceIp || `Source ${source.sourceHash.slice(0, 12)}…`} · {source.sourceIdentity === 'masked_network' ? 'masked network profile' : 'pseudonymous source'}</span>
+                <strong className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${sourceRiskStyle[source.riskLevel]}`}>{source.riskLevel.replaceAll('_', ' ')} · {source.unauthorizedRequests} raw 401/403</strong>
               </summary>
               <dl className="smc-threat-grid">
+                <div><dt>Derived classification</dt><dd>{source.riskLevel.replaceAll('_', ' ')} · {source.confidence} confidence · {source.automaticallyClassified ? 'automatic' : 'manual'} · {source.administratorReviewed ? 'administrator reviewed' : 'not reviewed'}</dd></div>
+                <div><dt>Classification reason</dt><dd>{source.classificationReason}</dd></div>
+                <div><dt>Supporting evidence</dt><dd>{source.supportingEvidence.join(' · ')}</dd></div>
+                <div><dt>Original recorded severity</dt><dd>{source.originalRiskLevel}</dd></div>
+                <div><dt>Source identity</dt><dd>{source.sourceIdentity === 'masked_network'
+                  ? 'Masked network display; this profile may aggregate multiple users sharing a source IP or network.'
+                  : 'Pseudonymous source; no individual identity is established.'}</dd></div>
                 <div><dt>Observed security events</dt><dd>{source.observedUnauthorizedEvents}</dd></div>
                 <div><dt>Unauthorized requests</dt><dd>{source.unauthorizedRequests}</dd></div>
                 <div><dt>Blocked requests</dt><dd>{source.blockedRequests}</dd></div>
@@ -1066,7 +1091,7 @@ export function AdminSecurityMonitoring({
                 <div><dt>Hosting / proxy / VPN indicators</dt><dd>Not Available · no verified intelligence source configured</dd></div>
                 <div><dt>Current block</dt><dd>{source.block ? `${source.block.mode} · ${source.block.reason} · ${source.block.expiresAt ? dateTime(source.block.expiresAt) : 'no expiry'}` : 'Not blocked'}</dd></div>
                 <div><dt>Allowlist</dt><dd>{source.allowlisted ? `Allowlisted for automatic blocks only · ${source.allowlistReason || 'Reason unavailable'}` : 'Not allowlisted'}</dd></div>
-                <div><dt>Exact address visibility</dt><dd>Masked in this profile. Exact source reveal is owner-only, audited, and retained for up to 7 days in Security Events.</dd></div>
+                <div><dt>Exact address visibility</dt><dd>Masked in this profile. Exact source reveal is owner-only, audited, and retained for up to 7 days in Security Events. A masked /24 is not an individual IP.</dd></div>
               </dl>
               {isPrimaryOwner && <div className="smc-source-actions">
                 <select value={blockDurationMinutes} onChange={(event) => setBlockDurationMinutes(Number(event.target.value))} className={input} aria-label={`Temporary block duration for ${source.sourceHash.slice(0, 12)}`}>
@@ -1074,7 +1099,7 @@ export function AdminSecurityMonitoring({
                 </select>
                 {source.block
                   ? <button type="button" disabled={busySource === source.sourceHash} onClick={() => void unblockSource(source.sourceHash)} className="smc-button smc-button--subtle">Unblock</button>
-                  : <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Block IP</button>}
+                  : <button type="button" disabled={busySource === source.sourceHash} onClick={() => void blockSource(source.sourceHash, blockDurationMinutes)} className="smc-button smc-button--resolve">Block exact source IP</button>}
                 <button type="button" disabled={busySource === source.sourceHash || Boolean(source.block)} onClick={() => void permanentlyBlockSource(source.sourceHash)} className="smc-button smc-button--resolve">Permanent block…</button>
                 <button type="button" disabled={busySource === source.sourceHash} onClick={() => void updateSourceAllowlist(source.sourceHash, source.allowlisted ? 'remove' : 'add')} className="smc-button smc-button--subtle">{source.allowlisted ? 'Remove allowlist' : 'Add to allowlist'}</button>
                 {source.block?.mode === 'permanent' && <p className="smc-muted">Permanent block active. Remove it before creating a temporary block.</p>}
@@ -1248,11 +1273,20 @@ export function AdminSecurityMonitoring({
           </label>
         </div>
         <div className="smc-alert-list">
-          {(data?.alerts || []).map((alert) => (
+          {(data?.alerts || []).map((alert) => {
+            const isVolumeOnlyUnauthorizedAlert = alert.rule_id === 'unauthorized_request_burst'
+              || alert.rule_id === 'excessive_unauthorized_requests';
+
+            return (
             <article key={alert.id} className="smc-alert-card">
               <div className="smc-alert-copy">
-                <div className="smc-alert-heading"><h4 className="smc-title">{alert.title}</h4><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${severityStyle[alert.severity]}`}>{alert.severity}</span><span className="smc-status-pill">{alert.status}</span></div>
+                <div className="smc-alert-heading"><h4 className="smc-title">{alert.title}</h4>{isVolumeOnlyUnauthorizedAlert
+                  ? <span className="rounded-full bg-slate-500/20 px-2 py-0.5 text-[9px] font-bold uppercase text-slate-200">Under Review</span>
+                  : <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${severityStyle[alert.severity]}`}>{alert.severity}</span>}<span className="smc-status-pill">{alert.status}</span></div>
                 <p className="smc-alert-summary">{alert.summary}</p>
+                {isVolumeOnlyUnauthorizedAlert && <p className="smc-muted smc-alert-meta">
+                  Automatic classification · low confidence · administrator review required · recorded severity: {alert.severity}. Raw request events and counts are unchanged.
+                </p>}
                 <p className="smc-muted smc-alert-meta">First seen {dateTime(alert.first_seen_at)} · Last seen {dateTime(alert.last_seen_at)} · {alert.event_ids.length} linked event(s)</p>
                 {isPrimaryOwner && alert.investigation_notes?.map((entry, index) => (
                   <p key={`${alert.id}-note-${index}`} className="smc-muted smc-alert-meta">
@@ -1282,7 +1316,8 @@ export function AdminSecurityMonitoring({
                 <button type="button" disabled={busyAlert === alert.id} onClick={() => void updateAlert(alert, 'resolved')} className="smc-button smc-button--resolve">Resolve</button>
               </div>}
             </article>
-          ))}
+            );
+          })}
           {data && !data.alerts.length && <p className="smc-empty-state"><CheckCircle2 aria-hidden="true" />No alert indicators match this filter.</p>}
           {!data && !loading && error && <p className="smc-empty-state">Suspicious activity indicators are unavailable. Retry after resolving the data-loading error.</p>}
         </div>
@@ -1347,12 +1382,17 @@ export function AdminSecurityMonitoring({
           <table className="smc-table">
             <thead><tr><th>Event ID</th><th>Category</th><th>Severity</th><th>Endpoint / status</th><th>Detection reason / action</th><th>Actor</th><th>Time</th></tr></thead>
             <tbody>
-              {(data?.events || []).map((event) => (
+              {(data?.events || []).map((event) => {
+                const isUnauthorizedFailure = event.eventType === 'api.unauthorized'
+                  && (event.statusCode === 401 || event.statusCode === 403);
+                const displayedSeverity = isUnauthorizedFailure ? 'Under Review' : event.severity;
+
+                return (
                 <Fragment key={event.id}>
                   <tr key={event.id}>
                     <td className="smc-event-name" title={event.id}>{event.id.slice(0, 8)}…</td>
                     <td>{event.eventType.replaceAll('.', ' ')}</td>
-                    <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[event.severity]}`}>{event.severity}</span></td>
+                    <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${isUnauthorizedFailure ? 'bg-slate-500/20 text-slate-200' : severityStyle[event.severity]}`}>{displayedSeverity}</span></td>
                     <td>{event.route || '—'}{event.statusCode ? ` · HTTP ${event.statusCode}` : ''}</td>
                     <td>{String(event.details.detectionReason || event.details.reason || event.details.enforcementAction || 'Observed event; no classification reason recorded')}</td>
                     <td className="smc-actor">{event.actorId ? `${event.actorId.slice(0, 8)}…` : 'Unauthenticated'}</td>
@@ -1388,6 +1428,7 @@ export function AdminSecurityMonitoring({
                             <div><dt>Device / browser / OS</dt><dd>{`${String(event.details.deviceType || 'Unknown')} · ${String(event.details.browser || 'Unknown')} · ${String(event.details.operatingSystem || 'Unknown')}`}</dd></div>
                             <div><dt>Suspected automated traffic</dt><dd>{event.details.suspectedAutomatedTraffic === true ? 'Yes' : event.details.suspectedAutomatedTraffic === false ? 'No' : 'Unconfirmed'}</dd></div>
                             <div><dt>Threat classification</dt><dd>{event.statusCode === 401 ? 'Unauthorized session/request; not confirmed attack' : event.statusCode === 403 ? 'Restricted access denial; not confirmed attack' : event.statusCode === 429 ? 'Rate-limited unauthorized request; not confirmed attack' : 'Suspicious indicator; unconfirmed'}</dd></div>
+                            {(event.statusCode === 401 || event.statusCode === 403) && <div><dt>Risk review</dt><dd>Under Review · low confidence · automatically classified · not administrator reviewed. Recorded severity: {event.severity}.</dd></div>}
                             <div><dt>Current protection status</dt><dd>{!protection
                               ? 'Unavailable'
                               : protection.blocks.some((block) => block.source_hash === event.details.sourceHash)
@@ -1407,7 +1448,8 @@ export function AdminSecurityMonitoring({
                     </tr>
                   )}
                 </Fragment>
-              ))}
+                );
+              })}
               {data && !data.events.length && <tr><td colSpan={7} className="smc-table-empty">No security events recorded for this period and filter.</td></tr>}
               {!data && !loading && error && <tr><td colSpan={7} className="smc-table-empty">Security events are unavailable. Retry after resolving the data-loading error.</td></tr>}
             </tbody>

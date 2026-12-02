@@ -178,6 +178,7 @@ import {
 } from './server/leadExport';
 import {
   canAccessSecurityMonitoring,
+  assessUnauthorizedSourceRisk,
   detectSecurityIndicators,
   normalizeSecuritySourceIp,
   sanitizeSecurityDetails,
@@ -12644,6 +12645,32 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         !Array.isArray(row.sources)) {
         throw new Error('The IP intelligence response was incomplete.');
       }
+      const sources = row.sources.map((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw new Error('The IP intelligence source profile was incomplete.');
+        }
+        const source = entry as Record<string, unknown>;
+        if (!Number.isSafeInteger(source.unauthorizedRequests) || Number(source.unauthorizedRequests) < 0 ||
+          !Number.isSafeInteger(source.blockedRequests) || Number(source.blockedRequests) < 0 ||
+          !Array.isArray(source.endpoints) || !source.endpoints.every((value) => typeof value === 'string') ||
+          !Array.isArray(source.statusCodes) || !source.statusCodes.every((value) => Number.isInteger(value)) ||
+          !(source.maskedSourceIp === null || typeof source.maskedSourceIp === 'string') ||
+          !(source.sourceHash === null || typeof source.sourceHash === 'string')) {
+          throw new Error('The IP intelligence source profile was incomplete.');
+        }
+        return {
+          ...source,
+          originalRiskLevel: source.riskLevel,
+          ...assessUnauthorizedSourceRisk({
+            unauthorizedRequests: Number(source.unauthorizedRequests),
+            blockedRequests: Number(source.blockedRequests),
+            endpoints: source.endpoints,
+            statusCodes: source.statusCodes,
+            maskedSourceIp: source.maskedSourceIp,
+            sourceHash: source.sourceHash,
+          }),
+        };
+      });
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         rangeStart: range.start,
@@ -12651,7 +12678,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         page,
         pageSize,
         total: row.total_sources,
-        sources: row.sources,
+        sources,
       });
     } catch (error) {
       console.error('[NearGrow Ads] Security IP intelligence query failed.', {

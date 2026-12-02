@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   DEFAULT_SECURITY_RULES,
+  assessUnauthorizedSourceRisk,
   canAccessSecurityMonitoring,
   detectSecurityIndicators,
   normalizeSecuritySourceIp,
@@ -67,6 +68,26 @@ test('validates and canonicalizes IPv4 and IPv6 source addresses', () => {
   assert.equal(normalizeSecuritySourceIp('203.0.113.999'), undefined);
   assert.equal(normalizeSecuritySourceIp('2001:db8::gg'), undefined);
   assert.equal(normalizeSecuritySourceIp('fe80::1%eth0'), undefined);
+});
+
+test('keeps masked source aggregates under review without treating request volume as identity evidence', () => {
+  const assessment = assessUnauthorizedSourceRisk({
+    unauthorizedRequests: 3671,
+    blockedRequests: 0,
+    endpoints: ['delivery-team', 'delivery-team-campaigns'],
+    statusCodes: [401, 403],
+    maskedSourceIp: '203.0.113.0/24',
+    sourceHash: 'opaque-source',
+  });
+
+  assert.equal(assessment.riskLevel, 'under_review');
+  assert.equal(assessment.confidence, 'low');
+  assert.equal(assessment.sourceIdentity, 'masked_network');
+  assert.equal(assessment.automaticallyClassified, true);
+  assert.equal(assessment.administratorReviewed, false);
+  assert.match(assessment.classificationReason, /do not establish malicious intent/);
+  assert.match(assessment.supportingEvidence[0], /3671 raw HTTP 401\/403 responses/);
+  assert.match(assessment.supportingEvidence.at(-1) || '', /may represent multiple users/);
 });
 
 test('preserves bounded protection-store diagnostics without provider messages or secrets', () => {
@@ -137,10 +158,10 @@ test('raises severity only as thresholds increase and groups failed attempts by 
   const results = detectSecurityIndicators(failed, DEFAULT_SECURITY_RULES, now);
   assert.equal(results.length, 1);
   assert.equal(results[0].ruleId, 'repeated_failed_login_source');
-  assert.equal(results[0].severity, 'critical');
+  assert.equal(results[0].severity, 'high');
 });
 
-test('classifies unauthorized bursts as warning, high, and critical at configured thresholds', () => {
+test('classifies unauthorized volume without automation corroboration as under review, not critical', () => {
   const warning = Array.from({ length: 10 }, (_, index) => event({
     eventType: 'api.unauthorized',
     subjectHash: 'burst-source',
@@ -167,8 +188,20 @@ test('classifies unauthorized bursts as warning, high, and critical at configure
     subjectHash: 'burst-source',
     occurredAt: new Date(now - (49 - index) * 5_000).toISOString(),
   }));
-  assert.equal(detectSecurityIndicators(critical, DEFAULT_SECURITY_RULES, now).some((result) => result.severity === 'critical'), true);
-  assert.equal(detectSecurityIndicators(critical.slice(0, 49), DEFAULT_SECURITY_RULES, now)
+  const volumeOnly = detectSecurityIndicators(critical, DEFAULT_SECURITY_RULES, now);
+  assert.equal(volumeOnly.some((result) => result.ruleId === 'unauthorized_request_burst' && result.severity === 'high'), true);
+  assert.equal(volumeOnly.some((result) => result.severity === 'critical'), false);
+
+  const corroborated = critical.map((entry, index) => ({
+    ...entry,
+    route: `delivery-team-${index % 3}`,
+    details: { suspectedAutomatedTraffic: true },
+  }));
+  const corroboratedIndicators = detectSecurityIndicators(corroborated, DEFAULT_SECURITY_RULES, now)
+    .filter((result) => result.ruleId === 'unauthorized_request_burst');
+  assert.equal(corroboratedIndicators.length, 1);
+  assert.equal(corroboratedIndicators[0].severity, 'critical');
+  assert.equal(detectSecurityIndicators(corroborated.slice(0, 49), DEFAULT_SECURITY_RULES, now)
     .some((result) => result.severity === 'critical'), false);
 });
 

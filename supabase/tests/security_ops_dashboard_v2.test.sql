@@ -8,6 +8,7 @@ declare
   v_source_manual text := repeat('c', 64);
   v_source_monitor text := repeat('d', 64);
   v_source_duration text := repeat('e', 64);
+  v_source_volume_only text := repeat('f', 64);
   v_event_id uuid := gen_random_uuid();
   v_alert_id uuid := gen_random_uuid();
   v_result jsonb;
@@ -55,6 +56,30 @@ begin
     where source_hash = v_source_monitor and active
   ) then
     raise exception 'Monitor-only mode created an automatic source block';
+  end if;
+  if v_outcome.severity <> 'critical' then
+    raise exception 'Corroborated automated activity across distinct endpoints was not classified as critical';
+  end if;
+
+  perform public.consume_security_rate_limit(
+    v_source_volume_only, 'admin-leads', '/api/admin/leads', 'GET',
+    '203.0.115.0/24', null, null, null, null, 'browser-agent', 'desktop', 'Chrome', 'Windows', false, gen_random_uuid()
+  );
+  perform public.consume_security_rate_limit(
+    v_source_volume_only, 'admin-users', '/api/admin/users', 'GET',
+    '203.0.115.0/24', null, null, null, null, 'browser-agent', 'desktop', 'Chrome', 'Windows', false, gen_random_uuid()
+  );
+  select * into v_outcome from public.consume_security_rate_limit(
+    v_source_volume_only, 'admin-settings', '/api/admin/settings', 'GET',
+    '203.0.115.0/24', null, null, null, null, 'browser-agent', 'desktop', 'Chrome', 'Windows', false, gen_random_uuid()
+  );
+  if v_outcome.severity <> 'high' or exists (
+    select 1 from public.security_events
+    where subject_hash = v_source_volume_only
+      and event_type = 'api.unauthorized'
+      and severity = 'critical'
+  ) then
+    raise exception 'Request volume without automation corroboration was classified as critical';
   end if;
 
   update public.security_detection_rules

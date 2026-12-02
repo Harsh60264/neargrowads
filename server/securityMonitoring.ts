@@ -142,6 +142,48 @@ export interface SecurityIndicator {
   lastSeenAt: string;
 }
 
+export interface SecuritySourceRiskAssessment {
+  riskLevel: 'under_review';
+  classificationReason: string;
+  supportingEvidence: string[];
+  confidence: 'low';
+  automaticallyClassified: true;
+  administratorReviewed: false;
+  sourceIdentity: 'masked_network' | 'pseudonymous_source' | 'unknown';
+}
+
+export function assessUnauthorizedSourceRisk(source: {
+  unauthorizedRequests: number;
+  blockedRequests: number;
+  endpoints: readonly string[];
+  statusCodes: readonly number[];
+  maskedSourceIp?: string | null;
+  sourceHash?: string | null;
+}): SecuritySourceRiskAssessment {
+  const identity = source.maskedSourceIp
+    ? 'masked_network'
+    : source.sourceHash
+      ? 'pseudonymous_source'
+      : 'unknown';
+  return {
+    riskLevel: 'under_review',
+    classificationReason: 'Raw unauthorized responses and a masked source profile do not establish malicious intent or identify an individual.',
+    supportingEvidence: [
+      `${source.unauthorizedRequests} raw HTTP 401/403 responses`,
+      `Observed status codes: ${source.statusCodes.length ? source.statusCodes.join(', ') : 'unavailable'}`,
+      `${source.endpoints.length} distinct endpoint(s) observed`,
+      `${source.blockedRequests} HTTP 429 responses`,
+      identity === 'masked_network'
+        ? 'Displayed subnet is a masked network profile and may represent multiple users.'
+        : 'Source identity is pseudonymous; an individual has not been verified.',
+    ],
+    confidence: 'low',
+    automaticallyClassified: true,
+    administratorReviewed: false,
+    sourceIdentity: identity,
+  };
+}
+
 export function shouldNotifySecurityIndicator(
   alert: Pick<SecurityIndicator, 'ruleId' | 'severity'>,
   rules: SecurityRuleSettings,
@@ -363,7 +405,7 @@ export function detectSecurityIndicators(
     (event) => event.subjectHash || undefined,
   )) {
     if (events.length >= rules.failedLogins) indicators.push(indicator(
-      'repeated_failed_logins', subject, events.length >= rules.failedLogins * 3 ? 'critical' : events.length >= rules.failedLogins * 2 ? 'high' : 'medium',
+      'repeated_failed_logins', subject, events.length >= rules.failedLogins * 2 ? 'high' : 'medium',
       'Repeated authentication failures', `${events.length} failed login attempts for one pseudonymous account identifier in ${rules.windowMinutes} minutes. This is a suspicious indicator, not a confirmed attack.`,
       events,
     ));
@@ -375,58 +417,64 @@ export function detectSecurityIndicators(
     if (events.length >= rules.failedLogins) indicators.push(indicator(
       'repeated_failed_login_source',
       `source:${source}`,
-      events.length >= rules.failedLogins * 3 ? 'critical' : events.length >= rules.failedLogins * 2 ? 'high' : 'medium',
+      events.length >= rules.failedLogins * 2 ? 'high' : 'medium',
       'Repeated sign-in failures from one source',
       `${events.length} failed login attempts from one pseudonymous source in ${rules.windowMinutes} minutes. This may also reflect a shared network or user error.`,
       events,
     ));
   }
 
+  const unauthorizedEvents = recent.filter((event) => event.eventType === 'api.unauthorized');
+  for (const [source, sourceEvents] of groupBy(
+    unauthorizedEvents,
+    (event) => event.subjectHash || event.actorId || undefined,
+  )) {
+    const sourceEventsInFiveMinutes = sourceEvents.filter((event) => eventTime(event) >= now - 5 * 60_000);
+    const sourceEventsInSixtySeconds = sourceEvents.filter((event) => eventTime(event) >= now - 60_000);
+    const distinctEndpoints = new Set(sourceEventsInFiveMinutes.map((event) => event.route).filter(Boolean));
+    const hasAutomationEvidence = sourceEventsInFiveMinutes.some(
+      (event) => event.details?.suspectedAutomatedTraffic === true,
+    );
+    let severity: SecuritySeverity | undefined;
+    let windowLabel = '';
+    let threshold = 0;
+    if (sourceEventsInSixtySeconds.length >= rules.unauthorizedRequests60Seconds) {
+      severity = 'medium';
+      windowLabel = '60 seconds';
+      threshold = rules.unauthorizedRequests60Seconds;
+    }
+    if (sourceEventsInFiveMinutes.length >= rules.unauthorizedRequests5MinutesHigh) {
+      severity = 'high';
+      windowLabel = '5 minutes';
+      threshold = rules.unauthorizedRequests5MinutesHigh;
+    }
+    const corroboratedAutomatedBurst = hasAutomationEvidence && distinctEndpoints.size >= 3;
+    if (sourceEventsInFiveMinutes.length >= rules.unauthorizedRequests5MinutesCritical && corroboratedAutomatedBurst) {
+      severity = 'critical';
+      windowLabel = '5 minutes';
+      threshold = rules.unauthorizedRequests5MinutesCritical;
+    }
+    if (severity && sourceEventsInFiveMinutes.length) indicators.push(indicator(
+      'unauthorized_request_burst',
+      source,
+      severity,
+      severity === 'critical' ? 'Corroborated automated unauthorized request burst'
+        : severity === 'high' ? 'High-volume unauthorized request activity · under review'
+          : 'Unauthorized request warning',
+      `${sourceEventsInFiveMinutes.length} unauthorized API requests from one pseudonymous source across ${distinctEndpoints.size} distinct endpoint(s) in 5 minutes; ${sourceEventsInSixtySeconds.length} occurred in 60 seconds. ${corroboratedAutomatedBurst ? 'An automated user-agent signal was also observed.' : 'Volume alone is insufficient to confirm malicious activity.'} Threshold: ${threshold} in ${windowLabel}.`,
+      sourceEventsInFiveMinutes,
+    ));
+  }
+
   for (const [subject, events] of groupBy(
-    recent.filter((event) => event.eventType === 'api.unauthorized'),
+    unauthorizedEvents.filter((event) => event.statusCode === 403),
     (event) => {
       const source = event.subjectHash || event.actorId;
       return source ? `${source}:${event.route || 'unknown'}` : undefined;
     },
   )) {
-    const fiveMinuteEvents = events.filter((event) => eventTime(event) >= now - 5 * 60_000);
-    const sixtySecondEvents = events.filter((event) => eventTime(event) >= now - 60_000);
-    let severity: SecuritySeverity | undefined;
-    let windowLabel = '';
-    let threshold = 0;
-    if (sixtySecondEvents.length >= rules.unauthorizedRequests60Seconds) {
-      severity = 'medium';
-      windowLabel = '60 seconds';
-      threshold = rules.unauthorizedRequests60Seconds;
-    }
-    if (fiveMinuteEvents.length >= rules.unauthorizedRequests5MinutesHigh) {
-      severity = 'high';
-      windowLabel = '5 minutes';
-      threshold = rules.unauthorizedRequests5MinutesHigh;
-    }
-    if (fiveMinuteEvents.length >= rules.unauthorizedRequests5MinutesCritical) {
-      severity = 'critical';
-      windowLabel = '5 minutes';
-      threshold = rules.unauthorizedRequests5MinutesCritical;
-    }
-    if (severity) indicators.push(indicator(
-      'unauthorized_request_burst',
-      subject,
-      severity,
-      severity === 'critical' ? 'Critical unauthorized request burst'
-        : severity === 'high' ? 'High-risk unauthorized request burst'
-          : 'Unauthorized request warning',
-      `${fiveMinuteEvents.length} unauthorized API requests from one pseudonymous source in 5 minutes; ${sixtySecondEvents.length} occurred in 60 seconds. Threshold: ${threshold} in ${windowLabel}. This may reflect an expired session or misconfigured client, not a confirmed attack.`,
-      fiveMinuteEvents.length ? fiveMinuteEvents : sixtySecondEvents,
-    ));
-  }
-
-  for (const [subject, events] of groupBy(
-    recent.filter((event) => event.eventType === 'api.unauthorized' && event.statusCode === 403),
-    (event) => `${event.subjectHash || event.actorId || 'unknown'}:${event.route || 'unknown'}`,
-  )) {
     if (events.length >= rules.restrictedDenials) indicators.push(indicator(
-      'repeated_restricted_access_denials', subject, events.length >= rules.restrictedDenials * 3 ? 'critical' : events.length >= rules.restrictedDenials * 2 ? 'high' : 'medium',
+      'repeated_restricted_access_denials', subject, events.length >= rules.restrictedDenials * 2 ? 'high' : 'medium',
       'Repeated restricted-module denials', `${events.length} access denials for the same module in ${rules.windowMinutes} minutes. This is a suspicious indicator, not a confirmed attack.`,
       events,
     ));
@@ -437,7 +485,7 @@ export function detectSecurityIndicators(
     Number(candidate.details?.recordCount) >= rules.bulkLeadExportRecords)) {
     indicators.push(indicator(
       'unusual_bulk_lead_export', event.id,
-      Number(event.details?.recordCount) >= rules.bulkLeadExportRecords * 5 ? 'critical' : 'high',
+      'high',
       'Unusually large lead export', `A single export included ${Number(event.details?.recordCount)} records, meeting the configured ${rules.bulkLeadExportRecords}-record threshold.`,
       [event],
     ));

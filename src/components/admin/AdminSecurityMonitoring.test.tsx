@@ -22,7 +22,7 @@ test('security monitoring renders the operational metrics and responsive dashboa
     'Unique Suspicious IPs',
     'Currently Blocked IPs',
     'High Severity Events',
-    'Critical Security Alerts',
+    'Recorded Critical Alerts',
     'Events in Last 24 Hours',
     'Security Event Timeline',
     'Most-Viewed Active Pages',
@@ -35,6 +35,7 @@ test('security monitoring renders the operational metrics and responsive dashboa
   }
 
   assert.equal((markup.match(/class="smc-metric-card/g) || []).length, 10);
+  assert.match(markup, /Recorded Critical Alerts/);
   assert.match(markup, /role="img" aria-label="Daily security event counts/);
   assert.match(markup, /Restore Defaults/);
   assert.match(source, /Save detection rules/);
@@ -85,6 +86,8 @@ test('existing refresh, filters, detection-rule saves, alert permissions, and al
 });
 
 test('unauthorized event rows expose sanitized expandable threat details', () => {
+  assert.match(source, /event\.eventType === 'api\.unauthorized'[\s\S]*event\.statusCode === 401 \|\| event\.statusCode === 403/);
+  assert.match(source, /displayedSeverity = isUnauthorizedFailure \? 'Under Review' : event\.severity/);
   assert.match(source, /<details className="smc-threat-details"/);
   assert.match(source, /Masked source/);
   assert.match(source, /Approximate location/);
@@ -95,6 +98,12 @@ test('unauthorized event rows expose sanitized expandable threat details', () =>
   assert.doesNotMatch(source, /event\.details\.sourceIp/);
   assert.match(source, /smc-history-disclosure/);
   assert.doesNotMatch(source, /Bearer\s+[A-Za-z0-9]|password\s*:|cookie\s*:/i);
+});
+
+test('historical volume-only unauthorized alerts retain recorded severity under review', () => {
+  assert.match(source, /alert\.rule_id === 'unauthorized_request_burst'\s*\|\|\s*alert\.rule_id === 'excessive_unauthorized_requests'/);
+  assert.match(source, /isVolumeOnlyUnauthorizedAlert\s*\?\s*<span[\s\S]*?>Under Review<\/span>/);
+  assert.match(source, /isVolumeOnlyUnauthorizedAlert && <p[\s\S]*?recorded severity: \{alert\.severity\}/);
 });
 
 test('renders live source, geographic, endpoint, and monitoring-only protection sections', () => {
@@ -115,6 +124,14 @@ test('threat source endpoints render masked metadata and preserve unavailable ne
   assert.match(source, /Masked source/);
   assert.match(source, /Network provider \/ ASN/);
   assert.match(source, /source\.networkProvider, source\.asn/);
+  assert.match(source, /source\.riskLevel\.replaceAll\('_', ' '\)/);
+  assert.match(source, /Classification reason/);
+  assert.match(source, /Supporting evidence/);
+  assert.match(source, /masked network profile/);
+  assert.match(source, /Block exact source IP/);
+  assert.match(source, /may affect other users sharing that IP/);
+  assert.match(source, /Automatic classification · low confidence · administrator review required · recorded severity/);
+  assert.match(source, /Under Review · low confidence · automatically classified/);
   assert.match(source, /Temporary block/);
   assert.match(styles, /\.smc-endpoint-list code \{\s*min-width: 0;\s*flex: 1 1 auto;\s*overflow-wrap: anywhere/);
 });

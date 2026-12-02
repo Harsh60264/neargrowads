@@ -21,4 +21,6 @@ test('protected admin overview and lead polling stop after expired sessions', ()
   assert.match(adminPageSource, /sessionExpired[\s\S]*canViewDeliveryTeam/);
   assert.match(adminPageSource, /sessionExpired[\s\S]*canViewLeads/);
   assert.match(adminPageSource, /if \(!data\.authenticated\)[\s\S]*broadcastAdminSessionEvent\('expired'\)/);
+  assert.match(adminPageSource, /deliveryTeamOverviewAccessDenied \|\| !canViewDeliveryTeam \|\| section === 'deliveryTeam'/);
+  assert.match(adminPageSource, /if \(response\.status === 401\) \{\s*controller\.abort\(\);\s*if \(timer !== undefined\) window\.clearInterval\(timer\);/);
 });
