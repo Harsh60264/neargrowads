@@ -10,6 +10,7 @@ import {
 
 test('configures exact 301 redirects and validates dynamic routes before SPA fallbacks', async () => {
   const config = JSON.parse(await readFile(`${process.cwd()}/vercel.json`, 'utf8')) as {
+    buildCommand: string;
     redirects: {
       source: string;
       destination: string;
@@ -39,7 +40,8 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
     { source: '/catalogue/https-www-neargrowads-com-gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
     { source: '/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
   ]);
-  assert.equal(config.functions['api/handler.ts']?.includeFiles, 'dist/{index.html,server/**}');
+  assert.equal(config.buildCommand, 'npm run build:vercel');
+  assert.equal(config.functions['api/handler.ts']?.includeFiles, 'dist/{app-shell.html,server/**}');
 
   const routes = new Map(config.rewrites.map((rewrite, index) => [rewrite.source, { ...rewrite, index }]));
   assert.equal(routes.get('/')?.destination, '/api/handler?__vercel_original_api_path=/');

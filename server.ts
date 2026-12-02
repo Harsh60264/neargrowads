@@ -6433,6 +6433,10 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
   return { found: metadata.found, html: rendered };
 }
 
+function resolveSsrHtmlShellPath(distPath: string): string {
+  return path.resolve(distPath, process.env.VERCEL === '1' ? 'app-shell.html' : 'index.html');
+}
+
 function isPortAvailable(port: number, host?: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const server = createNetServer();
@@ -7573,7 +7577,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     const profile = await requirePartnerSession(req, res);
     if (!profile) return;
-    if (!isUuid(req.params.handoverId)) {
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.handoverId)) {
       res.status(400).json({ message: 'The stock handover ID is invalid.' });
       return;
     }
@@ -8113,7 +8117,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       notes,
       idempotencyKey,
     } = req.body || {};
-    if (typeof partnerProfileId !== 'string' || !isUuid(partnerProfileId) ||
+    if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
       (assignmentId !== null && assignmentId !== undefined &&
         (typeof assignmentId !== 'string' || !/^[0-9a-f-]{36}$/i.test(assignmentId))) ||
       !['returned', 'damaged'].includes(movementType) ||
@@ -16899,7 +16903,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     if (serverless) {
       const distPath = path.resolve(__dirname, process.env.VERCEL === '1' ? '..' : '.', 'dist');
       app.get([...PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS], createPublicDynamicPageHandler(async (pathname) => {
-        const indexHtml = await fs.readFile(path.resolve(distPath, 'index.html'), 'utf8');
+        const indexHtml = await fs.readFile(resolveSsrHtmlShellPath(distPath), 'utf8');
         return renderInitialPageHtml(pathname, indexHtml);
       }));
     }
@@ -16967,7 +16971,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         return;
       }
       try {
-        const indexHtml = await fs.readFile(path.resolve(distPath, 'index.html'), 'utf8');
+        const indexHtml = await fs.readFile(resolveSsrHtmlShellPath(distPath), 'utf8');
         const result = await renderInitialPageHtml(req.path, indexHtml);
         res.setHeader('Cache-Control', 'no-store');
         res.status(result.found ? 200 : 404).type('html').send(result.html);

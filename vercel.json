@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "crons": [
     {
@@ -91,7 +91,7 @@
   ],
   "functions": {
     "api/handler.ts": {
-      "includeFiles": "dist/{index.html,server/**}"
+      "includeFiles": "dist/{app-shell.html,server/**}"
     }
   },
   "rewrites": [
