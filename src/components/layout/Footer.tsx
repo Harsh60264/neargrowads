@@ -73,9 +73,7 @@ export const Footer: React.FC<FooterProps> = ({
     const destination = siteContent.navigation.find((item) => item.id === id)?.destination;
     return destination && isSafePublicDestination(destination) ? destination : fallback;
   };
-  const [mobileViewport, setMobileViewport] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
-  );
+  const [mobileViewport, setMobileViewport] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
 
   useEffect(() => {
