@@ -1,9 +1,9 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { NeoMascot } from './NeoMascot';
+import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { MascotSettings } from '../../data/siteContent';
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const NeoMascot = React.lazy(() => import('./NeoMascot').then((module) => ({ default: module.NeoMascot })));
 
 export const FloatingAssistant: React.FC<{
   sizeSettings: MascotSettings;
@@ -12,6 +12,36 @@ export const FloatingAssistant: React.FC<{
   onOpenChat: () => void;
 }> = ({ sizeSettings, scrollWithPage, chatOpen, onOpenChat }) => {
   const [isHidden, setIsHidden] = useState(false);
+  const [mascotReady, setMascotReady] = useState(false);
+
+  useEffect(() => {
+    let startTimer: number | undefined;
+    let fallbackTimer: number | undefined;
+    let idleCallback: number | undefined;
+    const startLoading = () => {
+      startTimer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          idleCallback = window.requestIdleCallback(() => {
+            if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+            setMascotReady(true);
+          }, { timeout: 1500 });
+          fallbackTimer = window.setTimeout(() => setMascotReady(true), 1500);
+        } else {
+          setMascotReady(true);
+        }
+      }, 1000);
+    };
+
+    if (document.readyState === 'complete') startLoading();
+    else window.addEventListener('load', startLoading, { once: true });
+
+    return () => {
+      window.removeEventListener('load', startLoading);
+      if (startTimer !== undefined) window.clearTimeout(startTimer);
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      if (idleCallback !== undefined) window.cancelIdleCallback(idleCallback);
+    };
+  }, []);
 
   useClientLayoutEffect(() => {
     try {
@@ -35,12 +65,16 @@ export const FloatingAssistant: React.FC<{
 
   return (
     <>
-      {!isHidden && <NeoMascot
-        sizeSettings={sizeSettings}
-        scrollWithPage={scrollWithPage}
-        chatOpen={chatOpen}
-        onOpenChat={onOpenChat}
-      />}
+      {!isHidden && mascotReady && (
+        <Suspense fallback={null}>
+          <NeoMascot
+            sizeSettings={sizeSettings}
+            scrollWithPage={scrollWithPage}
+            chatOpen={chatOpen}
+            onOpenChat={onOpenChat}
+          />
+        </Suspense>
+      )}
 
       <button
         type="button"

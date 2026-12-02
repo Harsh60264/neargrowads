@@ -21,7 +21,7 @@ const PartnerAuthPage = React.lazy(() => import('./components/partners/PartnerAu
 const PrivacyPolicy = React.lazy(() => import('./components/legal/PrivacyPolicy').then((module) => ({ default: module.PrivacyPolicy })));
 const TermsPage = React.lazy(() => import('./components/legal/TermsPage').then((module) => ({ default: module.TermsPage })));
 const ThankYouPage = React.lazy(() => import('./components/legal/ThankYouPage').then((module) => ({ default: module.ThankYouPage })));
-import { NearGrowMascot } from './components/mascot/NearGrowMascot';
+const NearGrowMascot = React.lazy(() => import('./components/mascot/NearGrowMascot').then((module) => ({ default: module.NearGrowMascot })));
 import { FloatingAssistant } from './components/mascot/FloatingAssistant';
 import { ChatbotWidget } from './components/chat/ChatbotWidget';
 import { normalizeMascotSettings } from './data/mascotSizing';
