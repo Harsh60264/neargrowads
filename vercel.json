@@ -113,15 +113,15 @@
     },
     {
       "source": "/services",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/services"
     },
     {
       "source": "/catalogue",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/catalogue"
     },
     {
       "source": "/blog",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/blog"
     },
     {
       "source": "/partners/localdrop",
@@ -161,39 +161,39 @@
     },
     {
       "source": "/admin",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/admin"
     },
     {
       "source": "/admin/:path*",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/admin/:path*"
     },
     {
       "source": "/work",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/work"
     },
     {
       "source": "/about",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/about"
     },
     {
       "source": "/contact",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/contact"
     },
     {
       "source": "/get-started",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/get-started"
     },
     {
       "source": "/privacy-policy",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/privacy-policy"
     },
     {
       "source": "/terms-and-conditions",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/terms-and-conditions"
     },
     {
       "source": "/thank-you",
-      "destination": "/index.html"
+      "destination": "/api/handler?__vercel_original_api_path=/thank-you"
     }
   ]
 }

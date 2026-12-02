@@ -6197,13 +6197,7 @@ async function resolvePublicPageMetadata(pathname: string): Promise<{
   noindex: boolean;
 }> {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-  const adminPaths = new Set([
-    '/admin', '/admin/login', '/admin/accept-invite', '/admin/password-reset',
-    '/admin/blog', '/admin/blog/new', '/admin/team', '/admin/leads', '/admin/categories',
-    '/admin/content', '/admin/mascot', '/admin/case-studies', '/admin/services',
-    '/admin/settings', '/admin/service-store',
-  ]);
-  if (adminPaths.has(normalized) || /^\/admin\/blog\/[a-z0-9-]+$/.test(normalized)) {
+  if (normalized === '/admin' || normalized.startsWith('/admin/')) {
     return { found: true, title: 'Admin | NearGrow Ads', description: 'Administrative workspace.', image: '', noindex: true };
   }
   if (normalized === '/thank-you') {
@@ -6316,6 +6310,7 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
   rendered = replaceMetaContent(rendered, 'name', 'robots', metadata.noindex ? 'noindex, nofollow' : 'index, follow');
   rendered = replaceMetaContent(rendered, 'property', 'og:title', metadata.title);
   rendered = replaceMetaContent(rendered, 'property', 'og:description', metadata.description);
+  rendered = replaceMetaContent(rendered, 'property', 'og:type', pathname.startsWith('/blog/') ? 'article' : 'website');
   rendered = replaceMetaContent(rendered, 'property', 'og:url', canonicalUrl);
   rendered = replaceMetaContent(rendered, 'property', 'og:image', imageUrl);
   rendered = replaceMetaContent(rendered, 'name', 'twitter:title', metadata.title);

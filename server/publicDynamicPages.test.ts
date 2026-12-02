@@ -42,15 +42,19 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
   assert.equal(config.functions['api/handler.ts']?.includeFiles, 'dist/index.html');
 
   const routes = new Map(config.rewrites.map((rewrite, index) => [rewrite.source, { ...rewrite, index }]));
-  assert.equal(routes.get('/services')?.destination, '/index.html');
-  assert.equal(routes.get('/catalogue')?.destination, '/index.html');
-  assert.equal(routes.get('/blog')?.destination, '/index.html');
+  for (const pathname of [
+    '/services', '/catalogue', '/blog', '/admin', '/work', '/about', '/contact',
+    '/get-started', '/privacy-policy', '/terms-and-conditions', '/thank-you',
+  ]) {
+    assert.equal(routes.get(pathname)?.destination,
+      `/api/handler?__vercel_original_api_path=${pathname}`);
+  }
   assert.equal(routes.get('/api/:path*')?.destination,
     '/api/handler?__vercel_original_api_path=/api/:path*');
   assert.equal(routes.get('/gmb-audit')?.destination,
     '/api/handler?__vercel_original_api_path=/gmb-audit');
-  assert.equal(routes.get('/admin')?.destination, '/index.html');
-  assert.equal(routes.get('/admin/:path*')?.destination, '/index.html');
+  assert.equal(routes.get('/admin/:path*')?.destination,
+    '/api/handler?__vercel_original_api_path=/admin/:path*');
 
   for (const prefix of ['/services', '/catalogue', '/blog']) {
     const rootRoute = routes.get(prefix);
@@ -81,6 +85,19 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
 
 test('matches only routes inside the public dynamic page families', () => {
   for (const pathname of [
+    '/',
+    '/services',
+    '/catalogue',
+    '/work',
+    '/about',
+    '/blog',
+    '/contact',
+    '/get-started',
+    '/privacy-policy',
+    '/terms-and-conditions',
+    '/thank-you',
+    '/admin',
+    '/admin/security-monitoring',
     '/partners/localdrop',
     '/partners/portal-preview',
     '/partners/dashboard',
@@ -95,7 +112,7 @@ test('matches only routes inside the public dynamic page families', () => {
   ]) {
     assert.equal(isPublicDynamicPagePath(pathname), true);
   }
-  for (const pathname of ['/partners', '/partners/other', '/services', '/services/', '/hi', '/admin/slug', '/sitemap.xml']) {
+  for (const pathname of ['/partners', '/partners/other', '/services/', '/hi', '/sitemap.xml']) {
     assert.equal(isPublicDynamicPagePath(pathname), false);
   }
 });
@@ -119,6 +136,19 @@ test('routes all public dynamic families through a status-aware page handler', a
   assert.ok(address && typeof address !== 'string');
 
   for (const pathname of [
+    '/',
+    '/services',
+    '/catalogue',
+    '/work',
+    '/about',
+    '/blog',
+    '/contact',
+    '/get-started',
+    '/privacy-policy',
+    '/terms-and-conditions',
+    '/thank-you',
+    '/admin',
+    '/admin/security-monitoring',
     '/partners/localdrop',
     '/partners/portal-preview',
     '/partners/dashboard',
@@ -135,6 +165,19 @@ test('routes all public dynamic families through a status-aware page handler', a
     assert.match(await response.text(), /id="root"/);
   }
   assert.deepEqual(renderedPaths, [
+    '/',
+    '/services',
+    '/catalogue',
+    '/work',
+    '/about',
+    '/blog',
+    '/contact',
+    '/get-started',
+    '/privacy-policy',
+    '/terms-and-conditions',
+    '/thank-you',
+    '/admin',
+    '/admin/security-monitoring',
     '/partners/localdrop',
     '/partners/portal-preview',
     '/partners/dashboard',

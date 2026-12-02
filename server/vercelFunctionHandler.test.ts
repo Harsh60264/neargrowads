@@ -48,6 +48,19 @@ test('restores the explicit sitemap rewrite path', () => {
 
 test('restores only known public dynamic page families', () => {
   for (const path of [
+    '/',
+    '/services',
+    '/catalogue',
+    '/work',
+    '/about',
+    '/blog',
+    '/contact',
+    '/get-started',
+    '/privacy-policy',
+    '/terms-and-conditions',
+    '/thank-you',
+    '/admin',
+    '/admin/security-monitoring',
     '/partners/portal-preview',
     '/partners/dashboard',
     '/partners/recovery',
@@ -72,17 +85,17 @@ test('does not dispatch requests without an internal API path marker', () => {
   assert.equal(req.url, '/api/handler?filter=published');
 });
 
-test('rejects internal paths outside the API namespace', () => {
+test('rejects internal paths outside API and explicit page rewrites', () => {
   const req = {
-    url: '/api/handler?__vercel_original_api_path=%2Fadmin',
+    url: '/api/handler?__vercel_original_api_path=%2Fprivate',
   };
 
   assert.equal(restoreOriginalApiUrl(req), false);
-  assert.equal(req.url, '/api/handler?__vercel_original_api_path=%2Fadmin');
+  assert.equal(req.url, '/api/handler?__vercel_original_api_path=%2Fprivate');
 });
 
 test('rejects non-public paths passed as dynamic page rewrites', () => {
-  for (const path of ['/hi', '/partners/unknown', '/services', '/services/', '/other/slug', '/services/a?x=1', '/services/a#top']) {
+  for (const path of ['/hi', '/partners/unknown', '/services/', '/other/slug', '/services/a?x=1', '/services/a#top']) {
     const req = { url: `/api/handler?__vercel_original_api_path=${encodeURIComponent(path)}` };
 
     assert.equal(restoreOriginalApiUrl(req), false);

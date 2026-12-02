@@ -4,7 +4,6 @@ import {
   type MarketingAnalyticsConsent as Consent,
   updateGoogleConsent,
 } from '../data/marketingAnalytics';
-import './marketingAnalyticsConsent.css';
 
 interface MarketingAnalyticsConsentProps {
   consent: Consent;
@@ -56,7 +55,7 @@ export function MarketingAnalyticsConsent({
     lastTrackedPath.current = publicPath;
   }, [publicPath, trackingEnabled]);
 
-  if (!enabled || !publicPath || (consent !== null && !settingsOpen)) return null;
+  if (!enabled || !publicPath || !settingsOpen) return null;
 
   const chooseConsent = (choice: Exclude<Consent, null>) => {
     onConsentChange(choice);
@@ -89,7 +88,7 @@ export function MarketingAnalyticsConsent({
         </h2>
         <p id="analytics-consent-description" className={`mt-1 text-xs leading-relaxed text-[var(--brand-text-muted)] ${settingsOpen ? '' : 'marketing-analytics-consent__description'}`}>
           {settingsOpen
-            ? <>Optional analytics help us understand visits to public pages. We do not send form contents or private account data.
+            ? <>Optional analytics help us understand visits to public pages. They stay off unless you choose to accept; no choice is treated as rejection. We do not send form contents or private account data.
               {` Current choice: ${consent === 'accepted' ? 'accepted' : consent === 'rejected' ? 'rejected' : 'not set'}.`}</>
             : <>
               <span className="marketing-analytics-consent__description--desktop">

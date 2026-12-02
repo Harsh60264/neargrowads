@@ -35,6 +35,7 @@ import { resolveCanonicalPageOrigin } from './data/siteCanonical';
 import { captureFirstTouchCampaign } from './data/leadTracking';
 import { PublicActivityTracker } from './components/PublicActivityTracker';
 import { MarketingAnalyticsConsent } from './components/MarketingAnalyticsConsent';
+import './components/marketingAnalyticsConsent.css';
 import { ArrowLeft } from 'lucide-react';
 import { readAdminAuthRoute } from './components/admin/adminAuthCallback';
 import {

@@ -11,6 +11,19 @@ export const PARTNER_AUTH_PAGE_PATHS = [
 const partnerAuthPagePaths = new Set<string>(PARTNER_AUTH_PAGE_PATHS);
 
 export const PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS = [
+  '/',
+  '/services',
+  '/catalogue',
+  '/work',
+  '/about',
+  '/blog',
+  '/contact',
+  '/get-started',
+  '/privacy-policy',
+  '/terms-and-conditions',
+  '/thank-you',
+  '/admin',
+  '/admin/*',
   '/partners/localdrop',
   ...PARTNER_AUTH_PAGE_PATHS,
   '/gmb-audit',
@@ -19,13 +32,16 @@ export const PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS = [
   '/blog/*',
 ] as const;
 
+const staticPagePaths = new Set<string>(PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS.filter((path) => !path.includes('*')));
+
 export interface RenderedPublicDynamicPage {
   found: boolean;
   html: string;
 }
 
 export function isPublicDynamicPagePath(pathname: string): boolean {
-  return pathname === '/partners/localdrop' || pathname === '/gmb-audit' || partnerAuthPagePaths.has(pathname) ||
+  return staticPagePaths.has(pathname) || pathname.startsWith('/admin/') ||
+    pathname === '/partners/localdrop' || pathname === '/gmb-audit' || partnerAuthPagePaths.has(pathname) ||
     /^\/(?:services|catalogue|blog)\/.+$/.test(pathname);
 }
 
