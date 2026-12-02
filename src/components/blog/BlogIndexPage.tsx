@@ -118,7 +118,17 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                 </span>
                 <ArticleMeta post={featured} />
                 <h2 className="mt-5 text-2xl font-bold leading-tight tracking-tight text-white [text-wrap:balance] transition-colors group-hover:text-[#D9F8EA] sm:text-3xl lg:text-4xl">
-                  {featured.title}
+                  <a
+                    href={`/blog/${encodeURIComponent(featured.slug)}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openArticle(featured.slug);
+                    }}
+                    className="text-inherit no-underline"
+                  >
+                    {featured.title}
+                  </a>
                 </h2>
                 <p className="mt-4 max-w-xl text-sm leading-7 text-white/60 sm:text-base">{featured.excerpt}</p>
                 <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
@@ -189,7 +199,19 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                     )}
                     <div className="flex flex-1 flex-col p-4 sm:p-5">
                       <ArticleMeta post={post} compact />
-                      <h3 className="mt-3 text-lg font-bold leading-snug text-white transition-colors group-hover:text-[#A8EBD6] sm:text-xl">{post.title}</h3>
+                      <h3 className="mt-3 text-lg font-bold leading-snug text-white transition-colors group-hover:text-[#A8EBD6] sm:text-xl">
+                        <a
+                          href={`/blog/${encodeURIComponent(post.slug)}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            openArticle(post.slug);
+                          }}
+                          className="text-inherit no-underline"
+                        >
+                          {post.title}
+                        </a>
+                      </h3>
                       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/55">{post.excerpt}</p>
                       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
                         <span className="inline-flex min-w-0 items-center gap-2 text-xs text-white/55">

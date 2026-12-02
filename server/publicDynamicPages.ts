@@ -51,6 +51,7 @@ export function createPublicDynamicPageHandler(
   return async (request, response): Promise<void> => {
     try {
       const page = await renderPage(request.path);
+      response.setHeader('Cache-Control', 'no-store');
       response.status(page.found ? 200 : 404).type('html').send(page.html);
     } catch (error) {
       console.error('[NearGrow Ads] Public dynamic page could not be resolved.', {

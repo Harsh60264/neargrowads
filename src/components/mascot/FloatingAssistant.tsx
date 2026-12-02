@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { NeoMascot } from './NeoMascot';
 import { Eye, EyeOff } from 'lucide-react';
 import type { MascotSettings } from '../../data/siteContent';
+
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export const FloatingAssistant: React.FC<{
   sizeSettings: MascotSettings;
@@ -9,14 +11,15 @@ export const FloatingAssistant: React.FC<{
   chatOpen: boolean;
   onOpenChat: () => void;
 }> = ({ sizeSettings, scrollWithPage, chatOpen, onOpenChat }) => {
-  const [isHidden, setIsHidden] = useState(() => {
+  const [isHidden, setIsHidden] = useState(false);
+
+  useClientLayoutEffect(() => {
     try {
-      return window.localStorage.getItem('neargrow-neo-hidden') === 'true';
+      setIsHidden(window.localStorage.getItem('neargrow-neo-hidden') === 'true');
     } catch (error) {
       console.error('[NearGrow Ads] Could not load the Neo visibility preference.', error);
-      return false;
     }
-  });
+  }, []);
 
   const toggleVisibility = () => {
     setIsHidden((hidden) => {

@@ -23,7 +23,8 @@ const escapeHtml = (value: string) => value
 
 function safeHref(value: string): boolean {
   try {
-    return ['http:', 'https:', 'mailto:'].includes(new URL(value, window.location.origin).protocol);
+    const origin = typeof window === 'undefined' ? 'https://www.neargrowads.com' : window.location.origin;
+    return ['http:', 'https:', 'mailto:'].includes(new URL(value, origin).protocol);
   } catch {
     return false;
   }
@@ -54,12 +55,23 @@ export function normalizeBlogTextColor(value: string): string | null {
 }
 
 type InlineImage = NonNullable<BlogPost['inlineImages']>[number];
+type ServerBlogHtmlSanitizer = (value: string, inlineImages?: InlineImage[], theme?: PublicImageTheme) => string;
+
+let serverBlogHtmlSanitizer: ServerBlogHtmlSanitizer | undefined;
+
+export function registerServerBlogHtmlSanitizer(sanitizer: ServerBlogHtmlSanitizer): void {
+  serverBlogHtmlSanitizer = sanitizer;
+}
 
 export function blogImageMarker(id: string): string {
   return `<span data-blog-image-id="${escapeHtml(id)}"></span>`;
 }
 
 export function sanitizeBlogHtml(value: string, inlineImages?: InlineImage[], theme: PublicImageTheme = 'dark'): string {
+  if (typeof DOMParser === 'undefined') {
+    if (!serverBlogHtmlSanitizer) throw new Error('The server-side blog HTML sanitizer is not registered.');
+    return serverBlogHtmlSanitizer(value, inlineImages, theme);
+  }
   const document = new DOMParser().parseFromString(value, 'text/html');
   const renderedImageIds = new Set<string>();
   if (inlineImages?.length) {

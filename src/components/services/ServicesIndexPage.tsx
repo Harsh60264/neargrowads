@@ -24,6 +24,7 @@ interface ServicesIndexPageProps {
   onNavigate: (path: string) => void;
   siteContent?: SiteContent;
   theme: 'light' | 'dark';
+  initialServices?: WebsiteService[];
 }
 
 const serviceIcons = {
@@ -36,14 +37,19 @@ const serviceIcons = {
   Cpu,
 };
 
-export const ServicesIndexPage: React.FC<ServicesIndexPageProps> = ({ onNavigate, siteContent = DEFAULT_SITE_CONTENT, theme }) => {
+export const ServicesIndexPage: React.FC<ServicesIndexPageProps> = ({
+  onNavigate,
+  siteContent = DEFAULT_SITE_CONTENT,
+  theme,
+  initialServices,
+}) => {
   const text = (key: string) => publicText(siteContent.copy, key);
-  const [services, setServices] = useState<WebsiteService[]>([]);
-  const [servicesLoading, setServicesLoading] = useState(true);
+  const [services, setServices] = useState<WebsiteService[]>(initialServices ?? []);
+  const [servicesLoading, setServicesLoading] = useState(initialServices === undefined);
   const [servicesError, setServicesError] = useState('');
 
   const loadServices = async () => {
-    setServicesLoading(true);
+    if (initialServices === undefined) setServicesLoading(true);
     setServicesError('');
     try {
       const response = await fetch('/api/services', { cache: 'no-store' });
@@ -53,9 +59,11 @@ export const ServicesIndexPage: React.FC<ServicesIndexPageProps> = ({ onNavigate
       setServices(data.services);
     } catch (error) {
       console.error('[NearGrow Ads] Published website services could not be loaded.', error);
-      setServicesError(error instanceof Error ? error.message : 'Published services could not be loaded.');
+      if (initialServices === undefined) {
+        setServicesError(error instanceof Error ? error.message : 'Published services could not be loaded.');
+      }
     } finally {
-      setServicesLoading(false);
+      if (initialServices === undefined) setServicesLoading(false);
     }
   };
 
@@ -188,7 +196,16 @@ export const ServicesIndexPage: React.FC<ServicesIndexPageProps> = ({ onNavigate
                     {service.badge}
                   </div>
                   <h3 className="text-lg font-bold leading-snug tracking-[-0.025em] text-white sm:text-xl">
-                    {service.title}
+                    <a
+                      href={`/services/${encodeURIComponent(service.slug)}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onNavigate(`/services/${encodeURIComponent(service.slug)}`);
+                      }}
+                      className="text-inherit no-underline"
+                    >
+                      {service.title}
+                    </a>
                   </h3>
                   <p className="mt-3 text-xs leading-6 text-[#A6AEC0]">{service.shortDescription}</p>
 

@@ -22,16 +22,26 @@ interface ManagedWebsiteServiceDetailPageProps {
   slug: string;
   onNavigate: (path: string) => void;
   theme: 'light' | 'dark';
+  initialService?: WebsiteService;
+  initialServices?: WebsiteService[];
 }
 
-export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDetailPageProps> = ({ slug, onNavigate, theme }) => {
-  const [service, setService] = useState<WebsiteService | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>('loading');
+export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDetailPageProps> = ({
+  slug,
+  onNavigate,
+  theme,
+  initialService,
+  initialServices,
+}) => {
+  const [service, setService] = useState<WebsiteService | null>(initialService ?? null);
+  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>(
+    initialServices === undefined ? 'loading' : 'loaded',
+  );
   const [error, setError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoadState('loading');
+    if (initialServices === undefined) setLoadState('loading');
     setError('');
     void fetch('/api/services', { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
@@ -49,11 +59,13 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === 'AbortError') return;
         console.error('[NearGrow Ads] Published service detail could not be loaded.', reason);
-        setError(reason instanceof Error ? reason.message : 'Published service details could not be loaded.');
-        setLoadState('error');
+        if (initialServices === undefined) {
+          setError(reason instanceof Error ? reason.message : 'Published service details could not be loaded.');
+          setLoadState('error');
+        }
       });
     return () => controller.abort();
-  }, [slug]);
+  }, [initialServices, slug]);
 
   if (loadState === 'loading') {
     return <div className="grid min-h-[60vh] place-items-center bg-[#F7F9F6] text-sm text-[#626A63]" role="status">Loading service details…</div>;
@@ -145,18 +157,31 @@ interface ServiceDetailPageProps {
   onNavigate: (path: string) => void;
   siteContent?: SiteContent;
   theme: 'light' | 'dark';
+  initialPublishedServices?: WebsiteService[];
+  initialCaseStudies?: CaseStudy[];
 }
 
-export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({ service: builtInService, onNavigate, siteContent = DEFAULT_SITE_CONTENT, theme }) => {
+export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
+  service: builtInService,
+  onNavigate,
+  siteContent = DEFAULT_SITE_CONTENT,
+  theme,
+  initialPublishedServices,
+  initialCaseStudies,
+}) => {
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
-  const [managedService, setManagedService] = useState<WebsiteService | null>(null);
-  const [publishedServices, setPublishedServices] = useState<WebsiteService[]>([]);
-  const [serviceLoadState, setServiceLoadState] = useState<'loading' | 'loaded' | 'error'>('loading');
-  const [publishedCaseStudies, setPublishedCaseStudies] = useState<CaseStudy[]>([]);
+  const [managedService, setManagedService] = useState<WebsiteService | null>(
+    initialPublishedServices?.find((candidate) => candidate.slug === builtInService.slug) ?? null,
+  );
+  const [publishedServices, setPublishedServices] = useState<WebsiteService[]>(initialPublishedServices ?? []);
+  const [serviceLoadState, setServiceLoadState] = useState<'loading' | 'loaded' | 'error'>(
+    initialPublishedServices === undefined ? 'loading' : 'loaded',
+  );
+  const [publishedCaseStudies, setPublishedCaseStudies] = useState<CaseStudy[]>(initialCaseStudies ?? []);
 
   useEffect(() => {
     const controller = new AbortController();
-    setServiceLoadState('loading');
+    if (initialPublishedServices === undefined) setServiceLoadState('loading');
     void fetch('/api/services', { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Published services unavailable (${response.status}).`);
@@ -173,7 +198,7 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({ service: b
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === 'AbortError') return;
         console.error('[NearGrow Ads] Published service detail could not be loaded.', reason);
-        setServiceLoadState('error');
+        if (initialPublishedServices === undefined) setServiceLoadState('error');
       });
     void fetch('/api/case-studies', { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
@@ -187,10 +212,10 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({ service: b
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === 'AbortError') return;
         console.error('[NearGrow Ads] Published related case studies could not be loaded.', reason);
-        setPublishedCaseStudies([]);
+        if (initialCaseStudies === undefined) setPublishedCaseStudies([]);
       });
     return () => controller.abort();
-  }, [builtInService.slug]);
+  }, [builtInService.slug, initialCaseStudies, initialPublishedServices]);
 
   if (serviceLoadState === 'loading') {
     return <div className="grid min-h-[60vh] place-items-center text-sm text-[#626A63]" role="status">Loading service details…</div>;

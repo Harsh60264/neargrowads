@@ -25,11 +25,14 @@ interface BlogPostPageProps {
 const headingId = (heading: string, index: number) =>
   `article-section-${index}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 
+const getPageOrigin = () => typeof window === 'undefined' ? 'https://www.neargrowads.com' : window.location.origin;
+
 function sameImageSource(left: string, right: string): boolean {
   if (left === right) return true;
   try {
-    const leftUrl = new URL(left, window.location.origin);
-    const rightUrl = new URL(right, window.location.origin);
+    const origin = getPageOrigin();
+    const leftUrl = new URL(left, origin);
+    const rightUrl = new URL(right, origin);
     return leftUrl.origin === rightUrl.origin && leftUrl.pathname === rightUrl.pathname;
   } catch {
     return false;
@@ -48,8 +51,9 @@ function FormattedText({ text }: { text: string }) {
     const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       try {
-        const url = new URL(link[2], window.location.origin);
-        if (['https:', 'http:', 'mailto:'].includes(url.protocol)) return <a key={index} href={link[2]} target={url.origin === window.location.origin ? undefined : '_blank'} rel="noreferrer" className="text-[#8FE1A0] underline underline-offset-4">{link[1]}</a>;
+        const origin = getPageOrigin();
+        const url = new URL(link[2], origin);
+        if (['https:', 'http:', 'mailto:'].includes(url.protocol)) return <a key={index} href={link[2]} target={url.origin === origin ? undefined : '_blank'} rel="noreferrer" className="text-[#8FE1A0] underline underline-offset-4">{link[1]}</a>;
       } catch { /* Invalid URLs remain plain text. */ }
     }
     return <span key={index}>{part}</span>;
@@ -296,9 +300,10 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
   let relatedServiceUrl = `/services/${encodeURIComponent(serviceValue)}`;
   let relatedServiceExternal = false;
   try {
-    const parsed = new URL(serviceValue, window.location.origin);
+    const origin = getPageOrigin();
+    const parsed = new URL(serviceValue, origin);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      if (parsed.origin === window.location.origin && serviceValue.startsWith('/')) relatedServiceUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      if (parsed.origin === origin && serviceValue.startsWith('/')) relatedServiceUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`;
       else if (/^https?:\/\//i.test(serviceValue)) {
         relatedServiceUrl = parsed.href;
         relatedServiceExternal = true;
@@ -309,8 +314,9 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
   }
   if (serviceValue.startsWith('/') && !relatedServiceExternal) {
     try {
-      const parsed = new URL(serviceValue, window.location.origin);
-      relatedServiceUrl = parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : '/services';
+      const origin = getPageOrigin();
+      const parsed = new URL(serviceValue, origin);
+      relatedServiceUrl = parsed.origin === origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : '/services';
     } catch {
       relatedServiceUrl = '/services';
     }

@@ -52,7 +52,7 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
 }) => {
   const text = (key: string) => publicText(siteContent?.copy, key);
   const formRef = useRef<HTMLFormElement>(null);
-  const submissionId = useRef(window.crypto.randomUUID());
+  const submissionId = useRef<string | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     businessName: '',
@@ -125,8 +125,10 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
 
     setIsSubmitting(true);
 
+    const currentSubmissionId = submissionId.current ?? window.crypto.randomUUID();
+    submissionId.current = currentSubmissionId;
     const payload: LeadSubmissionPayload = {
-      submissionId: submissionId.current,
+      submissionId: currentSubmissionId,
       ...formData,
       location,
       ...tracking,
@@ -144,7 +146,7 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
 
       const result = await response.json() as { success?: boolean; leadId?: string; message?: string };
       if (!response.ok) throw new Error(result.message || `Server responded with status ${response.status}`);
-      if (result.success !== true || result.leadId !== submissionId.current) {
+      if (result.success !== true || result.leadId !== currentSubmissionId) {
         throw new Error('The server did not confirm that your enquiry was saved. Please retry.');
       }
 

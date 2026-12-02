@@ -37,6 +37,7 @@ import { PublicActivityTracker } from './components/PublicActivityTracker';
 import { MarketingAnalyticsConsent } from './components/MarketingAnalyticsConsent';
 import './components/marketingAnalyticsConsent.css';
 import { ArrowLeft } from 'lucide-react';
+import type { PublicInitialRenderData } from './ssr/publicRenderData';
 import { readAdminAuthRoute } from './components/admin/adminAuthCallback';
 import {
   readMarketingAnalyticsConsent,
@@ -104,10 +105,11 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
   }
 }
 
-export default function App() {
+export default function App({ initialData }: { initialData?: PublicInitialRenderData } = {}) {
   const isCmsPreview = typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('ng-cms-preview') === '1';
   const [currentPath, setCurrentPath] = useState<string>(() => {
+    if (initialData) return initialData.pathname;
     if (typeof window !== 'undefined') {
       return window.location.pathname || '/';
     }
@@ -118,10 +120,10 @@ export default function App() {
   const [transitionActive, setTransitionActive] = useState(false);
   const focusAfterTransitionRef = useRef(false);
   const pendingNavigationHashRef = useRef('');
-  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(BLOG_POSTS);
-  const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
-  const [siteContentLoaded, setSiteContentLoaded] = useState(false);
-  const [theme, setTheme] = useState<PublicTheme>(getSessionTheme);
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(initialData?.blogPosts ?? BLOG_POSTS);
+  const [siteContent, setSiteContent] = useState<SiteContent>(initialData?.siteContent ?? DEFAULT_SITE_CONTENT);
+  const [siteContentLoaded, setSiteContentLoaded] = useState(Boolean(initialData));
+  const [theme, setTheme] = useState<PublicTheme>(initialData ? 'light' : getSessionTheme);
   const [adminTheme, setAdminTheme] = useState<PublicTheme>(() => getSessionTheme('neargrow-admin-theme'));
   const [chatOpen, setChatOpen] = useState(false);
   const [wildcardLaunchOpen, setWildcardLaunchOpen] = useState(false);
@@ -130,6 +132,10 @@ export default function App() {
     typeof window === 'undefined' ? null : readMarketingAnalyticsConsent(),
   );
   const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    if (initialData) setTheme(getSessionTheme());
+  }, [initialData]);
 
   useLayoutEffect(() => {
     setReadyTransitionId(transitionId);
@@ -576,23 +582,23 @@ export default function App() {
 
     // Exact routes
     if (currentPath === '/' || currentPath === '') {
-      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} />;
+      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} initialCaseStudies={initialData?.caseStudies} initialServices={initialData?.websiteServices} />;
     }
     if (currentPath === '/services') {
-      return <ServicesIndexPage onNavigate={navigate} siteContent={siteContent} theme={theme} />;
+      return <ServicesIndexPage onNavigate={navigate} siteContent={siteContent} theme={theme} initialServices={initialData?.websiteServices} />;
     }
     if (currentPath === '/gmb-audit') {
-      return <CataloguePage slug="gmb-audit" canonicalPath="/gmb-audit" onNavigate={navigate} siteContent={siteContent} />;
+      return <CataloguePage slug="gmb-audit" canonicalPath="/gmb-audit" onNavigate={navigate} siteContent={siteContent} initialCatalogue={initialData?.catalogue} />;
     }
     if (currentPath === '/catalogue' || currentPath.startsWith('/catalogue/')) {
       const slug = currentPath.startsWith('/catalogue/') ? currentPath.slice('/catalogue/'.length) : undefined;
-      return <CataloguePage slug={slug} onNavigate={navigate} siteContent={siteContent} />;
+      return <CataloguePage slug={slug} onNavigate={navigate} siteContent={siteContent} initialCatalogue={initialData?.catalogue} />;
     }
     if (currentPath === '/about') {
       return <AboutPage onNavigate={navigate} siteContent={siteContent} />;
     }
     if (currentPath === '/work') {
-      return <WorkPage onNavigate={navigate} siteContent={siteContent} theme={theme} />;
+      return <WorkPage onNavigate={navigate} siteContent={siteContent} theme={theme} initialCaseStudies={initialData?.caseStudies} />;
     }
     if (currentPath === '/blog') {
       return <BlogIndexPage onNavigate={navigate} posts={blogPosts} siteContent={siteContent} theme={theme} />;
@@ -624,9 +630,9 @@ export default function App() {
       const slug = currentPath.replace('/services/', '');
       const service = SERVICES.find((s) => s.slug === slug);
       if (service) {
-        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} />;
+        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} initialPublishedServices={initialData?.websiteServices} initialCaseStudies={initialData?.caseStudies} />;
       }
-      return <ManagedWebsiteServiceDetailPage slug={slug} onNavigate={navigate} theme={theme} />;
+      return <ManagedWebsiteServiceDetailPage slug={slug} onNavigate={navigate} theme={theme} initialService={initialData?.websiteServices?.find((item) => item.slug === slug)} initialServices={initialData?.websiteServices} />;
     }
 
     // Dynamic blog detail route: /blog/[slug]

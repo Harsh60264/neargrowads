@@ -30,6 +30,7 @@ import { SERVICES } from '../../data/servicesData';
 import type { BlogPost } from '../../data/blogData';
 import type { CaseStudy } from '../../data/caseStudiesData';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
+import type { WebsiteService } from '../../data/websiteServices';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { Skiper52Showcase } from './Skiper52Showcase';
 import { publicText } from '../../data/publicCopy';
@@ -46,6 +47,8 @@ interface HomePageProps {
   siteContent?: SiteContent;
   siteContentLoaded: boolean;
   theme: HeroVideoTheme;
+  initialCaseStudies?: CaseStudy[];
+  initialServices?: WebsiteService[];
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -54,14 +57,22 @@ export const HomePage: React.FC<HomePageProps> = ({
   siteContent = DEFAULT_SITE_CONTENT,
   siteContentLoaded,
   theme,
+  initialCaseStudies,
+  initialServices,
 }) => {
   const text = (key: string) => publicText(siteContent.copy, key);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const globalReachPlaceholderRef = useRef<HTMLElement>(null);
   const [failedLightVideoUrl, setFailedLightVideoUrl] = useState('');
+  const [globalReachLoaded, setGlobalReachLoaded] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
-  const [publicTestimonials, setPublicTestimonials] = useState<CaseStudy[]>([]);
-  const [publishedCaseStudies, setPublishedCaseStudies] = useState<CaseStudy[]>([]);
+  const [publicTestimonials, setPublicTestimonials] = useState<CaseStudy[]>(() =>
+    (initialCaseStudies ?? []).filter((study) =>
+      study.testimonialApproved === true && Boolean(study.testimonialQuote?.quote),
+    ),
+  );
+  const [publishedCaseStudies, setPublishedCaseStudies] = useState<CaseStudy[]>(initialCaseStudies ?? []);
   const [activeProcessStage, setActiveProcessStage] = useState(0);
   const [monthlyFootfall, setMonthlyFootfall] = useState(1200);
   const [monthlyFootfallInput, setMonthlyFootfallInput] = useState('1200');
@@ -76,6 +87,22 @@ export const HomePage: React.FC<HomePageProps> = ({
     updateMotionPreference();
     motionQuery.addEventListener('change', updateMotionPreference);
     return () => motionQuery.removeEventListener('change', updateMotionPreference);
+  }, []);
+
+  useEffect(() => {
+    const placeholder = globalReachPlaceholderRef.current;
+    if (!placeholder) return;
+    if (!('IntersectionObserver' in window)) {
+      setGlobalReachLoaded(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setGlobalReachLoaded(true);
+      observer.disconnect();
+    }, { rootMargin: '700px 0px' });
+    observer.observe(placeholder);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -102,7 +129,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
         console.error('[NearGrow Ads] Could not load published client testimonials.', error);
-        if (active) {
+        if (active && initialCaseStudies === undefined) {
           setPublishedCaseStudies([]);
           setPublicTestimonials([]);
         }
@@ -125,7 +152,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       window.removeEventListener('case-studies-updated', revalidate);
       channel?.close();
     };
-  }, []);
+  }, [initialCaseStudies]);
 
   const serviceVisualFallbacks = [
     { image: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=760&q=85', label: 'Search across markets' },
@@ -151,6 +178,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       backgroundPositionY: media.backgroundPositionY,
     };
   });
+  const serviceCards = initialServices
+    ? initialServices
+      .filter((service) => service.status === 'published')
+      .slice(0, 8)
+      .map((managedService) => ({
+        slug: managedService.slug,
+        title: managedService.title,
+        shortDescription: managedService.shortDescription,
+        icon: managedService.icon || SERVICES.find((service) => service.slug === managedService.slug)?.icon || '',
+      }))
+    : SERVICES.slice(0, 8);
   const darkHeroVideoMedia = publicMedia(
     siteContent.media,
     HOME_HERO_DARK_VIDEO_ID,
@@ -565,29 +603,29 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {SERVICES.slice(0, 8).map((service, index) => (
+            {serviceCards.map((service, index) => (
               <div
                 key={service.slug}
                   className={`home-service-card group relative isolate flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101824] transition-all duration-200 hover:-translate-y-1 hover:border-[#C7F36B]/40 hover:shadow-[0_20px_50px_rgba(0,0,0,0.25)] ${
-                    serviceVisuals[index].backgroundEnabled ? 'home-service-card--image-background' : ''
+                    serviceVisuals[index % serviceVisuals.length].backgroundEnabled ? 'home-service-card--image-background' : ''
                   }`}
               >
-                  {serviceVisuals[index].backgroundEnabled && (
+                  {serviceVisuals[index % serviceVisuals.length].backgroundEnabled && (
                     <div
                       aria-hidden="true"
                       className="home-public-image-opacity pointer-events-none absolute inset-0 z-0"
-                      style={{ opacity: serviceVisuals[index].backgroundOpacity / 100 }}
+                      style={{ opacity: serviceVisuals[index % serviceVisuals.length].backgroundOpacity / 100 }}
                     >
                       <img
-                        src={serviceVisuals[index].image}
+                        src={serviceVisuals[index % serviceVisuals.length].image}
                         alt=""
                         aria-hidden="true"
                         loading="lazy"
                         className="pointer-events-none absolute inset-0 z-0 h-full w-full"
                         style={{
-                          objectFit: serviceVisuals[index].backgroundFit,
-                          objectPosition: `${serviceVisuals[index].backgroundPositionX}% ${serviceVisuals[index].backgroundPositionY}%`,
-                          opacity: serviceVisuals[index].backgroundOpacity / 100,
+                          objectFit: serviceVisuals[index % serviceVisuals.length].backgroundFit,
+                          objectPosition: `${serviceVisuals[index % serviceVisuals.length].backgroundPositionX}% ${serviceVisuals[index % serviceVisuals.length].backgroundPositionY}%`,
+                          opacity: serviceVisuals[index % serviceVisuals.length].backgroundOpacity / 100,
                         }}
                       />
                       <div className="absolute inset-0 bg-[#101824]/65" />
@@ -595,18 +633,29 @@ export const HomePage: React.FC<HomePageProps> = ({
                   )}
                   <div className="relative z-10 flex flex-1 flex-col">
                     <div className="home-service-card-image relative h-36 overflow-hidden">
-                      {!serviceVisuals[index].backgroundEnabled && (
-                        <img src={serviceVisuals[index].image} alt={serviceVisuals[index].label} loading="lazy" style={{ objectPosition: `${serviceVisuals[index].focalX}% ${serviceVisuals[index].focalY}%` }} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                      {!serviceVisuals[index % serviceVisuals.length].backgroundEnabled && (
+                        <img src={serviceVisuals[index % serviceVisuals.length].image} alt={serviceVisuals[index % serviceVisuals.length].label} loading="lazy" style={{ objectPosition: `${serviceVisuals[index % serviceVisuals.length].focalX}% ${serviceVisuals[index % serviceVisuals.length].focalY}%` }} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#07100F]/80 via-[#07100F]/10 to-transparent" />
                       <span className="home-image-overlay-label absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/40 px-2.5 py-1 text-[9px] font-semibold text-white backdrop-blur">
-                        <Play className="h-2.5 w-2.5 fill-current" /> {serviceVisuals[index].label}
+                        <Play className="h-2.5 w-2.5 fill-current" /> {serviceVisuals[index % serviceVisuals.length].label}
                       </span>
                       {renderServiceIcon(service.icon)}
                     </div>
                     <div className="flex flex-1 flex-col p-5">
                       <span className="mb-2 block text-[9px] font-semibold tracking-wide text-white/40">{String(index + 1).padStart(2, '0')} / 08</span>
-                      <h3 className="min-h-[3rem] text-base font-bold leading-snug text-white transition-colors group-hover:text-[#C7F36B]">{service.title}</h3>
+                      <h3 className="min-h-[3rem] text-base font-bold leading-snug text-white transition-colors group-hover:text-[#C7F36B]">
+                        <a
+                          href={`/services/${encodeURIComponent(service.slug)}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            onNavigate(`/services/${encodeURIComponent(service.slug)}`);
+                          }}
+                          className="text-inherit no-underline"
+                        >
+                          {service.title}
+                        </a>
+                      </h3>
                       <p className="mt-2 flex-1 text-xs leading-relaxed text-white/55">{service.shortDescription}</p>
                       <button
                         onClick={() => onNavigate(`/services/${service.slug}`)}
@@ -1445,7 +1494,27 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       <React.Suspense fallback={null}>
-        <GlobalReachSection media={siteContent.media} settings={siteContent.animations} theme={theme} />
+        {globalReachLoaded ? (
+          <GlobalReachSection media={siteContent.media} settings={siteContent.animations} theme={theme} />
+        ) : (
+          <section ref={globalReachPlaceholderRef} className="ng-global-reach" aria-labelledby="ng-global-reach-title">
+            <div className="ng-global-reach-inner">
+              <header className="ng-global-reach-header">
+                <div>
+                  <span className="ng-global-reach-eyebrow">NearGrow Ads · Global Reach</span>
+                  <h2 id="ng-global-reach-title">A world of discovery.</h2>
+                  <p>Explore where people are discovering NearGrow Ads.</p>
+                </div>
+              </header>
+              <div className="ng-global-reach-stage" aria-hidden="true">
+                <div className="ng-global-reach-globe grid min-h-[360px] place-items-center">
+                  <div className="h-[min(70vw,380px)] w-[min(70vw,380px)] rounded-full border border-[#67D8B7]/20 bg-[radial-gradient(circle_at_35%_32%,rgba(103,216,183,0.2),rgba(17,25,35,0.9)_65%)] shadow-[0_0_70px_rgba(103,216,183,0.08)]" />
+                </div>
+                <aside className="ng-global-reach-rail min-h-[350px] rounded-2xl border border-white/10 bg-white/[0.025]" />
+              </div>
+            </div>
+          </section>
+        )}
       </React.Suspense>
 
       {/* SECTION 16: TRUSTED TECHNOLOGY */}

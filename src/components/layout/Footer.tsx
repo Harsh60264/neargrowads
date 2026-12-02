@@ -58,6 +58,17 @@ export const Footer: React.FC<FooterProps> = ({
   const text = (key: string) => publicText(siteContent.copy, key);
   const settings = siteContent.footerSettings;
   const navigateTo = (path: string) => followPublicDestination(path, onNavigate);
+  const publicHref = (destination: string) => isSafePublicDestination(destination) ? destination : '#';
+  const handleNavigationAnchor = (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => {
+    if (!isSafePublicDestination(destination)) {
+      event.preventDefault();
+      return;
+    }
+    if (destination.startsWith('/')) {
+      event.preventDefault();
+      navigateTo(destination);
+    }
+  };
   const navigationDestination = (id: SiteContent['navigation'][number]['id'], fallback: string) => {
     const destination = siteContent.navigation.find((item) => item.id === id)?.destination;
     return destination && isSafePublicDestination(destination) ? destination : fallback;
@@ -150,24 +161,24 @@ export const Footer: React.FC<FooterProps> = ({
 
           <FooterGroup id="core-services" title={text('footer.coreServices')} expanded={isGroupOpen('core-services')} onToggle={() => toggleGroup('core-services')}>
             {SERVICES.slice(0, 4).map((service) => (
-              <li key={service.slug}><button type="button" onClick={() => navigateTo(`/services/${service.slug}`)}>{service.title}</button></li>
+              <li key={service.slug}><a href={`/services/${service.slug}`} onClick={(event) => handleNavigationAnchor(event, `/services/${service.slug}`)}>{service.title}</a></li>
             ))}
           </FooterGroup>
 
           <FooterGroup id="tech-strategy" title={text('footer.techStrategy')} expanded={isGroupOpen('tech-strategy')} onToggle={() => toggleGroup('tech-strategy')}>
             {SERVICES.slice(4).map((service) => (
-              <li key={service.slug}><button type="button" onClick={() => navigateTo(`/services/${service.slug}`)}>{service.title}</button></li>
+              <li key={service.slug}><a href={`/services/${service.slug}`} onClick={(event) => handleNavigationAnchor(event, `/services/${service.slug}`)}>{service.title}</a></li>
             ))}
-            <li><button type="button" className="ng-footer-view-all" onClick={() => navigateTo(navigationDestination('services', '/services'))}>{text('footer.viewAll')}<ArrowUpRight aria-hidden="true" size={14} /></button></li>
+            <li><a href={publicHref(navigationDestination('services', '/services'))} className="ng-footer-view-all" onClick={(event) => handleNavigationAnchor(event, navigationDestination('services', '/services'))}>{text('footer.viewAll')}<ArrowUpRight aria-hidden="true" size={14} /></a></li>
           </FooterGroup>
 
           <FooterGroup id="agency" title={text('footer.agency')} expanded={isGroupOpen('agency')} onToggle={() => toggleGroup('agency')}>
-            <li><button type="button" onClick={() => navigateTo(navigationDestination('about', '/about'))}>{text('footer.about')}</button></li>
-            <li><button type="button" onClick={() => navigateTo(navigationDestination('work', '/work'))}>{text('footer.work')}</button></li>
-            <li><button type="button" onClick={() => navigateTo(navigationDestination('blog', '/blog'))}>{text('footer.blog')}</button></li>
-            <li><button type="button" onClick={() => navigateTo(navigationDestination('contact', '/contact'))}>{text('footer.contact')}</button></li>
-            <li><button type="button" onClick={() => navigateTo('/partners/localdrop')}>Wildcard Service</button></li>
-            <li><button type="button" onClick={() => navigateTo(consultationDestination)}>{text('footer.consultation')}</button></li>
+            <li><a href={publicHref(navigationDestination('about', '/about'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('about', '/about'))}>{text('footer.about')}</a></li>
+            <li><a href={publicHref(navigationDestination('work', '/work'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('work', '/work'))}>{text('footer.work')}</a></li>
+            <li><a href={publicHref(navigationDestination('blog', '/blog'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('blog', '/blog'))}>{text('footer.blog')}</a></li>
+            <li><a href={publicHref(navigationDestination('contact', '/contact'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('contact', '/contact'))}>{text('footer.contact')}</a></li>
+            <li><a href="/partners/localdrop" onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')}>Wildcard Service</a></li>
+            <li><a href={publicHref(consultationDestination)} onClick={(event) => handleNavigationAnchor(event, consultationDestination)}>{text('footer.consultation')}</a></li>
           </FooterGroup>
         </div>
 
@@ -177,9 +188,9 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="ng-footer-disclaimer"><ShieldCheck aria-hidden="true" size={17} /><span>{text('footer.disclaimer')}</span></div>
           </div>
           <div className="ng-footer-legal-links">
-            <button type="button" onClick={() => navigateTo('/privacy-policy')}>{text('footer.privacy')}</button>
+            <a href="/privacy-policy" onClick={(event) => handleNavigationAnchor(event, '/privacy-policy')}>{text('footer.privacy')}</a>
             <button type="button" onClick={onOpenCookieSettings}>Cookie Settings</button>
-            <button type="button" onClick={() => navigateTo('/terms-and-conditions')}>{text('footer.terms')}</button>
+            <a href="/terms-and-conditions" onClick={(event) => handleNavigationAnchor(event, '/terms-and-conditions')}>{text('footer.terms')}</a>
           </div>
         </div>
       </div>

@@ -42,6 +42,12 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      modulePreload: {
+        resolveDependencies(_filename, dependencies, { hostType }) {
+          if (hostType !== 'html') return dependencies;
+          return dependencies.filter((dependency) => !dependency.includes('visual-vendor-'));
+        },
+      },
       rollupOptions: {
         output: {
           manualChunks(id) {

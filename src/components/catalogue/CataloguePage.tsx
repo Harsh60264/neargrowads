@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -57,6 +57,8 @@ import {
   type CashfreeCheckoutMode,
   type CashfreeTrackedOrder,
 } from './cashfreeCheckout';
+
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type PackageFilter = 'all' | 'monthly' | 'one_time' | 'add_on';
 type PackageSort = 'featured' | 'price_asc' | 'price_desc' | 'alphabetical';
@@ -223,12 +225,24 @@ function useAccessibleDialog(ref: { current: HTMLElement | null }, onClose: () =
   }, [ref]);
 }
 
-export function CataloguePage({ slug, canonicalPath, onNavigate, siteContent = DEFAULT_SITE_CONTENT }: { slug?: string; canonicalPath?: string; onNavigate: (path: string) => void; siteContent?: SiteContent }) {
+export function CataloguePage({
+  slug,
+  canonicalPath,
+  onNavigate,
+  siteContent = DEFAULT_SITE_CONTENT,
+  initialCatalogue,
+}: {
+  slug?: string;
+  canonicalPath?: string;
+  onNavigate: (path: string) => void;
+  siteContent?: SiteContent;
+  initialCatalogue?: CatalogueResponse;
+}) {
   const text = (key: string) => publicText(siteContent.copy, key);
-  const [packages, setPackages] = useState<ServicePackage[]>([]);
-  const [categories, setCategories] = useState<ServiceCatalogueCategory[]>([]);
-  const [whatsappNumber, setWhatsappNumber] = useState(WHATSAPP_NUMBER);
-  const [loading, setLoading] = useState(true);
+  const [packages, setPackages] = useState<ServicePackage[]>(initialCatalogue?.packages ?? []);
+  const [categories, setCategories] = useState<ServiceCatalogueCategory[]>(initialCatalogue?.categories ?? []);
+  const [whatsappNumber, setWhatsappNumber] = useState(initialCatalogue?.whatsappNumber ?? WHATSAPP_NUMBER);
+  const [loading, setLoading] = useState(initialCatalogue === undefined);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
@@ -238,14 +252,17 @@ export function CataloguePage({ slug, canonicalPath, onNavigate, siteContent = D
   const packageGridRef = useRef<HTMLDivElement>(null);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [compare, setCompare] = useState<string[]>([]);
-  const [favorites, setFavorites] = useState<string[]>(() => {
+  const [favorites, setFavorites] = useState<string[]>([]);
+  useClientLayoutEffect(() => {
     try {
       const saved: unknown = JSON.parse(window.localStorage.getItem('neargrow-catalogue-saved') || '[]');
-      return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
+      if (Array.isArray(saved)) {
+        setFavorites(saved.filter((item): item is string => typeof item === 'string'));
+      }
     } catch {
-      return [];
+      // The catalogue remains usable when browser storage is unavailable.
     }
-  });
+  }, []);
   const [showCart, setShowCart] = useState(false);
   const [checkoutCart, setCheckoutCart] = useState<CartEntry[] | null>(null);
   const [cashfreeCheckoutCart, setCashfreeCheckoutCart] = useState<CartEntry[] | null>(null);
@@ -271,7 +288,7 @@ export function CataloguePage({ slug, canonicalPath, onNavigate, siteContent = D
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (initialCatalogue === undefined) setLoading(true);
     setError('');
     void fetchCatalogue().then((result) => {
       if (active) {
@@ -282,12 +299,14 @@ export function CataloguePage({ slug, canonicalPath, onNavigate, siteContent = D
         }
       }
     }).catch((loadError: unknown) => {
-      if (active) setError(loadError instanceof Error ? loadError.message : 'The catalogue could not be loaded.');
+      if (active && initialCatalogue === undefined) {
+        setError(loadError instanceof Error ? loadError.message : 'The catalogue could not be loaded.');
+      }
     }).finally(() => {
-      if (active) setLoading(false);
+      if (active && initialCatalogue === undefined) setLoading(false);
     });
     return () => { active = false; };
-  }, []);
+  }, [initialCatalogue]);
 
   useEffect(() => {
     let active = true;

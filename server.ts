@@ -56,7 +56,7 @@ import os from 'node:os';
 import path from 'path';
 import fs from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import ExcelJS from 'exceljs';
 import dotenv from 'dotenv';
 import { BLOG_CATEGORIES as defaultBlogCategories } from './src/data/blogCategories';
@@ -137,6 +137,7 @@ import {
 } from './server/deliveryTeam';
 import { createPublicSitemapHandler } from './server/publicSitemap';
 import { createPublicDynamicPageHandler, PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS } from './server/publicDynamicPages';
+import type { PublicInitialRenderData } from './src/ssr/publicRenderData';
 import {
   findPublicServicePackage,
   GMB_AUDIT_PACKAGE_SLUG,
@@ -6189,7 +6190,10 @@ function replaceMetaContent(html: string, attribute: 'name' | 'property', name: 
   });
 }
 
-async function resolvePublicPageMetadata(pathname: string): Promise<{
+async function resolvePublicPageMetadata(
+  pathname: string,
+  initialData?: PublicInitialRenderData,
+): Promise<{
   found: boolean;
   title: string;
   description: string;
@@ -6214,7 +6218,7 @@ async function resolvePublicPageMetadata(pathname: string): Promise<{
   } as const;
   const page = staticSeoPages[normalized as keyof typeof staticSeoPages];
   if (page) {
-    const siteContent = await readSiteContent();
+    const siteContent = initialData?.siteContent ?? await readSiteContent();
     const seo = siteContent.seo[page];
     return { found: true, title: seo.title, description: seo.description, image: seo.ogImage, noindex: false };
   }
@@ -6255,39 +6259,41 @@ async function resolvePublicPageMetadata(pathname: string): Promise<{
   const serviceMatch = normalized.match(/^\/services\/([a-z0-9-]+)$/);
   if (serviceMatch) {
     const staticService = staticServices.find((item) => item.slug === serviceMatch[1]);
-    if (staticService) {
+    const service = initialData?.websiteServices
+      ? initialData.websiteServices.find((item) => item.slug === serviceMatch[1])
+      : (await readWebsiteServices(false)).find((item) =>
+        (item.publishedContent?.slug ?? item.slug) === serviceMatch[1],
+      );
+    if (service) {
       return {
         found: true,
-        title: `${staticService.title} | NearGrow Ads`,
-        description: staticService.shortDescription,
+        title: `${service.title} | NearGrow Ads`,
+        description: service.shortDescription,
         image: '',
         noindex: false,
       };
     }
-    const service = (await readWebsiteServices(false)).find((item) =>
-      (item.publishedContent?.slug ?? item.slug) === serviceMatch[1],
-    );
-    const publicContent = service?.publishedContent ?? service;
-    return service
+    return staticService
       ? {
         found: true,
-        title: `${publicContent?.title ?? service.title} | NearGrow Ads`,
-        description: publicContent?.shortDescription ?? service.shortDescription,
-        image: publicContent?.backgroundImageUrl ?? '',
+        title: `${staticService.title} | NearGrow Ads`,
+        description: staticService.shortDescription,
+        image: '',
         noindex: false,
       }
       : { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
   }
   const blogMatch = normalized.match(/^\/blog\/([a-z0-9-]+)$/);
   if (blogMatch) {
-    const post = (await readBlogPosts()).find((item) => item.slug === blogMatch[1] && item.status === 'published');
+    const posts = initialData?.blogPosts ?? await readBlogPosts();
+    const post = posts.find((item) => item.slug === blogMatch[1] && item.status === 'published');
     return post
       ? { found: true, title: post.metaTitle || post.title, description: post.metaDescription || post.excerpt, image: post.socialImage || post.featuredImage || '', noindex: false }
       : { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
   }
   const catalogueMatch = normalized.match(/^\/catalogue\/([a-z0-9-]+)$/);
   if (catalogueMatch || normalized === '/gmb-audit') {
-    const packages = await readServicePackages(true);
+    const packages = initialData?.catalogue?.packages ?? await readServicePackages(true);
     const item = normalized === '/gmb-audit'
       ? findPublicServicePackage(packages, GMB_AUDIT_PACKAGE_SLUG)
       : packages.find((candidate) => candidate.slug === catalogueMatch?.[1]);
@@ -6298,8 +6304,71 @@ async function resolvePublicPageMetadata(pathname: string): Promise<{
   return { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
 }
 
+async function loadPublicInitialRenderData(
+  pathname: string,
+): Promise<PublicInitialRenderData | undefined> {
+  const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  if (normalized.startsWith('/admin') || normalized === '/thank-you' ||
+    (normalized.startsWith('/partners/') && normalized !== '/partners/localdrop')) return undefined;
+
+  const publicRoute = normalized === '/' || [
+    '/services', '/catalogue', '/gmb-audit', '/work', '/about', '/blog', '/contact',
+    '/get-started', '/privacy-policy', '/terms-and-conditions', '/partners/localdrop',
+  ].includes(normalized) || /^\/(?:services|catalogue|blog)\/[a-z0-9-]+$/.test(normalized);
+  if (!publicRoute) return undefined;
+
+  const initialData: PublicInitialRenderData = {
+    pathname: normalized,
+    siteContent: await readSiteContent(),
+  };
+
+  if (normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/')) {
+    initialData.blogPosts = (await readBlogPosts()).filter((post) => post.status === 'published');
+  }
+  if (normalized === '/' || normalized === '/services' || normalized.startsWith('/services/')) {
+    const managedServices = await readWebsiteServices(false);
+    initialData.websiteServices = managedServices
+      .filter((service) => service.status === 'published' && service.publishedContent)
+      .map((service) => ({
+        ...service.publishedContent!,
+        id: service.id,
+        status: 'published' as const,
+      }));
+  }
+  if (normalized === '/' || normalized === '/work' ||
+    (normalized.startsWith('/services/') && staticServices.some((service) =>
+      service.slug === normalized.slice('/services/'.length)))) {
+    initialData.caseStudies = (await readCaseStudies(true)).filter((study) => study.status === 'published');
+  }
+  if (normalized === '/catalogue' || normalized === '/gmb-audit' || normalized.startsWith('/catalogue/')) {
+    const [packages, categories] = await Promise.all([
+      readServicePackages(true),
+      readCatalogueCategories().then((items) => items.filter((category) => category.active && category.showInCatalogue)),
+    ]);
+    const configuredWhatsApp = (process.env.WHATSAPP_NUMBER || '919289810149').replace(/\D/g, '');
+    initialData.catalogue = {
+      packages,
+      categories,
+      whatsappNumber: /^[0-9]{8,15}$/.test(configuredWhatsApp) ? configuredWhatsApp : '919289810149',
+    };
+  }
+  return initialData;
+}
+
+function serializePublicRenderData(data: unknown): string {
+  const serialized = JSON.stringify(data);
+  if (serialized === undefined) throw new Error('Public page data could not be serialized.');
+  return serialized
+    .replaceAll('<', '\\u003c')
+    .replaceAll('>', '\\u003e')
+    .replaceAll('&', '\\u0026')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
+}
+
 async function renderInitialPageHtml(pathname: string, html: string): Promise<{ found: boolean; html: string }> {
-  const metadata = await resolvePublicPageMetadata(pathname);
+  const initialData = await loadPublicInitialRenderData(pathname);
+  const metadata = await resolvePublicPageMetadata(pathname, initialData);
   const origin = resolveCanonicalPageOrigin(pathname, canonicalSiteOrigin());
   const canonicalUrl = `${origin}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}`;
   const imageUrl = metadata.image
@@ -6317,6 +6386,50 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
   rendered = replaceMetaContent(rendered, 'name', 'twitter:description', metadata.description);
   rendered = replaceMetaContent(rendered, 'name', 'twitter:image', imageUrl);
   rendered = rendered.replace(/<link\s+rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${escapeHtmlAttribute(canonicalUrl)}" />`);
+
+  if (initialData) {
+    const article = initialData.blogPosts?.find((post) =>
+      pathname.replace(/\/+$/, '').slice('/blog/'.length) === post.slug,
+    );
+    if (article) {
+      const articleImage = article.featuredImage || article.socialImage || imageUrl;
+      const articleImageUrl = new URL(articleImage, `${origin}/`);
+      const articleSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'BlogPosting',
+        headline: article.title,
+        description: article.excerpt,
+        mainEntityOfPage: canonicalUrl,
+        image: ['https:', 'http:'].includes(articleImageUrl.protocol) ? articleImageUrl.href : imageUrl,
+        author: { '@type': 'Person', name: article.author.name },
+        publisher: {
+          '@type': 'Organization',
+          name: 'NearGrow Ads',
+          url: origin,
+        },
+        ...(Number.isFinite(Date.parse(article.publishedDate))
+          ? { datePublished: new Date(article.publishedDate).toISOString() }
+          : {}),
+        ...(article.updatedAt && Number.isFinite(Date.parse(article.updatedAt))
+          ? { dateModified: new Date(article.updatedAt).toISOString() }
+          : {}),
+      };
+      rendered = rendered.replace(
+        '</head>',
+        `<script type="application/ld+json">${serializePublicRenderData(articleSchema)}</script></head>`,
+      );
+    }
+    const distPath = path.resolve(__dirname, process.env.VERCEL === '1' ? '..' : '.', 'dist');
+    const rendererFile = path.resolve(distPath, 'server', 'entry-server.js');
+    const { renderPublicApp } = await import(pathToFileURL(rendererFile).href) as {
+      renderPublicApp: (data: PublicInitialRenderData) => Promise<string>;
+    };
+    const appMarkup = await renderPublicApp(initialData);
+    const rootMarkup = `<div id="root">${appMarkup}</div><script id="ng-public-render-data" type="application/json">${serializePublicRenderData(initialData)}</script>`;
+    const rootPlaceholder = '<div id="root"></div>';
+    if (!rendered.includes(rootPlaceholder)) throw new Error('The frontend root element could not be located for server rendering.');
+    rendered = rendered.replace(rootPlaceholder, rootMarkup);
+  }
   return { found: metadata.found, html: rendered };
 }
 
@@ -7460,7 +7573,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
     const profile = await requirePartnerSession(req, res);
     if (!profile) return;
-    if (!/^[0-9a-f-]{36}$/i.test(req.params.handoverId)) {
+    if (!isUuid(req.params.handoverId)) {
       res.status(400).json({ message: 'The stock handover ID is invalid.' });
       return;
     }
@@ -8000,7 +8113,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       notes,
       idempotencyKey,
     } = req.body || {};
-    if (typeof partnerProfileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(partnerProfileId) ||
+    if (typeof partnerProfileId !== 'string' || !isUuid(partnerProfileId) ||
       (assignmentId !== null && assignmentId !== undefined &&
         (typeof assignmentId !== 'string' || !/^[0-9a-f-]{36}$/i.test(assignmentId))) ||
       !['returned', 'damaged'].includes(movementType) ||
@@ -16856,7 +16969,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       try {
         const indexHtml = await fs.readFile(path.resolve(distPath, 'index.html'), 'utf8');
         const result = await renderInitialPageHtml(req.path, indexHtml);
-        if (req.path.startsWith('/admin')) res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Cache-Control', 'no-store');
         res.status(result.found ? 200 : 404).type('html').send(result.html);
       } catch (error) {
         console.error('[NearGrow Ads] Initial page metadata could not be rendered.', {

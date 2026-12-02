@@ -1,18 +1,7 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NearGrowLogo } from '../brand/NearGrowLogo';
-import { AdminBlogManager } from './AdminBlogManager';
-import { AdminTeamManager } from './AdminTeamManager';
-import { AdminContentManager } from './AdminContentManager';
-import { AdminBlogCategories } from './AdminBlogCategories';
-import { AdminServiceStore } from './AdminServiceStore';
 import type { CustomerLocation } from '../../data/customerLocation';
-import { AdminSettings } from './AdminSettings';
-import { AdminCaseStudies } from './AdminCaseStudies';
-import { AdminServicesManagement } from './AdminServicesManagement';
-import { AdminMascotSettings } from './AdminMascotSettings';
-import { AdminLeadExport } from './AdminLeadExport';
-import { AdminSecurityMonitoring } from './AdminSecurityMonitoring';
-import { AdminDeliveryTeam, DeliveryTeamOverviewWidget, type DeliveryTeamOverview } from './AdminDeliveryTeam';
+import type { DeliveryTeamOverview } from './AdminDeliveryTeam';
 import { retryAfterSeconds } from './deliveryTeamApi';
 import type { SiteContent } from '../../data/siteContent';
 import './adminResponsive.css';
@@ -55,6 +44,20 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
+
+const AdminBlogManager = lazy(() => import('./AdminBlogManager').then((module) => ({ default: module.AdminBlogManager })));
+const AdminTeamManager = lazy(() => import('./AdminTeamManager').then((module) => ({ default: module.AdminTeamManager })));
+const AdminContentManager = lazy(() => import('./AdminContentManager').then((module) => ({ default: module.AdminContentManager })));
+const AdminBlogCategories = lazy(() => import('./AdminBlogCategories').then((module) => ({ default: module.AdminBlogCategories })));
+const AdminServiceStore = lazy(() => import('./AdminServiceStore').then((module) => ({ default: module.AdminServiceStore })));
+const AdminSettings = lazy(() => import('./AdminSettings').then((module) => ({ default: module.AdminSettings })));
+const AdminCaseStudies = lazy(() => import('./AdminCaseStudies').then((module) => ({ default: module.AdminCaseStudies })));
+const AdminServicesManagement = lazy(() => import('./AdminServicesManagement').then((module) => ({ default: module.AdminServicesManagement })));
+const AdminMascotSettings = lazy(() => import('./AdminMascotSettings').then((module) => ({ default: module.AdminMascotSettings })));
+const AdminLeadExport = lazy(() => import('./AdminLeadExport').then((module) => ({ default: module.AdminLeadExport })));
+const AdminSecurityMonitoring = lazy(() => import('./AdminSecurityMonitoring').then((module) => ({ default: module.AdminSecurityMonitoring })));
+const AdminDeliveryTeam = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.AdminDeliveryTeam })));
+const DeliveryTeamOverviewWidget = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.DeliveryTeamOverviewWidget })));
 
 type LeadStatus = 'new' | 'reviewed' | 'contacted';
 

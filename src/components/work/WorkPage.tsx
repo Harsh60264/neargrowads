@@ -17,21 +17,40 @@ interface WorkPageProps {
   onNavigate: (path: string) => void;
   siteContent?: SiteContent;
   theme: PublicImageTheme;
+  initialCaseStudies?: CaseStudy[];
 }
 
-export const WorkPage: React.FC<WorkPageProps> = ({ onNavigate, siteContent = DEFAULT_SITE_CONTENT, theme }) => {
+export const WorkPage: React.FC<WorkPageProps> = ({
+  onNavigate,
+  siteContent = DEFAULT_SITE_CONTENT,
+  theme,
+  initialCaseStudies,
+}) => {
   const text = (key: string) => publicText(siteContent.copy, key);
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
-  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>(initialCaseStudies ?? []);
+  const [categories, setCategories] = useState<string[]>(() => {
+    const seen = new Set<string>();
+    return (initialCaseStudies ?? []).reduce<string[]>((unique, study) => {
+      const label = study.category.trim().replace(/\s+/g, ' ');
+      const normalized = normalizeCaseStudyCategoryName(label);
+      if (label && !seen.has(normalized)) {
+        seen.add(normalized);
+        unique.push(label);
+      }
+      return unique;
+    }, []);
+  });
+  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>(
+    initialCaseStudies === undefined ? 'loading' : 'loaded',
+  );
   const [retryCount, setRetryCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const controller = new AbortController();
     let loading = false;
-    setLoadState('loading');
+    if (initialCaseStudies === undefined) setLoadState('loading');
     const loadPublishedCaseStudies = () => {
       if (loading) return Promise.resolve();
       loading = true;
@@ -70,9 +89,11 @@ export const WorkPage: React.FC<WorkPageProps> = ({ onNavigate, siteContent = DE
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === 'AbortError') return;
           console.error('[NearGrow Ads] Could not load published case studies.', error);
-          setCaseStudies([]);
-          setCategories([]);
-          setLoadState('error');
+          if (initialCaseStudies === undefined) {
+            setCaseStudies([]);
+            setCategories([]);
+            setLoadState('error');
+          }
         })
         .finally(() => {
           loading = false;
@@ -98,7 +119,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({ onNavigate, siteContent = DE
       window.removeEventListener('case-studies-updated', revalidate);
       document.removeEventListener('visibilitychange', revalidate);
     };
-  }, [retryCount]);
+  }, [initialCaseStudies, retryCount]);
 
   const filters = useMemo(() => [
     { id: 'all', label: text('work.filters.all') },

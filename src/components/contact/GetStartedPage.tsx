@@ -30,7 +30,7 @@ export const GetStartedPage: React.FC<GetStartedPageProps> = ({ onNavigate, site
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [location, setLocation] = useState<CustomerLocation>();
-  const submissionId = useRef(window.crypto.randomUUID());
+  const submissionId = useRef<string | null>(null);
 
   const businessTypes = [
     { id: 'local-retail', label: 'Retail & Consumer Brand', icon: Store, desc: 'Single- or multi-location business growing discovery and sales' },
@@ -68,8 +68,10 @@ export const GetStartedPage: React.FC<GetStartedPageProps> = ({ onNavigate, site
     setError(null);
     setIsSubmitting(true);
 
+    const currentSubmissionId = submissionId.current ?? window.crypto.randomUUID();
+    submissionId.current = currentSubmissionId;
     const payload = {
-      submissionId: submissionId.current,
+      submissionId: currentSubmissionId,
       name: contactInfo.name,
       businessName: contactInfo.businessName,
       email: contactInfo.email,
@@ -91,7 +93,7 @@ export const GetStartedPage: React.FC<GetStartedPageProps> = ({ onNavigate, site
       });
       const result = await res.json() as { success?: boolean; leadId?: string; message?: string };
       if (!res.ok) throw new Error(result.message || `Submission failed (${res.status}).`);
-      if (result.success !== true || result.leadId !== submissionId.current) {
+      if (result.success !== true || result.leadId !== currentSubmissionId) {
         throw new Error('The server did not confirm that your enquiry was saved. Please retry.');
       }
       setSubmitted(true);

@@ -159,7 +159,9 @@
 .ng-footer-group-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 .ng-footer-group-toggle:focus-visible,
 .ng-footer-links button:focus-visible,
+.ng-footer-links a:focus-visible,
 .ng-footer-legal button:focus-visible,
+.ng-footer-legal a:focus-visible,
 .ng-footer-contact-button:focus-visible,
 .ng-footer-socials a:focus-visible {
   outline: 2px solid #ffc04d;
@@ -175,7 +177,8 @@
 }
 
 .ng-footer-links li { min-width: 0; }
-.ng-footer-links button {
+.ng-footer-links button,
+.ng-footer-links a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -188,8 +191,10 @@
   text-align: left;
   cursor: pointer;
   transition: color .18s ease;
+  text-decoration: none;
 }
-.ng-footer-links button:hover { color: #fff; }
+.ng-footer-links button:hover,
+.ng-footer-links a:hover { color: #fff; }
 .ng-footer-links .ng-footer-view-all { color: #a9e3b6; font-weight: 750; }
 
 .ng-footer-legal {
@@ -206,15 +211,18 @@
 .ng-footer-legal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
 .ng-footer-copyright { color: #c3d6ca; }
 .ng-footer-legal-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 18px; }
-.ng-footer-legal-links button {
+.ng-footer-legal-links button,
+.ng-footer-legal-links a {
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
+  text-decoration: none;
 }
-.ng-footer-legal-links button:hover { color: #fff; }
+.ng-footer-legal-links button:hover,
+.ng-footer-legal-links a:hover { color: #fff; }
 .ng-footer-disclaimer { display: flex; align-items: center; gap: 7px; }
 .ng-footer-disclaimer svg { flex: 0 0 auto; color: #8bd19f; }
 
@@ -265,7 +273,8 @@
   }
   .ng-footer-group-toggle svg { display: block; }
   .ng-footer-links { gap: 14px; padding: 1px 0 20px; }
-  .ng-footer-links button { font-size: 14px; line-height: 1.5; }
+  .ng-footer-links button,
+  .ng-footer-links a { font-size: 14px; line-height: 1.5; }
   .ng-footer-links:not(.is-open) { display: none; }
   .ng-footer-legal { align-items: center; gap: 16px; padding-top: 20px; font-size: 11px; text-align: center; }
   .ng-footer-legal-meta { justify-content: center; gap: 10px; }
@@ -284,5 +293,6 @@
   .ng-footer-contact-button,
   .ng-footer-socials a,
   .ng-footer-links button,
+  .ng-footer-links a,
   .ng-footer-group-toggle svg { transition: none; }
 }

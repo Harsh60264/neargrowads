@@ -91,10 +91,17 @@
   ],
   "functions": {
     "api/handler.ts": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": [
+        "dist/index.html",
+        "dist/server/**"
+      ]
     }
   },
   "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/handler?__vercel_original_api_path=/"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "/api/handler?__vercel_original_api_path=/sitemap.xml"

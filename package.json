@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch server.ts",
     "start": "tsx server.ts",
-    "build": "node scripts/build-vercel-function.mjs && vite build",
+    "build": "node scripts/build-vercel-function.mjs && vite build && vite build --ssr src/ssr/entry-server.tsx --outDir dist/server",
     "preview": "vite preview",
     "pretest": "npm run build",
     "test": "node --import tsx --test",
@@ -23,6 +23,7 @@
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "parse5": "^8.1.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.186.1",

@@ -90,38 +90,52 @@ export const Header: React.FC<HeaderProps> = ({
     if (destination.startsWith('/')) handleLinkClick(destination);
     else window.location.assign(destination);
   };
+  const publicHref = (destination: string) => isSafePublicDestination(destination) ? destination : '#';
+  const handleNavigationAnchor = (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => {
+    if (!isSafePublicDestination(destination)) {
+      event.preventDefault();
+      return;
+    }
+    if (destination.startsWith('/')) {
+      event.preventDefault();
+      handleLinkClick(destination);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 shrink-0 bg-white/95 backdrop-blur-md border-b border-[#E5E9E4] transition-colors">
       <div className="mx-auto flex h-[72px] min-h-[72px] max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:gap-8 lg:px-8">
         {/* Zone 1: Brand Wordmark (Single text element / logo mark, no tags) */}
         <div className="flex items-center shrink-0">
-          <button
-            onClick={() => handleLinkClick('/')}
+          <a
+            href="/"
+            onClick={(event) => handleNavigationAnchor(event, '/')}
             className="flex min-h-11 items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3EA259] rounded-lg"
             aria-label="NearGrow Ads Home"
           >
             <NearGrowLogo size="md" variant={theme === 'dark' ? 'dark' : 'light'} />
-          </button>
+          </a>
         </div>
 
         {/* Zone 2: Navigation Links (Clean single-line text links with hover underline) */}
         <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-[#626A63]">
-          <button
+          <a
+            href={publicHref(navItem('home').destination)}
             style={{ order: navOrder('home') }}
-            onClick={() => handlePublicDestination(navItem('home').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('home').destination)}
             aria-current={navIsActive('home') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('home') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('home').label}
-          </button>
+          </a>
 
           {/* Services with accessible dropdown */}
           <div className="relative" ref={dropdownRef} style={{ order: navOrder('services') }}>
-            <button
-              onClick={() => setServicesOpen(!servicesOpen)}
+            <a
+              href={publicHref(navItem('services').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('services').destination)}
               onMouseEnter={() => setServicesOpen(true)}
               aria-current={navIsActive('services') ? 'page' : undefined}
               className={`flex items-center gap-1.5 whitespace-nowrap transition-colors hover:text-[#70bf56] ${
@@ -135,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
                   servicesOpen ? 'rotate-180 text-[#3EA259]' : ''
                 }`}
               />
-            </button>
+            </a>
 
             {/* Dropdown Menu */}
             {servicesOpen && (
@@ -173,64 +187,70 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          <button
+          <a
+            href={publicHref(navItem('catalogue').destination)}
             style={{ order: navOrder('catalogue') }}
-            onClick={() => handlePublicDestination(navItem('catalogue').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('catalogue').destination)}
             aria-current={navIsActive('catalogue') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('catalogue') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('catalogue').label}
-          </button>
+          </a>
 
-          <button
+          <a
+            href={publicHref(navItem('work').destination)}
             style={{ order: navOrder('work') }}
-            onClick={() => handlePublicDestination(navItem('work').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('work').destination)}
             aria-current={navIsActive('work') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('work') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('work').label}
-          </button>
+          </a>
 
-          <button
+          <a
+            href={publicHref(navItem('about').destination)}
             style={{ order: navOrder('about') }}
-            onClick={() => handlePublicDestination(navItem('about').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('about').destination)}
             aria-current={navIsActive('about') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('about') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('about').label}
-          </button>
+          </a>
 
-          <button
+          <a
+            href={publicHref(navItem('blog').destination)}
             style={{ order: navOrder('blog') }}
-            onClick={() => handlePublicDestination(navItem('blog').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('blog').destination)}
             aria-current={navIsActive('blog') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('blog') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('blog').label}
-          </button>
+          </a>
 
-          <button
+          <a
+            href={publicHref(navItem('contact').destination)}
             style={{ order: navOrder('contact') }}
-            onClick={() => handlePublicDestination(navItem('contact').destination)}
+            onClick={(event) => handleNavigationAnchor(event, navItem('contact').destination)}
             aria-current={navIsActive('contact') ? 'page' : undefined}
             className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
               navIsActive('contact') ? 'text-[#171A17]' : ''
             }`}
           >
             {navItem('contact').label}
-          </button>
+          </a>
           <div className="relative" ref={partnersDropdownRef} style={{ order: siteContent.navigation.length }}>
             <button
               type="button"
               onClick={() => setPartnersOpen((open) => !open)}
+              onMouseEnter={() => setPartnersOpen(true)}
               aria-expanded={partnersOpen}
               aria-controls="partners-navigation-menu"
               aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
@@ -240,8 +260,8 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             {partnersOpen && (
               <div id="partners-navigation-menu" className={`absolute right-0 top-full z-50 mt-3 w-64 rounded-2xl border p-2 shadow-xl ${theme === 'dark' ? 'border-[#253B2D] bg-[#101915]' : 'border-[#E5E9E4] bg-white'}`}>
-                <button onClick={() => handleLinkClick('/partners/localdrop')} className={partnersMenuItemClass}>Wildcard Service</button>
-                <button onClick={() => handleLinkClick('/partners/login')} className={partnersMenuItemClass}>Partner Login</button>
+                <a href="/partners/localdrop" onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')} className={partnersMenuItemClass}>Wildcard Service</a>
+                <a href="/partners/login" onClick={(event) => handleNavigationAnchor(event, '/partners/login')} className={partnersMenuItemClass}>Partner Login</a>
               </div>
             )}
           </div>
@@ -269,12 +289,13 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <MessageSquare className="w-4 h-4" />
           </a>
-          <button
-            onClick={() => handlePublicDestination(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+          <a
+            href={publicHref(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+            onClick={(event) => handleNavigationAnchor(event, getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
             className={`px-4 py-2.5 text-xs font-semibold ${theme === 'dark' ? 'text-[#07110A]' : 'text-white'} bg-[#3EA259] hover:bg-[#216F3D] active:scale-[0.98] rounded-xl transition-all shadow-sm whitespace-nowrap shrink-0`}
           >
             {text('header.consultation')}
-          </button>
+          </a>
         </div>
 
         {/* Mobile menu trigger */}
@@ -306,113 +327,123 @@ export const Header: React.FC<HeaderProps> = ({
       {mobileMenuOpen && (
         <nav id="mobile-navigation-drawer" aria-label="Mobile navigation" className="xl:hidden max-h-[calc(100dvh-4.5rem)] overscroll-contain overflow-y-auto bg-white border-b border-[#E5E9E4] px-4 pt-3 pb-6 space-y-3 animate-in fade-in duration-200">
           <div className="flex flex-wrap gap-2 pb-3 border-b border-[#E5E9E4]">
-            <button
+            <a
+              href={publicHref(navItem('home').destination)}
               style={{ order: navOrder('home'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('home').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('home').destination)}
               aria-current={navIsActive('home') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('home') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('home').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('services').destination)}
               style={{ order: navOrder('services'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('services').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('services').destination)}
               aria-current={navIsActive('services') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('services') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('services').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('catalogue').destination)}
               style={{ order: navOrder('catalogue'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('catalogue').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('catalogue').destination)}
               aria-current={navIsActive('catalogue') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('catalogue') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('catalogue').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('work').destination)}
               style={{ order: navOrder('work'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('work').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('work').destination)}
               aria-current={navIsActive('work') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('work') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('work').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('about').destination)}
               style={{ order: navOrder('about'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('about').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('about').destination)}
               aria-current={navIsActive('about') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('about') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('about').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('blog').destination)}
               style={{ order: navOrder('blog'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('blog').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('blog').destination)}
               aria-current={navIsActive('blog') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('blog') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('blog').label}
-            </button>
-            <button
+            </a>
+            <a
+              href={publicHref(navItem('contact').destination)}
               style={{ order: navOrder('contact'), width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handlePublicDestination(navItem('contact').destination)}
+              onClick={(event) => handleNavigationAnchor(event, navItem('contact').destination)}
               aria-current={navIsActive('contact') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${
                 navIsActive('contact') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'
               }`}
             >
               {navItem('contact').label}
-            </button>
-            <button
+            </a>
+            <a
+              href="/partners/localdrop"
               style={{ order: siteContent.navigation.length, width: 'calc(50% - 0.25rem)' }}
-              onClick={() => handleLinkClick('/partners/localdrop')}
+              onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')}
               aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
               className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${currentPath.startsWith('/partners/') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'}`}
             >
               Wildcard Service
-            </button>
+            </a>
           </div>
 
-          <button onClick={() => handleLinkClick('/partners/login')} className="w-full min-h-11 rounded-lg bg-[#F7F9F6] p-2.5 text-left text-sm text-[#626A63]">
+          <a href="/partners/login" onClick={(event) => handleNavigationAnchor(event, '/partners/login')} className="block w-full min-h-11 rounded-lg bg-[#F7F9F6] p-2.5 text-left text-sm text-[#626A63]">
             Partner Login
-          </button>
+          </a>
 
           <div>
             <div className="text-xs font-semibold text-[#171A17] uppercase tracking-wider mb-2">{text('header.servicesDropdown')}</div>
             <div className="space-y-1">
               {SERVICES.slice(0, 4).map((s) => (
-                <button
+                <a
+                  href={`/services/${s.slug}`}
                   key={s.slug}
-                  onClick={() => handleLinkClick(`/services/${s.slug}`)}
+                  onClick={(event) => handleNavigationAnchor(event, `/services/${s.slug}`)}
                   className="min-h-11 w-full text-left py-1.5 px-2 text-xs text-[#626A63] hover:text-[#3EA259] hover:bg-[#F7F9F6] rounded flex items-center justify-between"
                 >
                   <span>{s.title}</span>
                   <ArrowUpRight className="w-3 h-3 text-[#CBD5E1]" />
-                </button>
+                </a>
               ))}
             </div>
           </div>
 
           <div className="pt-2 flex flex-col gap-2">
-            <button
-              onClick={() => handlePublicDestination(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
-              className="w-full py-3 text-center text-xs font-semibold text-white bg-[#3EA259] rounded-xl"
+            <a
+              href={publicHref(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+              onClick={(event) => handleNavigationAnchor(event, getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+              className="block w-full py-3 text-center text-xs font-semibold text-white bg-[#3EA259] rounded-xl"
             >
               {text('header.consultation')}
-            </button>
+            </a>
             <a
               href={getCtaDestination(siteContent, 'header.whatsapp', DEFAULT_SITE_CONTENT.ctaDestinations['header.whatsapp'])}
               target="_blank"
