@@ -6,6 +6,7 @@ import {
   canAccessSeoManagement,
   CONFIGURED_SEO_REDIRECTS,
   getRedirectConfigurationIssues,
+  inspectAnalyticsCsv,
   parseCsvRows,
 } from './seoManagementModel';
 
@@ -70,6 +71,49 @@ test('CSV preview parser supports escaped quotes and embedded line breaks and re
     ['/blog/b', 'line one\nline two'],
   ]);
   assert.throws(() => parseCsvRows('Name\n"unclosed'), /unclosed quoted field/);
+});
+
+test('known GA4 Pages and screens exports validate headers, numeric fields, and report preambles', () => {
+  const rows = parseCsvRows([
+    'Pages and screens: Page title and screen class',
+    'Page title and screen class,Views,Active users,Event count,Key events',
+    'Home,150,80,200,3',
+  ].join('\n'));
+  const report = inspectAnalyticsCsv('Pages_and_screens_Page_title_and_screen_class.csv', rows);
+  assert.equal(report.kind, 'ga4-page-title');
+  assert.equal(report.validation, 'validated');
+  assert.equal(report.headerRowIndex, 1);
+  assert.equal(report.dataRows.length, 1);
+  assert.throws(() => inspectAnalyticsCsv('Pages_and_screens_Page_title_and_screen_class.csv', [
+    ['Page title and screen class', 'Views'],
+    ['Home', 'not-a-number'],
+  ]), /invalid Views/);
+});
+
+test('known Google organic-search reports validate query/page dimensions and click metrics', () => {
+  const landingPages = inspectAnalyticsCsv(
+    'Google_organic_search_traffic_Landing_page_+_query_string.csv',
+    parseCsvRows('Landing page + query string,Organic Google Search clicks,Organic Google Search impressions,Organic Google Search click through rate,Organic Google Search average position\n/services,10,200,5%,4.5'),
+  );
+  assert.equal(landingPages.kind, 'ga4-search-console-landing-pages');
+  assert.equal(landingPages.validation, 'validated');
+
+  const queries = inspectAnalyticsCsv(
+    'Queries_Organic_Google_Search_query.csv',
+    parseCsvRows('Organic Google Search query,Organic Google Search clicks,Organic Google Search impressions\nlocal SEO,3,40'),
+  );
+  assert.equal(queries.kind, 'ga4-search-console-queries');
+  assert.equal(queries.dataRows[0][0], 'local SEO');
+  assert.throws(() => inspectAnalyticsCsv(
+    'Queries_Organic_Google_Search_query.csv',
+    parseCsvRows('Organic Google Search query,Organic Google Search clicks\nlocal SEO,3'),
+  ), /must include clicks and impressions/);
+});
+
+test('unrecognized CSV exports remain local previews and are not described as validated reports', () => {
+  const report = inspectAnalyticsCsv('other-export.csv', parseCsvRows('Dimension,Value\nA,1'));
+  assert.equal(report.validation, 'unrecognized');
+  assert.equal(report.sourceLabel, 'Unrecognized CSV export');
 });
 
 test('sitemap audit distinguishes missing, duplicate and invalid metadata without treating sitemap inclusion as indexing', () => {

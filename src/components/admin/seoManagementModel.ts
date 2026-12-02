@@ -164,6 +164,152 @@ export function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
+export type AnalyticsCsvKind =
+  | 'ga4-page-title'
+  | 'ga4-page-path'
+  | 'ga4-search-console-landing-pages'
+  | 'ga4-search-console-queries'
+  | 'unrecognized';
+
+export interface InspectedAnalyticsCsv {
+  kind: AnalyticsCsvKind;
+  sourceLabel: string;
+  headerRowIndex: number;
+  columns: string[];
+  dataRows: string[][];
+  validation: 'validated' | 'unrecognized';
+}
+
+function normalizedCsvName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function csvProfile(fileName: string): {
+  kind: AnalyticsCsvKind;
+  sourceLabel: string;
+  dimensionIncludes: string[];
+  source: 'ga4' | 'gsc-linked';
+} {
+  const name = normalizedCsvName(fileName);
+  if (name.includes('pagesandscreenspagetitleandscreenclass')) {
+    return {
+      kind: 'ga4-page-title',
+      sourceLabel: 'GA4 Pages and screens · Page title and screen class',
+      dimensionIncludes: ['pagetitleandscreenclass'],
+      source: 'ga4',
+    };
+  }
+  if (name.includes('pagesandscreenspagepathandscreenclass')) {
+    return {
+      kind: 'ga4-page-path',
+      sourceLabel: 'GA4 Pages and screens · Page path and screen class',
+      dimensionIncludes: ['pagepathandscreenclass'],
+      source: 'ga4',
+    };
+  }
+  if (name.includes('googleorganicsearchtrafficlandingpage')) {
+    return {
+      kind: 'ga4-search-console-landing-pages',
+      sourceLabel: 'GA4 Search Console report · Google organic landing pages',
+      dimensionIncludes: ['landingpagequerystring', 'landingpage'],
+      source: 'gsc-linked',
+    };
+  }
+  if (name.includes('queriesorganicgooglesearchquery')) {
+    return {
+      kind: 'ga4-search-console-queries',
+      sourceLabel: 'GA4 Search Console report · Organic Google Search queries',
+      dimensionIncludes: ['organicgooglesearchquery', 'searchquery', 'topqueries'],
+      source: 'gsc-linked',
+    };
+  }
+  return {
+    kind: 'unrecognized',
+    sourceLabel: 'Unrecognized CSV export',
+    dimensionIncludes: [],
+    source: 'ga4',
+  };
+}
+
+function csvMetricKind(header: string): 'clicks' | 'impressions' | 'ctr' | 'position' | 'count' | undefined {
+  const value = normalizedCsvName(header);
+  if (value === 'ctr' || value.includes('clickthroughrate')) return 'ctr';
+  if (value.includes('averageposition') || value === 'position') return 'position';
+  if (value.includes('impression')) return 'impressions';
+  if (value.includes('click')) return 'clicks';
+  if (['views', 'activeusers', 'totalusers', 'sessions', 'engagedsessions', 'eventcount', 'keyevents'].some((metric) => value.includes(metric))) return 'count';
+  return undefined;
+}
+
+function parseCsvMetric(value: string, kind: NonNullable<ReturnType<typeof csvMetricKind>>): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const percentage = trimmed.endsWith('%');
+  const parsed = Number((percentage ? trimmed.slice(0, -1) : trimmed).replaceAll(',', ''));
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  if (kind === 'ctr' && parsed > 100) return undefined;
+  return parsed;
+}
+
+export function inspectAnalyticsCsv(fileName: string, rows: string[][]): InspectedAnalyticsCsv {
+  if (!rows.length) throw new Error('The CSV is empty.');
+  const profile = csvProfile(fileName);
+  if (profile.kind === 'unrecognized') {
+    return {
+      kind: profile.kind,
+      sourceLabel: profile.sourceLabel,
+      headerRowIndex: 0,
+      columns: rows[0],
+      dataRows: rows.slice(1),
+      validation: 'unrecognized',
+    };
+  }
+
+  const headerRowIndex = rows.slice(0, 6).findIndex((row) =>
+    row.some((cell) => profile.dimensionIncludes.some((candidate) => normalizedCsvName(cell).includes(candidate))) &&
+    row.some((cell) => csvMetricKind(cell) !== undefined),
+  );
+  if (headerRowIndex < 0) {
+    throw new Error(`The ${profile.sourceLabel} report header was not found. Check that the selected file is the expected Google export.`);
+  }
+  const columns = rows[headerRowIndex].map((column) => column.trim());
+  const normalizedColumns = columns.map(normalizedCsvName);
+  const dimensionIndex = normalizedColumns.findIndex((column) =>
+    profile.dimensionIncludes.some((candidate) => column.includes(candidate)),
+  );
+  if (dimensionIndex < 0) throw new Error('The expected report dimension column is missing.');
+
+  const metricIndexes = columns
+    .map((column, index) => ({ index, kind: csvMetricKind(column) }))
+    .filter((item): item is { index: number; kind: NonNullable<typeof item.kind> } => item.kind !== undefined);
+  const metricKinds = new Set(metricIndexes.map((metric) => metric.kind));
+  if (profile.source === 'gsc-linked' && (!metricKinds.has('clicks') || !metricKinds.has('impressions'))) {
+    throw new Error('The Google organic-search report must include clicks and impressions columns.');
+  }
+  if (profile.source === 'ga4' && !metricIndexes.length) {
+    throw new Error('The GA4 Pages and screens report must include at least one recognized numeric metric.');
+  }
+  const dataRows = rows.slice(headerRowIndex + 1).filter((row) => row.some((cell) => cell.trim()));
+  if (dataRows.some((row) => row.length !== columns.length)) {
+    throw new Error('The CSV data rows do not match the detected report header.');
+  }
+  for (const [rowIndex, row] of dataRows.entries()) {
+    for (const metric of metricIndexes) {
+      if (parseCsvMetric(row[metric.index] ?? '', metric.kind) === undefined) {
+        throw new Error(`The CSV has an invalid ${columns[metric.index]} value on data row ${rowIndex + 1}.`);
+      }
+    }
+  }
+  return {
+    kind: profile.kind,
+    sourceLabel: profile.sourceLabel,
+    headerRowIndex,
+    columns,
+    dataRows,
+    validation: 'validated',
+  };
+}
+
 export function analyzeSitemapPages(
   results: SitemapPageResult[],
   canonicalOrigin: string,

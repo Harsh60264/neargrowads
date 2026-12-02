@@ -102,6 +102,8 @@ import {
 import {
   revokeSupabaseRefreshTokensWithAccessToken,
 } from './server/supabaseAuthSessions';
+import { createGoogleSeoAnalyticsHandlers } from './server/googleSeoAnalytics';
+import { createSeoHistoricalUrlCheckHandler } from './server/seoHistoricalUrlCheck.ts';
 import {
   decideAdminAuthCleanup,
   isPermanentDeletionConfirmationValid,
@@ -14025,6 +14027,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       res.status(503).json({ message: 'The selected mascot version could not be restored as a draft.' });
     }
   });
+
+  const googleSeoAnalyticsHandlers = createGoogleSeoAnalyticsHandlers({ requireOwner });
+  app.get('/api/admin/seo-analytics/status', googleSeoAnalyticsHandlers.status);
+  app.get('/api/admin/seo-analytics/report', googleSeoAnalyticsHandlers.report);
+  app.post('/api/admin/seo-analytics/check-urls', createSeoHistoricalUrlCheckHandler({ requireOwner }));
 
   app.get('/api/admin/site-content', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;

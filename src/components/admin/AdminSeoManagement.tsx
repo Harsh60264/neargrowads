@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Check, Clock3, ExternalLink, FileSearch, Globe, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Check, Clock3, ExternalLink, FileSearch, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { DEFAULT_SITE_CONTENT, type ManagedPage, type SiteContent } from '../../data/siteContent';
 import type { ManagedBlogPost } from '../../data/blogApi';
 import { blogAuthorDisplayName } from '../../data/blogData';
@@ -9,9 +9,11 @@ import { publicServicePackagePath, type ServicePackage } from '../../data/servic
 import {
   analyzeSitemapPages,
   CONFIGURED_SEO_REDIRECTS,
+  inspectAnalyticsCsv,
   parseCsvRows,
   type SitemapPageResult,
 } from './seoManagementModel';
+import { AdminSeoSearchPerformance } from './AdminSeoSearchPerformance';
 
 type SeoTab = 'overview' | 'pages' | 'blogs' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
 
@@ -178,6 +180,12 @@ function formatDate(value: string | null | undefined): string {
     : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+function isValidCsvDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function titleFromService(service: WebsiteService): string {
   return `${service.title} | NearGrow Ads`;
 }
@@ -212,7 +220,18 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
   const [revisions, setRevisions] = useState<ContentRevision[] | null>(null);
   const [revisionsError, setRevisionsError] = useState('');
   const [loadingRevisions, setLoadingRevisions] = useState(false);
-  const [csvReport, setCsvReport] = useState<{ fileName: string; rowCount: number; columns: string[]; preview: string[][] } | null>(null);
+  const [csvReport, setCsvReport] = useState<{
+    fileName: string;
+    rowCount: number;
+    columns: string[];
+    preview: string[][];
+    sourceLabel: string;
+    validation: 'validated' | 'unrecognized';
+    startDate: string;
+    endDate: string;
+  } | null>(null);
+  const [csvStartDate, setCsvStartDate] = useState('');
+  const [csvEndDate, setCsvEndDate] = useState('');
   const [csvError, setCsvError] = useState('');
 
   const refreshInventory = () => setInventoryReloadCount((count) => count + 1);
@@ -453,20 +472,31 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
       setCsvError('Choose a CSV report no larger than 5 MB.');
       return;
     }
+    if (!isValidCsvDate(csvStartDate) || !isValidCsvDate(csvEndDate) ||
+      csvStartDate > csvEndDate) {
+      setCsvError('Enter the report’s inclusive start and end dates before importing.');
+      return;
+    }
     try {
       const text = (await file.text()).replace(/^\uFEFF/, '');
       const rows = parseCsvRows(text);
-      if (rows.length < 2 || !rows[0].some((column) => column.trim())) {
+      const inspected = inspectAnalyticsCsv(file.name, rows);
+      if (!inspected.columns.some((column) => column.trim()) || !inspected.dataRows.length) {
         throw new Error('The CSV must include a header row and at least one data row.');
       }
-      if (rows.some((row) => row.length !== rows[0].length)) {
+      if (inspected.validation === 'unrecognized' &&
+        inspected.dataRows.some((row) => row.length !== inspected.columns.length)) {
         throw new Error('The CSV data rows do not match the header column count.');
       }
       setCsvReport({
         fileName: file.name,
-        rowCount: rows.length - 1,
-        columns: rows[0],
-        preview: rows.slice(1, 6),
+        rowCount: inspected.dataRows.length,
+        columns: inspected.columns,
+        preview: inspected.dataRows.slice(0, 5),
+        sourceLabel: inspected.sourceLabel,
+        validation: inspected.validation,
+        startDate: csvStartDate,
+        endDate: csvEndDate,
       });
     } catch (reason) {
       setCsvError(reason instanceof Error ? reason.message : 'The CSV report could not be parsed.');
@@ -780,25 +810,25 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
 
       {activeTab === 'search' && (
         <div className="space-y-4">
+          <AdminSeoSearchPerformance />
           <article className={panel}>
-            <div className="flex items-start gap-3">
-              <Globe className="mt-0.5 h-5 w-5 shrink-0 text-[#67D8B7]" />
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold">Search Console and GA4: Not Connected</h3>
-                <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">No verified Google account authorization or server-side reporting API is configured. No clicks, impressions, rankings, CTR, search queries, sessions, or lead attribution metrics are shown.</p>
-              </div>
-            </div>
-            <ol className="mt-4 list-decimal space-y-2 pl-5 text-xs leading-5 text-[#B8C7BC]">
-              <li>Verify the <code>https://www.neargrowads.com/</code> Search Console property, then authorize a read-only Google Search Console API principal for that property.</li>
-              <li>Provision a server-only Google Cloud service account or OAuth credential; store it only in the hosting provider's encrypted environment variables, never in Vite <code>VITE_*</code> variables or browser code.</li>
-              <li>Enable the Search Console API and GA4 Data API in the credential's Google Cloud project; grant access only to the intended Search Console property and GA4 property.</li>
-              <li>Use a server-side endpoint with date range, row limits, access checks, no-store responses, and credential redaction; return aggregate metrics only.</li>
-              <li>In GA4 Admin → Events, confirm <code>generate_lead</code> arrives after an API-confirmed lead and mark it as a key event. Keep click events secondary; confirm DebugView and consent behavior before relying on reporting.</li>
+            <h3 className="text-sm font-bold">Secure Google account setup</h3>
+            <ol className="mt-2 list-decimal space-y-2 pl-5 text-xs leading-5 text-[#A9B8AD]">
+              <li>In an existing Google Cloud project, enable the Search Console API and Google Analytics Data API. Create a service account with no project roles, then create a key. The integration requests only the <code>webmasters.readonly</code> and <code>analytics.readonly</code> scopes.</li>
+              <li>Copy the service-account email (not its key) into the verified Search Console property’s Users and permissions as a Full user, not an Owner, and into the verified GA4 property’s Access management as Viewer. Restricted Search Console access may omit query data.</li>
+              <li>In Vercel Project → Settings → Environment Variables, add the variables below for Production only. Use <code>client_email</code> and <code>private_key</code> from the service-account JSON; the private key stays server-side. Do not send it in chat or put it in a <code>VITE_*</code> variable. Redeploy Production after saving them.</li>
             </ol>
+            <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">Set <code>GOOGLE_SEARCH_CONSOLE_PROPERTY</code> to the exact property identifier shown in Search Console (for example <code>sc-domain:neargrowads.com</code> or its verified URL-prefix property), and set <code>GOOGLE_GA4_PROPERTY_ID</code> only after confirming the ID in GA4 Admin. <code>528465213</code> has not been independently verified.</p>
+            <p className="mt-2 break-words text-xs leading-5 text-[#A9B8AD]"><code>GOOGLE_SERVICE_ACCOUNT_EMAIL</code> = service-account <code>client_email</code> · <code>GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY</code> = its <code>private_key</code> · <code>GOOGLE_SEARCH_CONSOLE_PROPERTY</code> = exact GSC property · <code>GOOGLE_GA4_PROPERTY_ID</code> = verified numeric property ID.</p>
+            <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">In the existing GA4 property, open Admin → Events, confirm <code>generate_lead</code> is received, then mark it as a key event. Keep CTA click events as secondary engagement events. Live delivery remains unverified until the API returns real event rows.</p>
           </article>
           <article className={panel}>
             <h3 className="text-sm font-bold">Import a report locally (no upload)</h3>
-            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">Select a Google Search Console or GA4 CSV export to inspect its headers and first rows in this browser session. The file is not sent to the server or saved. The import does not establish source authenticity or replace a connected account.</p>
+            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">Choose the inclusive date range covered by the export, then preview it in this browser session. Supported GA4 Pages and screens and GA4 Search Console-linked report exports have their headers and numeric fields validated. Files are not sent to the server or saved; imports are historical and are not live synchronization.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="min-w-0 text-[10px] text-[#A9B8AD]">Report start date<input type="date" value={csvStartDate} onChange={(event) => setCsvStartDate(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#405648] bg-[#101713] px-2 text-xs text-[#ECF3EE]" /></label>
+              <label className="min-w-0 text-[10px] text-[#A9B8AD]">Report end date<input type="date" value={csvEndDate} onChange={(event) => setCsvEndDate(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#405648] bg-[#101713] px-2 text-xs text-[#ECF3EE]" /></label>
+            </div>
             <label className="mt-3 block text-xs text-[#D7E3D9]">
               <span className="mb-2 block">CSV report · maximum 5 MB</span>
               <input type="file" accept=".csv,text/csv" onChange={(event) => void importCsvReport(event.currentTarget.files?.[0])} className="block min-h-10 max-w-full text-xs file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-[#286D3B] file:px-3 file:text-xs file:font-semibold file:text-white" />
@@ -806,7 +836,10 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             {showError(csvError)}
             {csvReport && (
               <div className="mt-4 min-w-0 overflow-hidden rounded-xl border border-[#304135]">
-                <div className="break-words bg-[#101713] p-3 text-xs"><strong>{csvReport.fileName}</strong> · {csvReport.rowCount} data rows · {csvReport.columns.length} columns · local only</div>
+                <div className="break-words bg-[#101713] p-3 text-xs">
+                  <strong>{csvReport.fileName}</strong> · {csvReport.rowCount} data rows · {csvReport.columns.length} columns · local only
+                  <p className="mt-1 text-[10px] text-[#A9B8AD]">{csvReport.sourceLabel} · {csvReport.startDate} through {csvReport.endDate} · {csvReport.validation === 'validated' ? 'headers and numeric values validated' : 'format unrecognized; data types not validated'}</p>
+                </div>
                 <div className="max-w-full overflow-x-auto">
                   <table className="w-full min-w-[560px] text-left text-[10px]">
                     <thead className="bg-[#18231C]"><tr>{csvReport.columns.map((column, index) => <th key={`${column}-${index}`} className="max-w-48 break-words px-2 py-2">{column}</th>)}</tr></thead>
