@@ -8,7 +8,7 @@ import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { getBlogImageAdjustmentStyle, normalizeBlogImageAdjustment } from '../../data/blogImageAdjustments';
 import { SERVICES } from '../../data/servicesData';
 import { getBlogViewEventId } from '../../data/blogAnalytics';
-import { displayBlogSectionHeading, selectRelatedBlogPosts } from './blogPostPresentation';
+import { displayBlogSectionHeading, resolveRelatedServiceSlug, selectRelatedBlogPosts } from './blogPostPresentation';
 import './blogPostPage.css';
 
 interface BlogPostPageProps {
@@ -296,7 +296,7 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
   };
 
   const initials = post.author.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'NG';
-  const serviceValue = post.relatedServiceSlug.trim();
+  const serviceValue = resolveRelatedServiceSlug(post);
   let relatedServiceUrl = `/services/${encodeURIComponent(serviceValue)}`;
   let relatedServiceExternal = false;
   try {
@@ -336,9 +336,9 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
 
       <div className="border-b border-white/[0.06] bg-[#0A121D]">
         <nav aria-label="Breadcrumb" className="mx-auto flex max-w-7xl items-center gap-2 overflow-hidden px-4 py-3 text-xs text-white/45 sm:px-6 lg:px-8">
-          <button type="button" onClick={() => onNavigate('/')} className="shrink-0 transition-colors hover:text-white">Home</button>
+          <a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/'); }} className="shrink-0 transition-colors hover:text-white">Home</a>
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-white/25" />
-          <button type="button" onClick={() => onNavigate('/blog')} className="shrink-0 transition-colors hover:text-white">Insights</button>
+          <a href="/blog" onClick={(event) => { event.preventDefault(); onNavigate('/blog'); }} className="shrink-0 transition-colors hover:text-white">Insights</a>
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-white/25" />
           <span className="truncate text-white/75">{post.title}</span>
         </nav>
@@ -530,9 +530,9 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
                     {ctaLabel} <ArrowRight className="h-4 w-4" />
                   </a>
                 ) : (
-                  <button type="button" onClick={() => onNavigate(ctaUrl)} className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <a href={ctaUrl} onClick={(event) => { event.preventDefault(); onNavigate(ctaUrl); }} className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
                     {ctaLabel} <ArrowRight className="h-4 w-4" />
-                  </button>
+                  </a>
                 )}
               </div>
             </div>

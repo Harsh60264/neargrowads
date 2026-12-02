@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BlogPost } from '../../data/blogData';
-import { displayBlogSectionHeading, selectRelatedBlogPosts } from './blogPostPresentation';
+import { displayBlogSectionHeading, resolveRelatedServiceSlug, selectRelatedBlogPosts } from './blogPostPresentation';
 
 function article(overrides: Partial<BlogPost> = {}): BlogPost {
   return {
@@ -55,4 +55,23 @@ test('hides an empty related list when no published content is relevant', () => 
   });
 
   assert.deepEqual(selectRelatedBlogPosts(current, [current, unrelated]), []);
+});
+
+test('resolves contextual service links for published articles without overriding an explicit CMS relation', () => {
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'google-business-profile-optimization-for-local-growth',
+    relatedServiceSlug: '',
+  })), 'google-business-profile');
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'mobile-website-conversion-mistakes',
+    relatedServiceSlug: '',
+  })), 'website-development');
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'google-business-profile-optimization-for-local-growth',
+    relatedServiceSlug: 'marketing-consultation',
+  })), 'marketing-consultation');
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+    relatedServiceSlug: 'google-business-profile',
+  })), '');
 });

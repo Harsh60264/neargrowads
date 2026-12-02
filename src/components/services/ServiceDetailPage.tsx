@@ -3,7 +3,7 @@ import type { ServiceItem } from '../../data/servicesData';
 import type { CaseStudy } from '../../data/caseStudiesData';
 import { resolveWebsiteServiceImage, type WebsiteService } from '../../data/websiteServices';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
-import { followPublicDestination } from '../../data/publicLinks';
+import { followPublicDestination, isSafePublicDestination } from '../../data/publicLinks';
 import { ConsultationForm } from '../forms/ConsultationForm';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import {
@@ -86,13 +86,19 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
 
   const serviceImage = resolveWebsiteServiceImage(service, theme);
   const hasImage = serviceImage.backgroundEnabled && Boolean(serviceImage.url);
+  const primaryCtaDestination = service.primaryCtaLink && isSafePublicDestination(service.primaryCtaLink)
+    ? service.primaryCtaLink
+    : '';
+  const secondaryCtaDestination = service.secondaryCtaLink && isSafePublicDestination(service.secondaryCtaLink)
+    ? service.secondaryCtaLink
+    : '';
   return (
     <div className="service-detail-page w-full bg-white">
       <div className="border-b border-[#E5E9E4] bg-[#F7F9F6] py-3">
         <nav aria-label="Breadcrumb" className="mx-auto flex max-w-7xl items-center gap-2 px-4 text-xs text-[#626A63] sm:px-6 lg:px-8">
-          <button type="button" onClick={() => onNavigate('/')} className="hover:text-[#171A17]">Home</button>
+          <a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/'); }} className="hover:text-[#171A17]">Home</a>
           <ChevronRight className="h-3.5 w-3.5" />
-          <button type="button" onClick={() => onNavigate('/services')} className="hover:text-[#171A17]">Services</button>
+          <a href="/services" onClick={(event) => { event.preventDefault(); onNavigate('/services'); }} className="hover:text-[#171A17]">Services</a>
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="truncate font-medium text-[#171A17]">{service.title}</span>
         </nav>
@@ -119,15 +125,15 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
             <p className="text-base leading-relaxed text-[#626A63] sm:text-lg">{service.shortDescription}</p>
             {(service.primaryCtaLabel || service.secondaryCtaLabel) && (
               <div className="flex flex-wrap gap-3 pt-2">
-                {service.primaryCtaLabel && service.primaryCtaLink && (
-                  <button type="button" onClick={() => followPublicDestination(service.primaryCtaLink, onNavigate)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#3EA259] px-5 text-xs font-bold text-white hover:bg-[#216F3D]">
+                {service.primaryCtaLabel && primaryCtaDestination && (
+                  <a href={primaryCtaDestination} onClick={(event) => { event.preventDefault(); followPublicDestination(primaryCtaDestination, onNavigate); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#3EA259] px-5 text-xs font-bold text-white hover:bg-[#216F3D]">
                     {service.primaryCtaLabel}<ArrowRight className="h-4 w-4" />
-                  </button>
+                  </a>
                 )}
-                {service.secondaryCtaLabel && service.secondaryCtaLink && (
-                  <button type="button" onClick={() => followPublicDestination(service.secondaryCtaLink, onNavigate)} className="inline-flex min-h-11 items-center rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] px-5 text-xs font-semibold text-[#171A17] hover:border-[#3EA259]">
+                {service.secondaryCtaLabel && secondaryCtaDestination && (
+                  <a href={secondaryCtaDestination} onClick={(event) => { event.preventDefault(); followPublicDestination(secondaryCtaDestination, onNavigate); }} className="inline-flex min-h-11 items-center rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] px-5 text-xs font-semibold text-[#171A17] hover:border-[#3EA259]">
                     {service.secondaryCtaLabel}
-                  </button>
+                  </a>
                 )}
               </div>
             )}
@@ -253,6 +259,9 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
   const relatedServicesList = publishedServices.filter((item) => service.relatedServices.includes(item.slug));
   const serviceImage = managedService ? resolveWebsiteServiceImage(managedService, theme) : null;
   const hasServiceImage = Boolean(serviceImage?.backgroundEnabled && serviceImage.url);
+  const primaryCtaDestination = service.primaryCtaLink && isSafePublicDestination(service.primaryCtaLink)
+    ? service.primaryCtaLink
+    : '#service-consultation-form';
 
   return (
     <div className="service-detail-page w-full bg-white">
@@ -260,13 +269,13 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
       <div className="bg-[#F7F9F6] border-b border-[#E5E9E4] py-3">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="flex items-center gap-2 text-xs text-[#626A63]">
-            <button onClick={() => onNavigate('/')} className="hover:text-[#171A17] transition-colors">
+            <a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/'); }} className="hover:text-[#171A17] transition-colors">
               Home
-            </button>
+            </a>
             <ChevronRight className="w-3.5 h-3.5 text-[#CBD5E1]" />
-            <button onClick={() => onNavigate('/services')} className="hover:text-[#171A17] transition-colors">
+            <a href="/services" onClick={(event) => { event.preventDefault(); onNavigate('/services'); }} className="hover:text-[#171A17] transition-colors">
               Services
-            </button>
+            </a>
             <ChevronRight className="w-3.5 h-3.5 text-[#CBD5E1]" />
             <span className="text-[#171A17] font-medium truncate">{service.title}</span>
           </nav>
@@ -306,15 +315,14 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-4">
-              <button
-                onClick={() => service.primaryCtaLink
-                  ? followPublicDestination(service.primaryCtaLink, onNavigate)
-                  : document.getElementById('service-consultation-form')?.scrollIntoView({ behavior: 'smooth' })}
+              <a
+                href={primaryCtaDestination}
+                onClick={(event) => { event.preventDefault(); followPublicDestination(primaryCtaDestination, onNavigate); }}
                 className="px-6 py-3 bg-[#3EA259] hover:bg-[#216F3D] text-white font-semibold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2"
               >
                 <span>{service.primaryCtaLabel || `Request ${service.title} Consultation`}</span>
                 <ArrowRight className="w-4 h-4" />
-              </button>
+              </a>
               <a
                 href={siteContent.footerSettings.whatsappDestination}
                 target="_blank"
@@ -458,12 +466,13 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
                 ))}
               </div>
 
-              <button
-                onClick={() => onNavigate('/work')}
+              <a
+                href="/work"
+                onClick={(event) => { event.preventDefault(); onNavigate('/work'); }}
                 className="text-xs font-semibold text-[#3EA259] hover:underline flex items-center gap-1"
               >
                 Read full case studies <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              </a>
             </div>
           </div>
         </section>

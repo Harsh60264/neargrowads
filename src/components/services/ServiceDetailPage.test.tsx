@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ServiceDetailPage } from './ServiceDetailPage';
+import { SERVICES } from '../../data/servicesData';
+import type { WebsiteService } from '../../data/websiteServices';
+
+function toPublishedService(service: (typeof SERVICES)[number], displayOrder: number): WebsiteService {
+  return {
+    id: `service-${service.slug}`,
+    slug: service.slug,
+    title: service.title,
+    badge: service.badge,
+    shortDescription: service.shortDescription,
+    icon: service.icon,
+    deliverables: service.deliverables.map(({ title }) => title),
+    primaryCtaLabel: 'Request a consultation',
+    primaryCtaLink: '/get-started',
+    secondaryCtaLabel: 'Contact NearGrow Ads',
+    secondaryCtaLink: '/contact',
+    backgroundImageUrl: '',
+    backgroundEnabled: false,
+    backgroundFit: 'cover',
+    backgroundOpacity: 100,
+    backgroundPositionX: 50,
+    backgroundPositionY: 50,
+    displayOrder,
+    status: 'published',
+  };
+}
+
+test('all published service pages render crawlable breadcrumbs, consultation CTAs and related service links', () => {
+  const publishedServices = SERVICES.map(toPublishedService);
+
+  for (const service of SERVICES) {
+    const markup = renderToStaticMarkup(
+      <ServiceDetailPage
+        service={service}
+        onNavigate={() => undefined}
+        theme="light"
+        initialPublishedServices={publishedServices}
+        initialCaseStudies={[]}
+      />,
+    );
+
+    assert.match(markup, /<a href="\/"[^>]*>Home<\/a>/);
+    assert.match(markup, /<a href="\/services"[^>]*>Services<\/a>/);
+    assert.match(markup, /href="\/get-started"/);
+    assert.match(markup, /href="\/services\/[a-z0-9-]+"/);
+    assert.match(markup, /id="service-consultation-form"/);
+  }
+});

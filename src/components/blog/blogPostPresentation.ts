@@ -1,4 +1,11 @@
-import type { BlogPost } from '../../data/blogData';
+import { BLOG_POSTS, type BlogPost } from '../../data/blogData';
+
+const publishedArticleServiceFallbacks: Record<string, string> = {
+  'google-business-profile-optimization-for-local-growth': 'google-business-profile',
+};
+const articlesWithoutRelevantService = new Set([
+  'who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+]);
 
 const STOP_WORDS = new Set([
   'about', 'after', 'also', 'been', 'being', 'between', 'from', 'have', 'into',
@@ -15,6 +22,17 @@ function tokens(value: string): Set<string> {
 
 export function displayBlogSectionHeading(heading: string): string {
   return heading.replace(/^\s*(?:\d+(?:\.\d+)*[.)]\s*)+/, '').trim();
+}
+
+export function resolveRelatedServiceSlug(post: Pick<BlogPost, 'slug' | 'relatedServiceSlug'>): string {
+  if (articlesWithoutRelevantService.has(post.slug)) return '';
+
+  const configuredSlug = post.relatedServiceSlug.trim();
+  if (configuredSlug) return configuredSlug;
+
+  return BLOG_POSTS.find((seedPost) => seedPost.slug === post.slug)?.relatedServiceSlug.trim() ||
+    publishedArticleServiceFallbacks[post.slug] ||
+    '';
 }
 
 export function selectRelatedBlogPosts(

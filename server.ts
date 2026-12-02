@@ -61,6 +61,7 @@ import ExcelJS from 'exceljs';
 import dotenv from 'dotenv';
 import { BLOG_CATEGORIES as defaultBlogCategories } from './src/data/blogCategories';
 import { SERVICES as staticServices } from './src/data/servicesData';
+import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
   DEFAULT_ADMIN_CMS_THEME_ASSIGNMENTS,
@@ -6258,7 +6259,6 @@ async function resolvePublicPageMetadata(
   }
   const serviceMatch = normalized.match(/^\/services\/([a-z0-9-]+)$/);
   if (serviceMatch) {
-    const staticService = staticServices.find((item) => item.slug === serviceMatch[1]);
     const service = initialData?.websiteServices
       ? initialData.websiteServices.find((item) => item.slug === serviceMatch[1])
       : (await readWebsiteServices(false)).find((item) =>
@@ -6273,15 +6273,7 @@ async function resolvePublicPageMetadata(
         noindex: false,
       };
     }
-    return staticService
-      ? {
-        found: true,
-        title: `${staticService.title} | NearGrow Ads`,
-        description: staticService.shortDescription,
-        image: '',
-        noindex: false,
-      }
-      : { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
+    return { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
   }
   const blogMatch = normalized.match(/^\/blog\/([a-z0-9-]+)$/);
   if (blogMatch) {
@@ -6417,6 +6409,24 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
       rendered = rendered.replace(
         '</head>',
         `<script type="application/ld+json">${serializePublicRenderData(articleSchema)}</script></head>`,
+      );
+    }
+    const serviceMatch = pathname.match(/^\/services\/([a-z0-9-]+)$/);
+    const publishedService = serviceMatch
+      ? initialData.websiteServices?.find((service) => service.slug === serviceMatch[1])
+      : undefined;
+    if (publishedService && serviceMatch) {
+      const staticService = staticServices.find((service) => service.slug === serviceMatch[1]);
+      const serviceSchema = buildServiceStructuredData({
+        origin,
+        canonicalUrl,
+        name: publishedService.title,
+        description: publishedService.shortDescription,
+        faqs: staticService?.faqs ?? [],
+      });
+      rendered = rendered.replace(
+        '</head>',
+        `<script type="application/ld+json">${serializePublicRenderData(serviceSchema)}</script></head>`,
       );
     }
     const distPath = path.resolve(__dirname, process.env.VERCEL === '1' ? '..' : '.', 'dist');

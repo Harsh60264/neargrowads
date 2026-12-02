@@ -1,5 +1,7 @@
 # NearGrow Ads — SEO Audit and Action Plan
 
+> **Historical baseline:** This report records the pre-Phase-A2 crawlability audit. Its findings about empty initial HTML, missing route canonicals, and locally implemented SSR are superseded by the completed Phase A2 production release. See [the current SEO architecture](./seo.md) and [Phase B report](./seo-phase-b-foundation.md) for the current state. The original measurements below are retained as an audit trail, not current production results.
+
 **Audit date:** 2026-12-02
 **Production site:** <https://www.neargrowads.com>
 **Evidence boundary:** Production HTTP checks and repository inspection. No Search Console, GA4, Hostinger backup, PageSpeed Insights, or CrUX account data was available. No search-volume, ranking, traffic, or Core Web Vitals figures are inferred.
