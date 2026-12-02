@@ -91,10 +91,7 @@
   ],
   "functions": {
     "api/handler.ts": {
-      "includeFiles": [
-        "dist/index.html",
-        "dist/server/**"
-      ]
+      "includeFiles": "dist/{index.html,server/**}"
     }
   },
   "rewrites": [
