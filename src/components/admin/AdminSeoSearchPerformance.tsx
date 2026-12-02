@@ -14,6 +14,12 @@ import type {
 interface IntegrationStatuses {
   searchConsole: IntegrationStatus;
   analytics: IntegrationStatus;
+  configuration?: {
+    serviceAccountEmail: 'configured' | 'missing';
+    serviceAccountPrivateKey: 'configured' | 'missing';
+    searchConsoleProperty: 'configured' | 'missing' | 'invalid';
+    ga4PropertyId: 'configured' | 'missing' | 'invalid';
+  };
 }
 
 interface ApiError {
@@ -431,7 +437,11 @@ export function AdminSeoSearchPerformance() {
       });
       const data = await responseJson<SeoAnalyticsSnapshot>(response);
       setSnapshot(data);
-      setStatuses({ searchConsole: data.searchConsole.status, analytics: data.analytics.status });
+      setStatuses((current) => ({
+        searchConsole: data.searchConsole.status,
+        analytics: data.analytics.status,
+        ...(current?.configuration ? { configuration: current.configuration } : {}),
+      }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The Google reports could not be loaded.');
     } finally {
@@ -454,7 +464,11 @@ export function AdminSeoSearchPerformance() {
 
   const canSync = Boolean(statuses &&
     (statuses.searchConsole.state === 'configured' || statuses.searchConsole.state === 'connected' ||
-      statuses.analytics.state === 'configured' || statuses.analytics.state === 'connected'));
+      statuses.analytics.state === 'configured' || statuses.analytics.state === 'connected' ||
+      (statuses.configuration?.serviceAccountEmail === 'configured' &&
+        statuses.configuration.serviceAccountPrivateKey === 'configured' &&
+        (statuses.configuration.searchConsoleProperty === 'configured' ||
+          statuses.configuration.ga4PropertyId === 'configured'))));
 
   return (
     <div className="space-y-4">
@@ -492,15 +506,35 @@ export function AdminSeoSearchPerformance() {
         {error && <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-950/25 p-3 text-xs leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
         {loadingStatus && <p role="status" className="mt-3 text-xs text-[#A9B8AD]">Checking server-side integration configuration…</p>}
         {!loadingStatus && statuses && (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {(['searchConsole', 'analytics'] as const).map((key) => (
-              <div key={key} className="min-w-0 rounded-xl border border-[#304135] bg-[#101713] p-3">
-                <p className="text-[10px] font-semibold text-[#D7E3D9]">{key === 'searchConsole' ? 'Search Console' : 'GA4'} · {statusLabel(statuses[key])}</p>
-                <p className="mt-1 break-all text-[10px] text-[#819087]">{statuses[key].property || 'Property not configured'} · last successful sync: {dateTime(statuses[key].lastSyncedAt)}</p>
-                <p className="mt-1 text-[10px] leading-4 text-[#A9B8AD]">{statuses[key].message}</p>
+          <>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {(['searchConsole', 'analytics'] as const).map((key) => (
+                <div key={key} className="min-w-0 rounded-xl border border-[#304135] bg-[#101713] p-3">
+                  <p className="text-[10px] font-semibold text-[#D7E3D9]">{key === 'searchConsole' ? 'Search Console' : 'GA4'} · {statusLabel(statuses[key])}</p>
+                  <p className="mt-1 break-all text-[10px] text-[#819087]">{statuses[key].property || 'Property not configured'} · last successful sync: {dateTime(statuses[key].lastSyncedAt)}</p>
+                  <p className="mt-1 text-[10px] leading-4 text-[#A9B8AD]">{statuses[key].message}</p>
+                </div>
+              ))}
+            </div>
+            {statuses.configuration && (
+              <div className="mt-2 rounded-xl border border-[#304135] bg-[#101713] p-3">
+                <p className="text-[10px] font-semibold text-[#D7E3D9]">Server environment-variable presence</p>
+                <div className="mt-2 grid gap-1 text-[10px] sm:grid-cols-2">
+                  {([
+                    ['GOOGLE_SERVICE_ACCOUNT_EMAIL', statuses.configuration.serviceAccountEmail],
+                    ['GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY', statuses.configuration.serviceAccountPrivateKey],
+                    ['GOOGLE_SEARCH_CONSOLE_PROPERTY', statuses.configuration.searchConsoleProperty],
+                    ['GOOGLE_GA4_PROPERTY_ID', statuses.configuration.ga4PropertyId],
+                  ] as const).map(([name, value]) => (
+                    <p key={name} className={value === 'configured' ? 'text-emerald-300' : value === 'missing' ? 'text-amber-200' : 'text-rose-200'}>
+                      {name}: {value}
+                    </p>
+                  ))}
+                </div>
+                <p className="mt-1 text-[9px] leading-4 text-[#819087]">Values are never returned. Presence is not proof of valid credentials or property access; a successful report verifies access.</p>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </article>
       {snapshot ? (

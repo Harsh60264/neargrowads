@@ -7,6 +7,7 @@ import {
   getGoogleSeoIntegrationStatus,
   getGoogleSeoAnalyticsSnapshot,
   readGoogleSeoConfig,
+  isGoogleSeoAnalyticsOwnerAction,
   resolveSeoAnalyticsDateRanges,
 } from './googleSeoAnalytics.ts';
 
@@ -57,10 +58,10 @@ test('custom periods reject malformed, reversed, unsupported, and excessive date
 test('Google property configuration supports Search Console domain and first-party URL-prefix properties only', () => {
   const domainConfig = readGoogleSeoConfig({
     GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
-    GOOGLE_GA4_PROPERTY_ID: '528465213',
+    GOOGLE_GA4_PROPERTY_ID: '565978280',
   });
   assert.equal(domainConfig.searchConsoleProperty, 'sc-domain:neargrowads.com');
-  assert.equal(domainConfig.ga4PropertyId, '528465213');
+  assert.equal(domainConfig.ga4PropertyId, '565978280');
 
   const prefixConfig = readGoogleSeoConfig({
     GOOGLE_SEARCH_CONSOLE_PROPERTY: 'https://www.neargrowads.com/blog/',
@@ -77,6 +78,44 @@ test('Google property configuration supports Search Console domain and first-par
   assert.match(unsafeConfig.searchConsolePropertyError || '', /NearGrow Ads/);
 });
 
+test('Google environment status reports variable presence only and supports escaped PEM newlines', () => {
+  const missing = getGoogleSeoIntegrationStatus({});
+  assert.deepEqual(missing.configuration, {
+    serviceAccountEmail: 'missing',
+    serviceAccountPrivateKey: 'missing',
+    searchConsoleProperty: 'missing',
+    ga4PropertyId: 'missing',
+  });
+
+  const privateKey = '-----BEGIN PRIVATE KEY-----\\nprivate-material\\n-----END PRIVATE KEY-----';
+  const configured = getGoogleSeoIntegrationStatus({
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'owner-supplied@example.iam.gserviceaccount.com',
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: privateKey,
+    GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
+    GOOGLE_GA4_PROPERTY_ID: '565978280',
+  });
+  assert.deepEqual(configured.configuration, {
+    serviceAccountEmail: 'configured',
+    serviceAccountPrivateKey: 'configured',
+    searchConsoleProperty: 'configured',
+    ga4PropertyId: 'configured',
+  });
+  assert.ok(!JSON.stringify(configured).includes('private-material'));
+  assert.equal(
+    readGoogleSeoConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: 'service@example.com', GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: privateKey })
+      .serviceAccount?.privateKey,
+    '-----BEGIN PRIVATE KEY-----\nprivate-material\n-----END PRIVATE KEY-----',
+  );
+});
+
+test('SEO analytics owner-action registry contains only the intended methods and paths', () => {
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/status'), true);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/report'), true);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('POST', '/seo-analytics/check-urls'), true);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('POST', '/seo-analytics/report'), false);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/unknown'), false);
+});
+
 test('integration status stays disconnected until credentials and property access are verified', () => {
   const status = getGoogleSeoIntegrationStatus({});
   assert.equal(status.searchConsole.state, 'not-configured');
@@ -90,7 +129,7 @@ test('live report mapping preserves source-specific current/comparison metrics a
     GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
     GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY----- test-only -----END PRIVATE KEY-----',
     GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
-    GOOGLE_GA4_PROPERTY_ID: '528465213',
+    GOOGLE_GA4_PROPERTY_ID: '565978280',
   };
   const response = (payload: unknown) => new Response(JSON.stringify(payload), {
     status: 200,

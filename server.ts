@@ -102,7 +102,7 @@ import {
 import {
   revokeSupabaseRefreshTokensWithAccessToken,
 } from './server/supabaseAuthSessions';
-import { createGoogleSeoAnalyticsHandlers } from './server/googleSeoAnalytics';
+import { createGoogleSeoAnalyticsHandlers, isGoogleSeoAnalyticsOwnerAction } from './server/googleSeoAnalytics';
 import { createSeoHistoricalUrlCheckHandler } from './server/seoHistoricalUrlCheck.ts';
 import {
   decideAdminAuthCleanup,
@@ -6928,6 +6928,14 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       const personalPath = req.path === '/profile' || req.path === '/profile/password' ||
         req.path === '/auth/first-password' || req.path === '/sessions/mine' ||
         /^\/sessions\/[^/]+$/.test(req.path);
+      if (isGoogleSeoAnalyticsOwnerAction(req.method, req.path)) {
+        if (identity.isPrimaryOwner !== true) {
+          res.status(403).json({ message: 'Only the Primary Owner can access Google SEO analytics.' });
+          return;
+        }
+        next();
+        return;
+      }
       if (ownerManagedPath && !personalPath) {
         next();
         return;

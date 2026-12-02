@@ -57,3 +57,20 @@ test('Delivery Team mutations require explicit permission and remain excluded fr
   assert.match(adminPage, /hasView\('deliveryTeam'\).*navigate\('\/admin\/delivery-team'\)/);
   assert.match(adminPage, /hasAction\('deliveryTeam', 'edit'\)/);
 });
+
+test('SEO analytics endpoints are explicitly primary-owner-gated without allowing unknown admin APIs', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const guardStart = server.indexOf('if (isGoogleSeoAnalyticsOwnerAction(req.method, req.path))');
+  const genericGuard = server.indexOf('if (ownerManagedPath && !personalPath)', guardStart);
+  const guard = server.slice(guardStart, genericGuard);
+
+  assert.ok(guardStart >= 0);
+  assert.ok(genericGuard > guardStart);
+  assert.match(guard, /if \(identity\.isPrimaryOwner !== true\)/);
+  assert.match(guard, /res\.status\(403\)\.json/);
+  assert.match(guard, /next\(\);[\s\S]*?return;/);
+  assert.match(server, /res\.status\(403\)\.json\(\{ message: 'This administrator API action is not available\.' \}\)/);
+  assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/status', googleSeoAnalyticsHandlers\.status\)/);
+  assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/report', googleSeoAnalyticsHandlers\.report\)/);
+  assert.match(server, /app\.post\('\/api\/admin\/seo-analytics\/check-urls'/);
+});

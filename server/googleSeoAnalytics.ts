@@ -254,11 +254,29 @@ function baseStatus(
 export function getGoogleSeoIntegrationStatus(env: NodeJS.ProcessEnv = process.env): {
   searchConsole: IntegrationStatus;
   analytics: IntegrationStatus;
+  configuration: {
+    serviceAccountEmail: 'configured' | 'missing';
+    serviceAccountPrivateKey: 'configured' | 'missing';
+    searchConsoleProperty: 'configured' | 'missing' | 'invalid';
+    ga4PropertyId: 'configured' | 'missing' | 'invalid';
+  };
 } {
   const config = readGoogleSeoConfig(env);
+  const searchPropertyWasSet = Boolean(env.GOOGLE_SEARCH_CONSOLE_PROPERTY?.trim());
+  const ga4PropertyWasSet = Boolean(env.GOOGLE_GA4_PROPERTY_ID?.trim());
   return {
     searchConsole: baseStatus('searchConsole', config),
     analytics: baseStatus('analytics', config),
+    configuration: {
+      serviceAccountEmail: env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim() ? 'configured' : 'missing',
+      serviceAccountPrivateKey: env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.trim() ? 'configured' : 'missing',
+      searchConsoleProperty: config.searchConsolePropertyError
+        ? 'invalid'
+        : searchPropertyWasSet ? 'configured' : 'missing',
+      ga4PropertyId: config.ga4PropertyError
+        ? 'invalid'
+        : ga4PropertyWasSet ? 'configured' : 'missing',
+    },
   };
 }
 
@@ -1037,4 +1055,10 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
       }
     },
   };
+}
+
+export function isGoogleSeoAnalyticsOwnerAction(method: string, path: string): boolean {
+  return (method === 'GET' &&
+    (path === '/seo-analytics/status' || path === '/seo-analytics/report')) ||
+    (method === 'POST' && path === '/seo-analytics/check-urls');
 }
