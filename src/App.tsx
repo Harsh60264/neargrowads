@@ -573,6 +573,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     if (currentPath === '/admin/security-monitoring' || currentPath === '/admin/security-monitoring/') {
       return <AdminPage {...adminThemeControls} section="securityMonitoring" onNavigate={navigate} />;
     }
+    if (currentPath === '/admin/seo-management' || currentPath === '/admin/seo-management/') {
+      return <AdminPage {...adminThemeControls} section="seo" onNavigate={navigate} />;
+    }
     if (currentPath === '/admin/service-store' || currentPath === '/admin/service-store/') {
       return <AdminPage {...adminThemeControls} section="serviceStore" onNavigate={navigate} />;
     }

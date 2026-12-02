@@ -8271,6 +8271,80 @@ html[data-theme='light'] .admin-portal .admin-security-monitoring button:disable
   color: #59665E !important;
 }
 
+html[data-theme='light'] .admin-portal .admin-seo-management {
+  color: #18251E;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-[#131D16]'] {
+  background-color: #F5F8F4 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-[#0F1711]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-[#101713]'] {
+  background-color: #FFFFFF !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-[#18231C]'] {
+  background-color: #E7EFE5 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#ECF3EE]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#D7E3D9]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#C5CEC7]'] {
+  color: #18251E !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#B8C7BC]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#A9B8AD]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#819087]'] {
+  color: #59665E !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#89DDAA]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#67D8B7]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#A4F2CE]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-emerald-300'] {
+  color: #185A35 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-[#9BC6FF]'] {
+  color: #1D4ED8 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-amber-200'] {
+  color: #854D0E !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='text-rose-200'] {
+  color: #B91C1C !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='border-[#304135]'],
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='border-[#405648]'] {
+  border-color: #DCE3DA !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-white/5'] {
+  background-color: #E7EFE5 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='bg-rose-950/25'] {
+  border-color: #FECACA !important;
+  background-color: #FEF2F2 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management [class~='border-rose-400/30'] {
+  border-color: #FCA5A5 !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management button:not(:disabled)[class~='border-[#405648]'] {
+  color: #34443A !important;
+}
+
+html[data-theme='light'] .admin-portal .admin-seo-management button:not(:disabled)[class~='border-[#405648]']:hover {
+  background-color: #E7EFE5 !important;
+}
+
 html[data-theme='light'] [data-public-theme='light'] .catalogue-page [role='dialog'] {
   color: var(--brand-text);
 }

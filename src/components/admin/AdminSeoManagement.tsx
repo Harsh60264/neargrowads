@@ -1,0 +1,855 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Check, Clock3, ExternalLink, FileSearch, Globe, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { DEFAULT_SITE_CONTENT, type ManagedPage, type SiteContent } from '../../data/siteContent';
+import type { ManagedBlogPost } from '../../data/blogApi';
+import { blogAuthorDisplayName } from '../../data/blogData';
+import type { CaseStudy } from '../../data/caseStudiesData';
+import type { WebsiteService } from '../../data/websiteServices';
+import { publicServicePackagePath, type ServicePackage } from '../../data/serviceCatalogue';
+import {
+  analyzeSitemapPages,
+  CONFIGURED_SEO_REDIRECTS,
+  parseCsvRows,
+  type SitemapPageResult,
+} from './seoManagementModel';
+
+type SeoTab = 'overview' | 'pages' | 'blogs' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
+
+const TABS: Array<{ id: SeoTab; label: string }> = [
+  { id: 'overview', label: 'SEO Overview' },
+  { id: 'pages', label: 'Page SEO' },
+  { id: 'blogs', label: 'Blog SEO' },
+  { id: 'sitemap', label: 'Sitemap' },
+  { id: 'redirects', label: 'Redirects' },
+  { id: 'technical', label: 'Technical Issues' },
+  { id: 'search', label: 'Search Performance' },
+  { id: 'activity', label: 'SEO Activity History' },
+];
+
+const PAGE_LABELS: Array<{ key: ManagedPage; name: string; path: string }> = [
+  { key: 'home', name: 'Homepage', path: '/' },
+  { key: 'services', name: 'Services overview', path: '/services' },
+  { key: 'catalogue', name: 'Catalogue', path: '/catalogue' },
+  { key: 'work', name: 'Work & case studies', path: '/work' },
+  { key: 'about', name: 'About', path: '/about' },
+  { key: 'blog', name: 'Blog listing', path: '/blog' },
+  { key: 'contact', name: 'Contact', path: '/contact' },
+];
+
+const STATIC_PUBLIC_PAGES = [
+  { name: 'Get Started', path: '/get-started', title: 'Get Started | NearGrow Ads' },
+  { name: 'WildCard delivery partners', path: '/partners/localdrop', title: 'NearGrow WildCard | Delivery Partner Opportunities | NearGrow Ads' },
+];
+
+interface Inventory {
+  siteContent: SiteContent;
+  publishedAt: string | null;
+  blogs: ManagedBlogPost[];
+  services: WebsiteService[];
+  caseStudies: CaseStudy[];
+  packages: ServicePackage[];
+}
+
+interface SeoPageRow {
+  name: string;
+  path: string;
+  title: string;
+  description: string;
+  canonical: string;
+  openGraphTitle: string;
+  openGraphDescription: string;
+  socialImage: string;
+  source: string;
+  updatedAt: string;
+  status: 'published' | 'code-managed';
+}
+
+interface SitemapAudit {
+  httpStatus: number;
+  urlCount: number;
+  checkedAt: string;
+  pageResults: SitemapPageResult[];
+  includedTypes: string[];
+  error?: string;
+}
+
+interface ContentRevision {
+  id: number;
+  action: string;
+  actorLabel: string;
+  createdAt: string;
+}
+
+interface JsonResponse {
+  message?: string;
+}
+
+let lastSitemapAuditStartedAt = 0;
+
+async function readJson<T>(response: Response, endpoint: string): Promise<T> {
+  let data: T & JsonResponse;
+  try {
+    data = await response.json() as T & JsonResponse;
+  } catch {
+    throw new Error(`${endpoint} returned a non-JSON response (${response.status}).`);
+  }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? 'Your admin session has expired. Sign in again to continue.'
+      : response.status === 403
+        ? 'Your account does not have permission to view this SEO data.'
+        : data.message || `${endpoint} failed (${response.status}).`;
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function loadInventory(signal: AbortSignal): Promise<Inventory> {
+  const [contentResponse, blogsResponse, servicesResponse, caseStudiesResponse, catalogueResponse] = await Promise.all([
+    fetch('/api/admin/site-content', { credentials: 'same-origin', cache: 'no-store', signal }),
+    fetch('/api/admin/blogs', { credentials: 'same-origin', cache: 'no-store', signal }),
+    fetch('/api/services', { credentials: 'same-origin', cache: 'no-store', signal }),
+    fetch('/api/case-studies', { credentials: 'same-origin', cache: 'no-store', signal }),
+    fetch('/api/catalogue', { credentials: 'omit', cache: 'no-store', signal }),
+  ]);
+  const [content, blogs, services, caseStudies, catalogue] = await Promise.all([
+    readJson<{ published?: SiteContent; content?: SiteContent; publishedAt?: string | null }>(contentResponse, 'Page SEO settings'),
+    readJson<{ posts: ManagedBlogPost[] }>(blogsResponse, 'Blog inventory'),
+    readJson<{ services: WebsiteService[] }>(servicesResponse, 'Published services'),
+    readJson<{ caseStudies: CaseStudy[] }>(caseStudiesResponse, 'Published case studies'),
+    readJson<{ packages: ServicePackage[] }>(catalogueResponse, 'Published catalogue packages'),
+  ]);
+  const siteContent = content.published ?? content.content;
+  if (!siteContent) throw new Error('The Page Content Manager returned no published SEO settings.');
+  if (!Array.isArray(blogs.posts) || !Array.isArray(services.services) || !Array.isArray(caseStudies.caseStudies) || !Array.isArray(catalogue.packages)) {
+    throw new Error('One or more SEO inventory APIs returned an incomplete list.');
+  }
+  return {
+    siteContent,
+    publishedAt: content.publishedAt ?? null,
+    blogs: blogs.posts,
+    services: services.services.filter((service) => service.status === 'published'),
+    caseStudies: caseStudies.caseStudies.filter((study) => study.status === 'published'),
+    packages: catalogue.packages.filter((item) => item.status === 'published'),
+  };
+}
+
+function readPageMetadata(html: string, url: string): SitemapPageResult {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  return {
+    url,
+    status: 200,
+    title: parsed.querySelector('title')?.textContent?.trim() ?? '',
+    description: parsed.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '',
+    canonical: parsed.querySelector('link[rel="canonical"]')?.getAttribute('href')?.trim() ?? '',
+    robots: parsed.querySelector('meta[name="robots"]')?.getAttribute('content')?.trim() ?? '',
+    openGraphTitle: parsed.querySelector('meta[property="og:title"]')?.getAttribute('content')?.trim() ?? '',
+    openGraphDescription: parsed.querySelector('meta[property="og:description"]')?.getAttribute('content')?.trim() ?? '',
+    socialImage: parsed.querySelector('meta[property="og:image"]')?.getAttribute('content')?.trim() ?? '',
+  };
+}
+
+async function requestSitemapPage(url: string): Promise<SitemapPageResult> {
+  const response = await fetch(url, {
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'manual',
+  });
+  if (response.status !== 200) {
+    return { url, status: response.status, title: '', description: '', canonical: '', robots: '' };
+  }
+  return readPageMetadata(await response.text(), url);
+}
+
+function routeType(path: string): string {
+  if (path === '/services' || path.startsWith('/services/')) return 'Services';
+  if (path === '/blog' || path.startsWith('/blog/')) return 'Blogs';
+  if (path === '/catalogue' || path.startsWith('/catalogue/')) return 'Catalogue';
+  if (path === '/partners/localdrop') return 'Partner opportunities';
+  if (path === '/gmb-audit') return 'Service catalogue';
+  return 'Core pages';
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Not recorded'
+    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function titleFromService(service: WebsiteService): string {
+  return `${service.title} | NearGrow Ads`;
+}
+
+function blogRecommendations(post: ManagedBlogPost): string[] {
+  const recommendations: string[] = [];
+  if (!post.metaTitle?.trim()) recommendations.push('Add a dedicated SEO title; the article title is currently used as a fallback.');
+  if (!post.metaDescription?.trim()) recommendations.push('Add a meta description; the excerpt is currently used as a fallback.');
+  if (!post.featuredImage) recommendations.push('Add a featured image for social previews.');
+  if (post.featuredImage && !post.featuredImageAltText?.trim()) recommendations.push('Add descriptive alt text for the featured image.');
+  if (!post.author?.name?.trim()) recommendations.push('Assign a visible author.');
+  if (!(post.contentSections ?? []).some((section) => section.heading.trim())) recommendations.push('Add descriptive section headings.');
+  const content = (post.contentSections ?? []).flatMap((section) => section.paragraphs).join(' ');
+  if (!/<a\b[^>]*href=["']\//i.test(content)) recommendations.push('Review whether a useful internal link to a related service or guide fits this article.');
+  if (!post.publishedDate) recommendations.push('Confirm the publication date is present.');
+  if (!post.updatedAt) recommendations.push('Record an updated date when the article is substantively refreshed.');
+  return recommendations;
+}
+
+export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const [activeTab, setActiveTab] = useState<SeoTab>('overview');
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [inventoryError, setInventoryError] = useState('');
+  const [inventoryReloadCount, setInventoryReloadCount] = useState(0);
+  const [sitemapAudit, setSitemapAudit] = useState<SitemapAudit | null>(null);
+  const [validatingSitemap, setValidatingSitemap] = useState(false);
+  const [sitemapError, setSitemapError] = useState('');
+  const [redirectResults, setRedirectResults] = useState<Record<string, string>>({});
+  const [verifyingRedirects, setVerifyingRedirects] = useState(false);
+  const [redirectError, setRedirectError] = useState('');
+  const [revisions, setRevisions] = useState<ContentRevision[] | null>(null);
+  const [revisionsError, setRevisionsError] = useState('');
+  const [loadingRevisions, setLoadingRevisions] = useState(false);
+  const [csvReport, setCsvReport] = useState<{ fileName: string; rowCount: number; columns: string[]; preview: string[][] } | null>(null);
+  const [csvError, setCsvError] = useState('');
+
+  const refreshInventory = () => setInventoryReloadCount((count) => count + 1);
+
+  useEffect(() => {
+    setLoading(true);
+    setInventoryError('');
+    const controller = new AbortController();
+    let active = true;
+    void loadInventory(controller.signal)
+      .then((data) => { if (active) setInventory(data); })
+      .catch((reason: unknown) => {
+        if (active && !(reason instanceof DOMException && reason.name === 'AbortError')) {
+          setInventoryError(reason instanceof Error ? reason.message : 'The SEO inventory could not be loaded.');
+        }
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [inventoryReloadCount]);
+
+  const pageRows = useMemo<SeoPageRow[]>(() => {
+    const baseOrigin = 'https://www.neargrowads.com';
+    const rows: SeoPageRow[] = PAGE_LABELS.map(({ key, name, path }) => {
+      const seo = inventory?.siteContent.seo[key] ?? DEFAULT_SITE_CONTENT.seo[key];
+      return {
+        name,
+        path,
+        title: seo.title,
+        description: seo.description,
+        canonical: `${baseOrigin}${path}`,
+        openGraphTitle: seo.title,
+        openGraphDescription: seo.description,
+        socialImage: seo.ogImage || 'Default brand image',
+        source: 'Page Content Manager',
+        updatedAt: inventory?.publishedAt ? `Page content last published ${formatDate(inventory.publishedAt)}` : 'No publication date supplied',
+        status: 'published',
+      };
+    });
+
+    STATIC_PUBLIC_PAGES.forEach((page) => rows.push({
+      name: page.name,
+      path: page.path,
+      title: page.title,
+      description: '',
+      canonical: `${baseOrigin}${page.path}`,
+      openGraphTitle: page.title,
+      openGraphDescription: '',
+      socialImage: 'Default brand image',
+      source: 'Application code',
+      updatedAt: 'Code-managed',
+      status: 'code-managed',
+    }));
+
+    (inventory?.services ?? []).forEach((service) => rows.push({
+      name: service.title,
+      path: `/services/${service.slug}`,
+      title: titleFromService(service),
+      description: service.shortDescription,
+      canonical: `${baseOrigin}/services/${service.slug}`,
+      openGraphTitle: titleFromService(service),
+      openGraphDescription: service.shortDescription,
+      socialImage: 'Default brand image',
+      source: 'Published Services CMS + application code',
+      updatedAt: 'Not supplied by the service record',
+      status: 'published',
+    }));
+
+    (inventory?.blogs ?? []).filter((post) => post.status === 'published').forEach((post) => {
+      const title = post.metaTitle?.trim() || post.title;
+      const description = post.metaDescription?.trim() || post.excerpt;
+      rows.push({
+        name: post.title,
+        path: `/blog/${post.slug}`,
+        title,
+        description,
+        canonical: `${baseOrigin}/blog/${post.slug}`,
+        openGraphTitle: post.socialTitle?.trim() || title,
+        openGraphDescription: description,
+        socialImage: post.socialImage || post.featuredImage || 'Default brand image',
+        source: 'Blog Management',
+        updatedAt: formatDate(post.updatedAt || post.publishedDate),
+        status: 'published',
+      });
+    });
+
+    (inventory?.packages ?? []).forEach((item) => {
+      const path = publicServicePackagePath(item);
+      rows.push({
+        name: item.title,
+        path,
+        title: `${item.title} | NearGrow Ads`,
+        description: item.summary,
+        canonical: `${baseOrigin}${path}`,
+        openGraphTitle: `${item.title} | NearGrow Ads`,
+        openGraphDescription: item.summary,
+        socialImage: item.imageUrl || 'Default brand image',
+        source: 'Published Catalogue CMS + application code',
+        updatedAt: formatDate(item.updatedAt),
+        status: 'published',
+      });
+    });
+
+    return rows;
+  }, [inventory]);
+
+  const audit = useMemo(
+    () => sitemapAudit ? analyzeSitemapPages(sitemapAudit.pageResults, 'https://www.neargrowads.com') : null,
+    [sitemapAudit],
+  );
+
+  const runSitemapAudit = async () => {
+    const now = Date.now();
+    const cooldownRemaining = 5 * 60 * 1000 - (now - lastSitemapAuditStartedAt);
+    if (cooldownRemaining > 0) {
+      const minutes = Math.ceil(cooldownRemaining / 60_000);
+      setSitemapError(`The controlled sitemap audit can run once every five minutes. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+      return;
+    }
+    lastSitemapAuditStartedAt = now;
+    setValidatingSitemap(true);
+    setSitemapError('');
+    setSitemapAudit(null);
+    try {
+      const response = await fetch('/sitemap.xml', { credentials: 'omit', cache: 'no-store' });
+      if (!response.ok) throw new Error(`Sitemap request failed (${response.status}).`);
+      const xmlText = await response.text();
+      if (xmlText.length > 1_000_000) throw new Error('The sitemap exceeds the 1 MB safety limit; no page checks were started.');
+      const xml = new DOMParser().parseFromString(xmlText, 'application/xml');
+      if (xml.querySelector('parsererror')) throw new Error('The sitemap response is not valid XML.');
+      const locations = [...xml.querySelectorAll('url > loc')].map((element) => element.textContent?.trim() ?? '');
+      if (locations.length > 50) throw new Error(`The sitemap contains ${locations.length} URLs; the controlled audit limit is 50. No page checks were started.`);
+
+      const validUrls: string[] = [];
+      const invalidUrls: string[] = [];
+      for (const location of locations) {
+        try {
+          const url = new URL(location);
+          if (url.origin !== window.location.origin || url.username || url.password || url.search || url.hash) {
+            invalidUrls.push(location);
+          } else {
+            validUrls.push(url.href);
+          }
+        } catch {
+          invalidUrls.push(location);
+        }
+      }
+
+      const pageResults: SitemapPageResult[] = [];
+      for (let index = 0; index < validUrls.length; index += 4) {
+        const batch = validUrls.slice(index, index + 4);
+        const batchResults = await Promise.all(batch.map(async (url) => {
+          try {
+            return await requestSitemapPage(url);
+          } catch {
+            return { url, status: 0, title: '', description: '', canonical: '', robots: '' };
+          }
+        }));
+        pageResults.push(...batchResults);
+      }
+
+      const combinedResults = [
+        ...pageResults,
+        ...invalidUrls.map((url) => ({ url, status: 0, title: '', description: '', canonical: '', robots: '' })),
+      ];
+      const includedTypes = [...new Set(validUrls.map((url) => routeType(new URL(url).pathname)))];
+      setSitemapAudit({
+        httpStatus: response.status,
+        urlCount: locations.length,
+        checkedAt: new Date().toISOString(),
+        pageResults: [
+          ...combinedResults,
+        ],
+        includedTypes,
+      });
+    } catch (reason) {
+      setSitemapError(reason instanceof Error ? reason.message : 'Sitemap validation failed.');
+    } finally {
+      setValidatingSitemap(false);
+    }
+  };
+
+  const verifyRedirects = async () => {
+    setVerifyingRedirects(true);
+    setRedirectError('');
+    const results: Record<string, string> = {};
+    for (const redirect of CONFIGURED_SEO_REDIRECTS) {
+      if (redirect.host) {
+        results[redirect.source] = 'Host-specific: verify from a non-www request';
+        continue;
+      }
+      try {
+        const response = await fetch(redirect.source, {
+          method: 'GET',
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'manual',
+        });
+        const location = response.headers.get('location');
+        const expected = new URL(redirect.destination, window.location.origin).href;
+        const actual = location ? new URL(location, window.location.origin).href : '';
+        results[redirect.source] = response.status === redirect.statusCode && actual === expected
+          ? `Verified ${response.status} to ${actual}`
+          : `Mismatch: HTTP ${response.status}${location ? ` to ${actual}` : ''}`;
+      } catch (reason) {
+        results[redirect.source] = reason instanceof Error ? `Request failed: ${reason.message}` : 'Request failed.';
+      }
+    }
+    setRedirectResults(results);
+    setVerifyingRedirects(false);
+  };
+
+  const loadRevisions = async () => {
+    setLoadingRevisions(true);
+    setRevisionsError('');
+    try {
+      const response = await fetch('/api/admin/site-content/revisions', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await readJson<{ revisions?: ContentRevision[] }>(response, 'SEO revision history');
+      if (!Array.isArray(data.revisions)) throw new Error('The content API returned no revision history.');
+      setRevisions(data.revisions);
+    } catch (reason) {
+      setRevisionsError(reason instanceof Error ? reason.message : 'SEO revision history could not be loaded.');
+    } finally {
+      setLoadingRevisions(false);
+    }
+  };
+
+  const importCsvReport = async (file: File | undefined) => {
+    setCsvReport(null);
+    setCsvError('');
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv') || file.size > 5 * 1024 * 1024) {
+      setCsvError('Choose a CSV report no larger than 5 MB.');
+      return;
+    }
+    try {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      const rows = parseCsvRows(text);
+      if (rows.length < 2 || !rows[0].some((column) => column.trim())) {
+        throw new Error('The CSV must include a header row and at least one data row.');
+      }
+      if (rows.some((row) => row.length !== rows[0].length)) {
+        throw new Error('The CSV data rows do not match the header column count.');
+      }
+      setCsvReport({
+        fileName: file.name,
+        rowCount: rows.length - 1,
+        columns: rows[0],
+        preview: rows.slice(1, 6),
+      });
+    } catch (reason) {
+      setCsvError(reason instanceof Error ? reason.message : 'The CSV report could not be parsed.');
+    }
+  };
+
+  const publicPageCount = inventory ? pageRows.length : null;
+  const publishedBlogs = inventory?.blogs.filter((post) => post.status === 'published') ?? [];
+  const pageMissingTitles = audit?.missingTitles.length ?? null;
+  const pageMissingDescriptions = audit?.missingDescriptions.length ?? null;
+  const duplicateMetadata = (audit?.duplicateTitles.length ?? 0) + (audit?.duplicateDescriptions.length ?? 0);
+  const invalidCanonicals = audit?.invalidCanonicals.length ?? null;
+  const indexablePages = audit?.indexableCount ?? null;
+  const nonIndexablePages = audit?.nonIndexableCount ?? null;
+  const failedSitemapResponses = sitemapAudit?.pageResults.filter((result) => result.status !== 200).length ?? null;
+  const technicalIssueCount = audit && sitemapAudit
+    ? audit.invalidUrls.length + audit.duplicateUrls.length + audit.missingTitles.length +
+      audit.missingDescriptions.length + audit.duplicateTitles.length +
+      audit.duplicateDescriptions.length + audit.invalidCanonicals.length +
+      (failedSitemapResponses ?? 0)
+    : null;
+
+  const metric = (label: string, value: string | number, detail: string) => (
+    <article key={label} className="min-w-0 rounded-2xl border border-[#304135] bg-[#131D16] p-4">
+      <p className="text-[11px] font-medium text-[#A9B8AD]">{label}</p>
+      <p className="mt-1 break-words text-xl font-bold text-[#ECF3EE]">{value}</p>
+      <p className="mt-1 text-[10px] leading-4 text-[#819087]">{detail}</p>
+    </article>
+  );
+
+  const panel = 'rounded-2xl border border-[#304135] bg-[#131D16] p-4 sm:p-5';
+  const button = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#405648] px-3 py-2 text-xs font-semibold text-[#D7E3D9] transition hover:border-[#67D8B7] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50';
+  const rowsFromAudit = new Map<string, SitemapPageResult>();
+  (sitemapAudit?.pageResults ?? []).forEach((result) => {
+    try {
+      const url = new URL(result.url, 'https://www.neargrowads.com');
+      if (url.origin === 'https://www.neargrowads.com') rowsFromAudit.set(url.pathname, result);
+    } catch {
+      return;
+    }
+  });
+  const showError = (message: string) => message && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-950/25 p-3 text-xs leading-5 text-rose-200">{message}</p>;
+
+  return (
+    <section className="admin-seo-management min-w-0 space-y-5 text-[#ECF3EE]" aria-label="SEO Management">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold">SEO Management</h2>
+          <p className="mt-1 max-w-3xl text-xs leading-5 text-[#A9B8AD]">Read-only inventory and controlled checks. Existing CMS editors remain the source of truth for saved metadata; code-managed settings are identified below.</p>
+        </div>
+        <button type="button" className={button} onClick={() => void refreshInventory()} disabled={loading}>
+          {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Refresh inventory
+        </button>
+      </div>
+
+      <nav aria-label="SEO Management sections" className="flex min-w-0 flex-wrap gap-2">
+        {TABS.map((tab) => (
+          <button
+            type="button"
+            key={tab.id}
+            aria-current={activeTab === tab.id ? 'page' : undefined}
+            onClick={() => setActiveTab(tab.id)}
+            className={`min-h-10 rounded-xl border px-3 py-2 text-xs font-semibold transition ${activeTab === tab.id ? 'border-[#67D8B7] bg-[#67D8B7]/10 text-[#A4F2CE]' : 'border-[#304135] text-[#A9B8AD] hover:text-white'}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {inventoryError && showError(inventoryError)}
+
+      {activeTab === 'overview' && (
+        <div className="space-y-5">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {metric('Public pages in current inventory', publicPageCount ?? '—', 'Includes current published service, blog, and catalogue routes; sitemap audit is the URL source of truth.')}
+            {metric('Indexable pages', indexablePages ?? 'Not audited', indexablePages === null ? 'Run the controlled sitemap audit.' : 'HTTP 200 with no noindex directive in the checked sitemap set.')}
+            {metric('Non-indexable sitemap URLs', nonIndexablePages ?? 'Not audited', 'Sitemap membership is not proof of Google indexing.')}
+            {metric('Published services', inventory ? inventory.services.length : '—', 'Current response from the published services API.')}
+            {metric('Published blogs', inventory ? publishedBlogs.length : '—', 'Current authorized Blog Management records.')}
+            {metric('Published case studies', inventory ? inventory.caseStudies.length : '—', 'Current published case-study API records.')}
+            {metric('Pages missing SEO titles', pageMissingTitles ?? 'Not audited', pageMissingTitles === null ? 'Checked during the controlled sitemap audit.' : 'From page titles returned by the live page audit.')}
+            {metric('Pages missing meta descriptions', pageMissingDescriptions ?? 'Not audited', pageMissingDescriptions === null ? 'Checked during the controlled sitemap audit.' : 'From meta descriptions returned by the live page audit.')}
+            {metric('Duplicate titles / descriptions', audit ? duplicateMetadata : 'Not audited', 'Duplicate values are reported separately in Technical Issues.')}
+            {metric('Invalid canonical URLs', invalidCanonicals ?? 'Not audited', 'Checked against each sitemap URL during the live page audit.')}
+            {metric('Technical SEO issues', technicalIssueCount ?? 'Not audited', 'Counted from the last controlled sitemap and metadata check.')}
+            {metric('Broken internal links', 'Not checked', 'Link targets are not crawled by this dashboard.')}
+            {metric('Sitemap URL count', sitemapAudit ? sitemapAudit.urlCount : 'Not audited', 'Sitemap URLs are not a Google indexing report.')}
+            {metric('Last completed audit', sitemapAudit ? formatDate(sitemapAudit.checkedAt) : 'Not run', 'Timestamp is local to this admin session.')}
+            {metric('Configured redirects', CONFIGURED_SEO_REDIRECTS.length, 'Code-managed Vercel redirects; this dashboard does not edit deployment config.')}
+          </div>
+          <div className={`${panel} flex flex-wrap items-start gap-3`}>
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#67D8B7]" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-bold">Audit evidence</h3>
+              <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">
+                {sitemapAudit ? `Last completed page check: ${formatDate(sitemapAudit.checkedAt)} · sitemap HTTP ${sitemapAudit.httpStatus}.` : 'No sitemap or page metadata audit has been run in this session.'}
+                {' '}Broken internal links, Google indexing status, Search Console data, and GA4 data are not verified here.
+              </p>
+            </div>
+            <button type="button" className={button} onClick={() => { setActiveTab('sitemap'); void runSitemapAudit(); }} disabled={validatingSitemap}>
+              <FileSearch className="h-4 w-4" /> Run controlled audit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'pages' && (
+        <div className="space-y-3">
+          <div className={panel}>
+            <h3 className="text-sm font-bold">Page SEO inventory</h3>
+            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">SEO titles, descriptions, canonical tags and social fields below are read-only previews. Edit supported fields in the existing Page Content Manager; the other fields are code-managed.</p>
+            <button type="button" onClick={() => onNavigate('/admin/content')} className={`${button} mt-3`}>Open Page Content Manager <ArrowUpRight className="h-3.5 w-3.5" /></button>
+          </div>
+          {loading && <p className="text-xs text-[#A9B8AD]" role="status">Loading current CMS records…</p>}
+          {pageRows.map((row) => {
+            const result = rowsFromAudit.get(row.path);
+            const title = result ? result.title || 'Missing from returned page HTML' : row.title || 'Not supplied by current code/CMS';
+            const description = result ? result.description || 'Missing from returned page HTML' : row.description || 'Not supplied by current code/CMS';
+            const canonical = result ? result.canonical || 'Missing from returned page HTML' : row.canonical;
+            return (
+              <article key={row.path} className={`${panel} min-w-0`}>
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-sm font-bold">{row.name}</h4>
+                    <a className="mt-1 inline-flex min-w-0 max-w-full items-center gap-1 break-all text-[11px] text-[#89DDAA] hover:underline" href={`${window.location.origin}${row.path}`} target="_blank" rel="noreferrer">
+                      {window.location.origin}{row.path}<ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-[#405648] px-2 py-1 text-[10px] text-[#B8C7BC]">{row.source}</span>
+                </div>
+                <dl className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+                  {[
+                    ['SEO title', title],
+                    ['Meta description', description],
+                    ['Canonical URL', canonical],
+                    ['Open Graph title', result ? result.openGraphTitle || 'Missing from returned page HTML' : row.openGraphTitle || 'Code-managed'],
+                    ['Open Graph description', result ? result.openGraphDescription || 'Missing from returned page HTML' : row.openGraphDescription || 'Code-managed'],
+                    ['Social image', result ? result.socialImage || 'Missing from returned page HTML' : row.socialImage],
+                    ['Indexing status', result ? (result.status === 200 && !result.robots.toLowerCase().includes('noindex') ? 'Indexable response; not an indexing guarantee' : `Not indexable · ${result.robots || `HTTP ${result.status}`}`) : 'Not verified'],
+                    ['Sitemap eligibility', sitemapAudit ? (result ? 'Included in the checked sitemap' : 'Not present in the checked sitemap') : 'Not audited'],
+                    ['Last updated', row.updatedAt],
+                  ].map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#819087]">{label}</dt>
+                      <dd className="mt-1 break-words text-xs leading-5 text-[#D7E3D9]">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-4 rounded-xl border border-[#304135] bg-[#0F1711] p-3">
+                  <p className="text-[10px] font-semibold text-[#819087]">Illustrative search result preview — Google may select different text</p>
+                  <p className="mt-2 break-words text-sm text-[#9BC6FF]">{title}</p>
+                  <p className="mt-1 break-all text-[10px] text-[#A9B8AD]">{new URL(row.path, window.location.origin).href}</p>
+                  <p className="mt-1 break-words text-xs leading-5 text-[#C5CEC7]">{description}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {activeTab === 'blogs' && (
+        <div className="space-y-4">
+          <div className={panel}>
+            <h3 className="text-sm font-bold">Blog SEO checks</h3>
+            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">This inventory is read from published CMS records. No article copy is changed or published here. Detailed saved-content SEO checks, actual view counts and article analytics remain in Blog Management.</p>
+            <button type="button" onClick={() => onNavigate('/admin/blog')} className={`${button} mt-3`}>Open Blog Management &amp; SEO Health <ArrowUpRight className="h-3.5 w-3.5" /></button>
+          </div>
+          {loading && <p className="text-xs text-[#A9B8AD]" role="status">Loading published articles…</p>}
+          {publishedBlogs.map((post) => {
+            const suggestions = blogRecommendations(post);
+            return (
+              <article key={post.id || post.slug} className={`${panel} min-w-0`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-sm font-bold">{post.title}</h4>
+                    <p className="mt-1 break-all text-[11px] text-[#89DDAA]">{window.location.origin}/blog/{post.slug}</p>
+                  </div>
+                  <a href={`/blog/${encodeURIComponent(post.slug)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#405648] px-2 text-[10px] font-semibold text-[#D7E3D9]">View <ExternalLink className="h-3 w-3" /></a>
+                </div>
+                <div className="mt-3 grid gap-2 text-[11px] text-[#B8C7BC] sm:grid-cols-2">
+                  <p>SEO title: {post.metaTitle?.trim() ? 'Set' : 'Uses article title'}</p>
+                  <p>Meta description: {post.metaDescription?.trim() ? 'Set' : 'Uses excerpt'}</p>
+                  <p>Headings: {(post.contentSections ?? []).filter((section) => section.heading.trim()).length} section headings</p>
+                  <p>Canonical: code-generated self URL</p>
+                  <p>Featured image: {post.featuredImage ? 'Present' : 'Missing'}</p>
+                  <p>Featured image alt: {post.featuredImageAltText?.trim() ? 'Present' : 'Missing / not specified'}</p>
+                  <p>Author: {blogAuthorDisplayName(post.author)}</p>
+                  <p>Published: {post.publishedDate || 'Missing'} · Updated: {post.updatedAt ? formatDate(post.updatedAt) : 'Not recorded'}</p>
+                  <p>Article schema: generated by the public SSR route; not checked against Google indexing.</p>
+                  <p>Indexing eligibility: published record; verify its live robots and sitemap status using the controlled audit.</p>
+                </div>
+                <p className="mt-3 break-words text-[11px] leading-5 text-[#B8C7BC]"><strong>Internal links:</strong> {/<a\b[^>]*href=["']\//i.test((post.contentSections ?? []).flatMap((section) => section.paragraphs).join(' ')) ? 'At least one first-party link detected.' : 'No first-party link detected in saved paragraph HTML.'}</p>
+                {suggestions.length > 0 ? (
+                  <ul className="mt-3 list-disc space-y-1 break-words pl-5 text-[11px] leading-5 text-amber-200">{suggestions.map((suggestion) => <li key={suggestion}>{suggestion}</li>)}</ul>
+                ) : <p className="mt-3 inline-flex items-center gap-1 text-[11px] text-emerald-300"><Check className="h-3.5 w-3.5" /> No basic metadata/content checks need attention.</p>}
+              </article>
+            );
+          })}
+          {!loading && !inventoryError && publishedBlogs.length === 0 && <p className={panel}>No published blog records were returned by the authorized CMS API.</p>}
+        </div>
+      )}
+
+      {activeTab === 'sitemap' && (
+        <div className="space-y-4">
+          <div className={`${panel} flex flex-wrap items-start justify-between gap-3`}>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold">Live sitemap validation</h3>
+              <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all text-xs text-[#89DDAA] hover:underline">https://www.neargrowads.com/sitemap.xml <ExternalLink className="h-3 w-3" /></a>
+              <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">One click fetches the sitemap, then checks at most 50 same-origin URLs in batches of four. Audits are limited to one every five minutes per tab. It sends no admin cookies and never checks whether Google indexed any URL.</p>
+            </div>
+            <button type="button" className={button} onClick={() => void runSitemapAudit()} disabled={validatingSitemap}>
+              {validatingSitemap ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Validate sitemap
+            </button>
+          </div>
+          {showError(sitemapError)}
+          {validatingSitemap && <p role="status" aria-live="polite" className="text-xs text-[#A9B8AD]">Checking sitemap URLs in controlled batches…</p>}
+          {sitemapAudit && audit && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {metric('Sitemap response', sitemapAudit.httpStatus, `Checked ${formatDate(sitemapAudit.checkedAt)}`)}
+                {metric('Sitemap URLs', sitemapAudit.urlCount, `${sitemapAudit.includedTypes.join(', ') || 'No page types detected'}`)}
+                {metric('HTTP 200 and indexable directives', audit.indexableCount, 'Not the same as Google indexing.')}
+                {metric('Invalid / duplicate URLs', audit.invalidUrls.length + audit.duplicateUrls.length, 'Origin, URL format and duplicate checks.')}
+                {metric('Non-200 responses', failedSitemapResponses ?? 0, 'Includes requests that failed or returned a non-200 status.')}
+              </div>
+              <p className="text-[11px] text-[#A9B8AD]">Included types: {sitemapAudit.includedTypes.join(', ') || 'None detected'} · Sitemap appearance does not confirm indexing.</p>
+              {audit.invalidUrls.length + audit.duplicateUrls.length + audit.invalidCanonicals.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5 text-xs text-amber-200">
+                  {[...audit.invalidUrls, ...audit.duplicateUrls, ...audit.invalidCanonicals].map((url, index) => <li key={`${url}-${index}`} className="break-all">{url}</li>)}
+                </ul>
+              )}
+              {sitemapAudit.pageResults.some((result) => result.status !== 200) && (
+                <ul className="list-disc space-y-1 pl-5 text-xs text-rose-200" aria-label="Sitemap URLs with unsuccessful responses">
+                  {sitemapAudit.pageResults.filter((result) => result.status !== 200).map((result, index) => <li key={`${result.url}-${index}`} className="break-all">{result.url || '(empty sitemap URL)'} · HTTP {result.status || 'request failed'}</li>)}
+                </ul>
+              )}
+              <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                {sitemapAudit.pageResults.map((result, index) => (
+                  <article key={`${result.url}-${index}`} className="min-w-0 rounded-xl border border-[#304135] bg-[#131D16] p-3">
+                    <p className="break-all text-[11px] font-semibold text-[#D7E3D9]">{result.url}</p>
+                    <p className={`mt-1 text-[10px] ${result.status === 200 ? 'text-emerald-300' : 'text-rose-200'}`}>HTTP {result.status || 'Request failed'} · {result.robots || 'robots directive not returned'}</p>
+                    {result.title && <p className="mt-1 break-words text-[10px] text-[#A9B8AD]">Title: {result.title}</p>}
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'redirects' && (
+        <div className="space-y-4">
+          <div className={panel}>
+            <h3 className="text-sm font-bold">Permanent redirects from Vercel configuration</h3>
+            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">Redirect rules are code-managed in <code>vercel.json</code>. They cannot be edited here; changes require a reviewed deployment. The existing advertising-history redirect is preserved.</p>
+            <button type="button" className={`${button} mt-3`} onClick={() => void verifyRedirects()} disabled={verifyingRedirects}>
+              {verifyingRedirects ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Verify same-host rules
+            </button>
+            {showError(redirectError)}
+          </div>
+          {CONFIGURED_SEO_REDIRECTS.map((redirect) => (
+            <article key={`${redirect.host || 'all'}-${redirect.source}`} className={`${panel} grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start`}>
+              <div className="min-w-0">
+                <p className="break-all text-xs font-semibold text-[#D7E3D9]">{redirect.host ? `Host ${redirect.host} · ` : ''}{redirect.source}</p>
+                <p className="mt-1 break-all text-[11px] text-[#89DDAA]">→ {redirect.destination}</p>
+                <p className="mt-1 text-[10px] text-[#A9B8AD]">HTTP {redirect.statusCode} permanent · Configured in Vercel source; production verification is separate</p>
+                <p className="mt-1 break-words text-[10px] text-[#819087]">{redirectResults[redirect.source] || 'Verification not recorded in this session.'}</p>
+              </div>
+              <span className="w-fit rounded-full border border-emerald-400/20 px-2 py-1 text-[10px] text-emerald-300">Permanent</span>
+            </article>
+          ))}
+          {redirectResults[CONFIGURED_SEO_REDIRECTS[0].source]?.startsWith('Verified') && <p className="text-[10px] text-[#819087]">Note: multiple rules may share a source pattern under different host conditions. The displayed per-source verification applies to the matching same-host request only.</p>}
+        </div>
+      )}
+
+      {activeTab === 'technical' && (
+        <div className="space-y-3">
+          <article className={panel}>
+            <h3 className="text-sm font-bold">Completed checks</h3>
+            <ul className="mt-3 space-y-2 text-xs leading-5 text-[#B8C7BC]">
+              <li>• {inventory ? `CMS, ${inventory.services.length} published services, ${publishedBlogs.length} published blogs, and ${inventory.caseStudies.length} published case studies loaded.` : 'Public content APIs have not completed successfully.'}</li>
+              <li>• {sitemapAudit ? `Sitemap and ${sitemapAudit.pageResults.length} unique/invalid URL responses checked at ${formatDate(sitemapAudit.checkedAt)}.` : 'Sitemap URLs, metadata duplication, and canonical responses have not been audited yet.'}</li>
+              <li>• {CONFIGURED_SEO_REDIRECTS.length} Vercel redirect rules are listed and tested against their safety constraints.</li>
+              <li>• Private admin and partner-auth routes remain outside the public sitemap and are configured as noindex by server route metadata.</li>
+            </ul>
+          </article>
+          <article className={panel}>
+            <h3 className="text-sm font-bold">Not verified by this dashboard</h3>
+            <ul className="mt-3 space-y-2 text-xs leading-5 text-[#A9B8AD]">
+              <li>• Broken internal link targets (no link-crawl requests are made).</li>
+              <li>• Google indexing or canonical selection in Search Console.</li>
+              <li>• Field Core Web Vitals or real-user INP.</li>
+              <li>• Search Console and GA4 account metrics/event delivery.</li>
+            </ul>
+          </article>
+          {audit && (
+            <article className={panel}>
+              <h3 className="text-sm font-bold">Live metadata findings</h3>
+              <ul className="mt-3 grid gap-2 text-xs text-[#B8C7BC] sm:grid-cols-2">
+                <li>Missing titles: {audit.missingTitles.length}</li>
+                <li>Missing descriptions: {audit.missingDescriptions.length}</li>
+                <li>Duplicate title occurrences: {audit.duplicateTitles.length}</li>
+                <li>Duplicate description occurrences: {audit.duplicateDescriptions.length}</li>
+                <li>Invalid canonicals: {audit.invalidCanonicals.length}</li>
+                <li>Invalid sitemap URLs: {audit.invalidUrls.length}</li>
+              </ul>
+            </article>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'search' && (
+        <div className="space-y-4">
+          <article className={panel}>
+            <div className="flex items-start gap-3">
+              <Globe className="mt-0.5 h-5 w-5 shrink-0 text-[#67D8B7]" />
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold">Search Console and GA4: Not Connected</h3>
+                <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">No verified Google account authorization or server-side reporting API is configured. No clicks, impressions, rankings, CTR, search queries, sessions, or lead attribution metrics are shown.</p>
+              </div>
+            </div>
+            <ol className="mt-4 list-decimal space-y-2 pl-5 text-xs leading-5 text-[#B8C7BC]">
+              <li>Verify the <code>https://www.neargrowads.com/</code> Search Console property, then authorize a read-only Google Search Console API principal for that property.</li>
+              <li>Provision a server-only Google Cloud service account or OAuth credential; store it only in the hosting provider's encrypted environment variables, never in Vite <code>VITE_*</code> variables or browser code.</li>
+              <li>Enable the Search Console API and GA4 Data API in the credential's Google Cloud project; grant access only to the intended Search Console property and GA4 property.</li>
+              <li>Use a server-side endpoint with date range, row limits, access checks, no-store responses, and credential redaction; return aggregate metrics only.</li>
+              <li>In GA4 Admin → Events, confirm <code>generate_lead</code> arrives after an API-confirmed lead and mark it as a key event. Keep click events secondary; confirm DebugView and consent behavior before relying on reporting.</li>
+            </ol>
+          </article>
+          <article className={panel}>
+            <h3 className="text-sm font-bold">Import a report locally (no upload)</h3>
+            <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">Select a Google Search Console or GA4 CSV export to inspect its headers and first rows in this browser session. The file is not sent to the server or saved. The import does not establish source authenticity or replace a connected account.</p>
+            <label className="mt-3 block text-xs text-[#D7E3D9]">
+              <span className="mb-2 block">CSV report · maximum 5 MB</span>
+              <input type="file" accept=".csv,text/csv" onChange={(event) => void importCsvReport(event.currentTarget.files?.[0])} className="block min-h-10 max-w-full text-xs file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-[#286D3B] file:px-3 file:text-xs file:font-semibold file:text-white" />
+            </label>
+            {showError(csvError)}
+            {csvReport && (
+              <div className="mt-4 min-w-0 overflow-hidden rounded-xl border border-[#304135]">
+                <div className="break-words bg-[#101713] p-3 text-xs"><strong>{csvReport.fileName}</strong> · {csvReport.rowCount} data rows · {csvReport.columns.length} columns · local only</div>
+                <div className="max-w-full overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-[10px]">
+                    <thead className="bg-[#18231C]"><tr>{csvReport.columns.map((column, index) => <th key={`${column}-${index}`} className="max-w-48 break-words px-2 py-2">{column}</th>)}</tr></thead>
+                    <tbody>{csvReport.preview.map((row, rowIndex) => <tr key={rowIndex} className="border-t border-[#304135]">{csvReport.columns.map((_, columnIndex) => <td key={columnIndex} className="max-w-48 break-words px-2 py-2">{row[columnIndex] ?? ''}</td>)}</tr>)}</tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </article>
+          <article className={panel}>
+            <h3 className="text-sm font-bold">Lead attribution readiness</h3>
+            <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">Existing lead records capture the enquiry page and first-touch UTM source, medium, and campaign. First landing page and referrer domain are not persisted. No database migration or new personal-data collection is included; organic conversion reporting remains unavailable until verified analytics data is connected.</p>
+          </article>
+        </div>
+      )}
+
+      {activeTab === 'activity' && (
+        <div className="space-y-4">
+          <article className={panel}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold">Page Content Manager revision history</h3>
+                <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">These are saved CMS revision records, not a complete SEO-wide audit log. Blog edits and Vercel redirect deployments are not represented here.</p>
+              </div>
+              <button type="button" className={button} onClick={() => void loadRevisions()} disabled={loadingRevisions}>
+                {loadingRevisions ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Clock3 className="h-4 w-4" />} Load revisions
+              </button>
+            </div>
+          </article>
+          {showError(revisionsError)}
+          {revisions?.length === 0 && <p className={panel}>No saved page-content revisions were returned.</p>}
+          {revisions?.map((revision) => (
+            <article key={revision.id} className={`${panel} flex min-w-0 flex-wrap items-start justify-between gap-3`}>
+              <div className="min-w-0">
+                <p className="break-words text-xs font-semibold">{revision.action.replaceAll('_', ' ')}</p>
+                <p className="mt-1 break-words text-[11px] text-[#A9B8AD]">By {revision.actorLabel || 'Administrator'}</p>
+              </div>
+              <time className="text-[10px] text-[#819087]" dateTime={revision.createdAt}>{formatDate(revision.createdAt)}</time>
+            </article>
+          ))}
+          <button type="button" onClick={() => onNavigate('/admin/content')} className={button}>Open Page Content Manager history <ArrowUpRight className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
+    </section>
+  );
+}

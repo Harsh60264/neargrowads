@@ -4,6 +4,7 @@ import type { CustomerLocation } from '../../data/customerLocation';
 import type { DeliveryTeamOverview } from './AdminDeliveryTeam';
 import { retryAfterSeconds } from './deliveryTeamApi';
 import type { SiteContent } from '../../data/siteContent';
+import { canAccessSeoManagement } from './seoManagementModel';
 import './adminResponsive.css';
 import {
   ArrowLeft,
@@ -17,6 +18,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FileSearch,
   FolderOpen,
   Inbox,
   LayoutDashboard,
@@ -56,6 +58,7 @@ const AdminServicesManagement = lazy(() => import('./AdminServicesManagement').t
 const AdminMascotSettings = lazy(() => import('./AdminMascotSettings').then((module) => ({ default: module.AdminMascotSettings })));
 const AdminLeadExport = lazy(() => import('./AdminLeadExport').then((module) => ({ default: module.AdminLeadExport })));
 const AdminSecurityMonitoring = lazy(() => import('./AdminSecurityMonitoring').then((module) => ({ default: module.AdminSecurityMonitoring })));
+const AdminSeoManagement = lazy(() => import('./AdminSeoManagement').then((module) => ({ default: module.AdminSeoManagement })));
 const AdminDeliveryTeam = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.AdminDeliveryTeam })));
 const DeliveryTeamOverviewWidget = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.DeliveryTeamOverviewWidget })));
 
@@ -183,7 +186,7 @@ export function shouldRefreshLeads({
 }
 
 export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, onSiteContentSaved, theme = 'dark', onToggleTheme = () => {} }: {
-  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'securityMonitoring' | 'settings' | 'serviceStore';
+  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'securityMonitoring' | 'settings' | 'serviceStore' | 'seo';
   blogMode?: 'list' | 'editor';
   isNewBlog?: boolean;
   onNavigate?: (path: string) => void;
@@ -1044,6 +1047,8 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               setSessionExpired(true);
               broadcastAdminSessionEvent('expired');
             }} />
+          : section === 'seo'
+            ? <AdminSeoManagement onNavigate={navigate} />
           : section === 'settings'
             ? <AdminSettings onNavigate={navigate} />
             : null;
@@ -1058,9 +1063,10 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             : section === 'categories' ? 'categories'
             : section === 'deliveryTeam' ? 'deliveryTeam'
             : section === 'securityMonitoring' ? 'securityMonitoring'
+            : section === 'seo' ? 'seo'
             : section === 'settings' ? 'settings'
               : 'dashboard';
-  const sectionAllowed = (activeSection === 'securityMonitoring' ? canViewSecurityMonitoring : hasView(activeSection)) &&
+  const sectionAllowed = (activeSection === 'securityMonitoring' ? canViewSecurityMonitoring : activeSection === 'seo' ? canAccessSeoManagement(session.user?.isPrimaryOwner) : hasView(activeSection)) &&
     !(section === 'blog' && blogMode === 'editor' && !(isNewBlog ? hasAction('blogs', 'create') : hasAction('blogs', 'edit')));
 
   const newCount = leads.filter((lead) => lead.status === 'new').length;
@@ -1121,6 +1127,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             {hasView('caseStudies') && <button type="button" onClick={() => navigate('/admin/case-studies')} title="Case Studies" aria-current={activeSection === 'caseStudies' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'caseStudies' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><BriefcaseBusiness className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Case Studies</span></button>}
             {hasView('servicesManagement') && <button type="button" onClick={() => navigate('/admin/services')} title="Services Management" aria-current={activeSection === 'servicesManagement' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'servicesManagement' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><Wrench className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Services Management</span></button>}
             {hasView('blogs') && <button type="button" onClick={() => navigate('/admin/blog')} title="Blog Management" aria-current={activeSection === 'blogs' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'blogs' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><BookOpen className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Blog Management</span></button>}
+            {canAccessSeoManagement(session.user?.isPrimaryOwner) && <button type="button" onClick={() => navigate('/admin/seo-management')} title="SEO Management" aria-current={activeSection === 'seo' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'seo' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><FileSearch className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>SEO Management</span></button>}
             {hasView('team') && <button type="button" onClick={() => navigate('/admin/team')} title="Team &amp; Mentors" aria-current={activeSection === 'team' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'team' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><UsersRound className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Team &amp; Mentors</span></button>}
             {hasView('categories') && <button type="button" onClick={() => navigate('/admin/categories')} title="Categories" aria-current={activeSection === 'categories' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${activeSection === 'categories' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><Tag className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Categories</span></button>}
             {hasView('deliveryTeam') && <button type="button" onClick={() => navigate('/admin/delivery-team')} title="Delivery Team" aria-current={activeSection === 'deliveryTeam' ? 'page' : undefined} aria-label={`Delivery Team${deliveryTeamOverview ? `, ${deliveryTeamOverview.pendingProofs} proofs and ${deliveryTeamOverview.pendingRequests} requests pending` : ''}`} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${activeSection === 'deliveryTeam' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}>
@@ -1157,7 +1164,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           <header className={`admin-workspace-header${section === 'deliveryTeam' ? ' admin-delivery-team-header' : ''}${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? ' admin-delivery-profile-header' : ''} flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9E3] pb-6`}>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#78907D]">NearGrow Ads · CMS</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'seo' ? 'SEO Management' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
               <p className="mt-1 text-sm text-[#778178]">{section === 'leads' ? 'Review consultation requests, contact submissions, and new business inquiries.' : section === 'serviceStore' ? 'Create and manage the service packages shown in the public Catalogue.' : section === 'mascot' ? 'Manage NEO’s appearance and size across your website.' : section === 'deliveryTeam' ? 'Manage WildCard delivery partners, campaigns, physical stock, proofs and NGA Coins.' : section ? 'Manage this section in your NearGrow Ads workspace.' : 'Manage your website and keep up with new enquiries.'}</p>
             </div>
             <div className="flex items-center gap-2">
