@@ -80,7 +80,9 @@ The following are authorized production API observations for `sc-domain:neargrow
 | 6 months · 2026-05-29–2026-11-29 | 147 | 11,306 | 1.30% | 11.2 | — |
 | 12 months · 2025-11-30–2026-11-29 | 292 | 12,014 | 2.43% | 11.1 | Prior-year comparison not comparable |
 
-The 28-day click decline alongside impression growth is a CTR/intent review signal, not proof of a specific page decline. No individual declining URL or confirmed cannibalization was captured in the evidence retained for this report.
+The 28-day click decline alongside impression growth is a CTR/intent review signal. The production dashboard also reported these declining landing pages versus the previous 28-day period: homepage 13 clicks / 141 impressions / position 5.1 / clicks −45.8%; `/gmb-optimization-bihar` 0 / 7 / position 7.0 / clicks −100%; `/gmb-services-across-india` 0 / 2 / position 8.5 / clicks −100%; `/store` 0 / 1 / position 11.0 / clicks −100%; and the redirected advertising-history root URL 0 / 1,843 / position 8.6 / clicks −100%. These are comparisons, not proof of why clicks changed.
+
+The dashboard’s multiple-page query heuristic flags the navigational brand query `neargrowads` across the homepage, `/hi`, `/contact`, and `/gmb-audit` (among other returned rows). This is a review signal only; it is not proof of harmful keyword cannibalization. Review branded-query intent and canonical page roles before taking action.
 
 ### Query-to-page and commercial evidence
 
