@@ -48,5 +48,15 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
     assert.match(markup, /href="\/get-started"/);
     assert.match(markup, /href="\/services\/[a-z0-9-]+"/);
     assert.match(markup, /id="service-consultation-form"/);
+    for (const faq of service.faqs) {
+      assert.ok(markup.includes(faq.question), `SSR should include FAQ question: ${faq.question}`);
+      assert.ok(markup.includes(faq.answer), `SSR should include FAQ answer: ${faq.question}`);
+    }
+
+    if (service.slug === 'website-development') {
+      assert.match(markup, /How much does website development cost\?/);
+      assert.match(markup, /scoped to your requirements rather than one fixed published price/);
+      assert.match(markup, /id="service-faq-answer-website-development-1" hidden=/);
+    }
   }
 });

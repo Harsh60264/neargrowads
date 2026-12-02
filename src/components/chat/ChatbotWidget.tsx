@@ -14,6 +14,7 @@ import {
 import type { ServicePackage } from '../../data/serviceCatalogue';
 import type { SiteContent } from '../../data/siteContent';
 import type { WebsiteService } from '../../data/websiteServices';
+import { trackSuccessfulLeadSubmission } from '../../data/marketingAnalytics';
 import { isSafePublicDestination } from '../../data/publicLinks';
 import './ChatbotWidget.css';
 
@@ -272,6 +273,7 @@ export function ChatbotWidget({ siteContent, siteContentLoaded, blogPosts, onNav
       if (body.success !== true || body.leadId !== lead.submissionId) {
         throw new Error('The server did not confirm a saved enquiry. Your answers are still available to retry.');
       }
+      trackSuccessfulLeadSubmission(lead.submissionId, true);
       if (generation !== generationRef.current) return;
       const successTurn = engineRef.current?.leadSubmissionSucceeded(lead.submissionId, body.leadId);
       setIsTyping(false);
@@ -444,7 +446,13 @@ export function ChatbotWidget({ siteContent, siteContentLoaded, blogPosts, onNav
             {quickReplies.length > 0 && (
               <div className="ng-chat-quick-replies" role="group" aria-label="Quick replies">
                 {quickReplies.map((reply) => (
-                  <button type="button" key={reply.id} onClick={() => chooseReply(reply)} disabled={isTyping}>
+                  <button
+                    type="button"
+                    key={reply.id}
+                    onClick={() => chooseReply(reply)}
+                    disabled={isTyping}
+                    data-analytics-event={/quote/i.test(reply.label) ? 'quote_request' : undefined}
+                  >
                     {reply.label}
                   </button>
                 ))}

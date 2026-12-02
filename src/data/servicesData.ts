@@ -331,6 +331,11 @@ export const SERVICES: ServiceItem[] = [
       'A properly structured, fast website instantly increases the conversion rate of your existing organic and paid traffic. Development typically spans 2 to 4 weeks depending on scope and content availability.',
     faqs: [
       {
+        question: 'How much does website development cost?',
+        answer:
+          'Website development is scoped to your requirements rather than one fixed published price. We provide a written proposal with fees, milestones, and deliverables before work begins.',
+      },
+      {
         question: 'Will I own the code and domain?',
         answer:
           'Yes, 100%. We do not lock clients into proprietary systems. You retain full ownership of your domain, code repository, hosting environment, and digital assets.',

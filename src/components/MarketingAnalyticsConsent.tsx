@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import {
+  getMarketingClickEvent,
   getPublicMarketingPagePath,
+  trackMarketingClick,
   type MarketingAnalyticsConsent as Consent,
   updateGoogleConsent,
 } from '../data/marketingAnalytics';
@@ -53,6 +55,24 @@ export function MarketingAnalyticsConsent({
       page_path: publicPath,
     });
     lastTrackedPath.current = publicPath;
+  }, [publicPath, trackingEnabled]);
+
+  useEffect(() => {
+    if (!trackingEnabled || !publicPath) return;
+
+    const handleClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const target = event.target.closest<HTMLElement>('a, button');
+      if (!target) return;
+      const eventName = getMarketingClickEvent(
+        target.dataset.analyticsEvent,
+        target.getAttribute('href') ?? undefined,
+      );
+      if (eventName) trackMarketingClick(eventName, target);
+    };
+
+    document.addEventListener('click', handleClick, true);
+    return () => document.removeEventListener('click', handleClick, true);
   }, [publicPath, trackingEnabled]);
 
   if (!enabled || !publicPath || !settingsOpen) return null;

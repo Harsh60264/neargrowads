@@ -277,6 +277,7 @@ export const ServicesIndexPage: React.FC<ServicesIndexPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/get-started')}
+              data-analytics-event="consultation_click"
               className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#70BE55] px-5 py-3.5 text-sm font-bold text-[#07110A] transition hover:bg-[#8BD477] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A1E48D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111A20]"
             >
               {text('services.closing.cta')}

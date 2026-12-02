@@ -6,16 +6,26 @@ import {
   getPublicMarketingPagePath,
   MARKETING_ANALYTICS_CONSENT_KEY,
   MARKETING_ANALYTICS_CONSENT_COOKIE,
+  getMarketingClickEvent,
   readMarketingAnalyticsConsent,
   saveMarketingAnalyticsConsent,
+  trackMarketingClick,
+  trackMarketingEvent,
+  trackSuccessfulLeadSubmission,
   updateGoogleConsent,
 } from './marketingAnalytics';
 
-function withBrowserMocks(run: (storage: Map<string, string>, consentEvents: unknown[][]) => void, storageUnavailable = false): void {
+function withBrowserMocks(
+  run: (storage: Map<string, string>, consentEvents: unknown[][], dataLayer: unknown[]) => void,
+  storageUnavailable = false,
+  pathname = '/contact',
+): void {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const storage = new Map<string, string>();
+  const sessionStorage = new Map<string, string>();
   const consentEvents: unknown[][] = [];
+  const dataLayer: unknown[] = [];
   let cookie = '';
   const cookieDocument = {
     get cookie() {
@@ -42,13 +52,36 @@ function withBrowserMocks(run: (storage: Map<string, string>, consentEvents: unk
           storage.set(key, value);
         },
       },
-      location: { protocol: 'https:' },
+      sessionStorage: {
+        get length() {
+          if (storageUnavailable) throw new Error('Storage unavailable');
+          return sessionStorage.size;
+        },
+        getItem(key: string) {
+          if (storageUnavailable) throw new Error('Storage unavailable');
+          return sessionStorage.get(key) ?? null;
+        },
+        setItem(key: string, value: string) {
+          if (storageUnavailable) throw new Error('Storage unavailable');
+          sessionStorage.set(key, value);
+        },
+        key(index: number) {
+          if (storageUnavailable) throw new Error('Storage unavailable');
+          return [...sessionStorage.keys()][index] ?? null;
+        },
+        removeItem(key: string) {
+          if (storageUnavailable) throw new Error('Storage unavailable');
+          sessionStorage.delete(key);
+        },
+      },
+      dataLayer,
+      location: { protocol: 'https:', pathname, origin: 'https://www.neargrowads.com' },
       gtag: (...event: unknown[]) => consentEvents.push(event),
     },
   });
   Object.defineProperty(globalThis, 'document', { configurable: true, value: cookieDocument });
   try {
-    run(storage, consentEvents);
+    run(storage, consentEvents, dataLayer);
   } finally {
     if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
     else Reflect.deleteProperty(globalThis, 'window');
@@ -133,6 +166,50 @@ test('updates Google consent grants and withdraws with analytics only', () => {
         ad_user_data: 'denied',
         ad_personalization: 'denied',
       }],
+    ]);
+  });
+});
+
+test('recognizes only supported CTA events and contact destinations', () => {
+  assert.equal(getMarketingClickEvent('consultation_click', undefined), 'consultation_click');
+  assert.equal(getMarketingClickEvent(undefined, 'tel:+919289810149'), 'phone_click');
+  assert.equal(getMarketingClickEvent(undefined, 'mailto:info@neargrowads.in'), 'email_click');
+  assert.equal(getMarketingClickEvent(undefined, 'https://wa.me/919289810149?text=hello'), 'whatsapp_click');
+  assert.equal(getMarketingClickEvent(undefined, '/get-started'), 'consultation_click');
+  assert.equal(getMarketingClickEvent('unknown_event', 'https://attacker.example/wa.me'), undefined);
+});
+
+test('sends public interaction events only after analytics consent', () => {
+  withBrowserMocks((_storage, _consentEvents, dataLayer) => {
+    assert.equal(trackMarketingEvent('phone_click'), false);
+    assert.deepEqual(dataLayer, []);
+
+    saveMarketingAnalyticsConsent('accepted');
+    assert.equal(trackMarketingEvent('phone_click'), true);
+    assert.deepEqual(dataLayer, [{ event: 'phone_click', page_path: '/contact' }]);
+  });
+
+  withBrowserMocks((_storage, _consentEvents, dataLayer) => {
+    saveMarketingAnalyticsConsent('accepted');
+    assert.equal(trackMarketingEvent('phone_click'), false);
+    assert.deepEqual(dataLayer, []);
+  }, false, '/admin');
+});
+
+test('deduplicates rapid CTA clicks and confirmed lead events without sending lead identifiers', () => {
+  withBrowserMocks((_storage, _consentEvents, dataLayer) => {
+    saveMarketingAnalyticsConsent('accepted');
+    const target = {};
+    assert.equal(trackMarketingClick('whatsapp_click', target), true);
+    assert.equal(trackMarketingClick('whatsapp_click', target), false);
+
+    const submissionId = 'c2b9ecf2-5244-4c33-9ef8-9d6277b8bf5c';
+    assert.equal(trackSuccessfulLeadSubmission(submissionId, true), true);
+    assert.equal(trackSuccessfulLeadSubmission(submissionId, true), false);
+    assert.deepEqual(dataLayer, [
+      { event: 'whatsapp_click', page_path: '/contact' },
+      { event: 'generate_lead', page_path: '/contact', form_submission_status: 'successful' },
+      { event: 'service_enquiry', page_path: '/contact' },
     ]);
   });
 });

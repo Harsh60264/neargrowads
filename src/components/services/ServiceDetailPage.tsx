@@ -318,6 +318,7 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
               <a
                 href={primaryCtaDestination}
                 onClick={(event) => { event.preventDefault(); followPublicDestination(primaryCtaDestination, onNavigate); }}
+                data-analytics-event="consultation_click"
                 className="px-6 py-3 bg-[#3EA259] hover:bg-[#216F3D] text-white font-semibold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2"
               >
                 <span>{service.primaryCtaLabel || `Request ${service.title} Consultation`}</span>
@@ -489,10 +490,13 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
           <div className="space-y-3">
             {service.faqs.map((faq, idx) => {
               const isOpen = activeFaq === idx;
+              const answerId = `service-faq-answer-${service.slug}-${idx}`;
               return (
                 <div key={idx} className="bg-white border border-[#E5E9E4] rounded-2xl overflow-hidden">
                   <button
                     onClick={() => setActiveFaq(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    aria-controls={answerId}
                     className="w-full p-5 text-left flex items-center justify-between gap-4 font-semibold text-sm text-[#171A17] hover:text-[#3EA259] transition-colors"
                   >
                     <span>{faq.question}</span>
@@ -502,11 +506,13 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-5 text-xs text-[#626A63] leading-relaxed border-t border-[#E5E9E4]/60 pt-3">
-                      {faq.answer}
-                    </div>
-                  )}
+                  <div
+                    id={answerId}
+                    hidden={!isOpen}
+                    className="px-5 pb-5 text-xs text-[#626A63] leading-relaxed border-t border-[#E5E9E4]/60 pt-3"
+                  >
+                    {faq.answer}
+                  </div>
                 </div>
               );
             })}

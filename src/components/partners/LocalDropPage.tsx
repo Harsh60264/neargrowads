@@ -22,6 +22,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { getLeadTracking } from '../../data/leadTracking';
+import { trackSuccessfulLeadSubmission } from '../../data/marketingAnalytics';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { NearGrowLogo } from '../brand/NearGrowLogo';
 import { LocalDropBusinessPurchase } from './LocalDropBusinessPurchase';
@@ -139,6 +140,7 @@ function InterestForm({ kind, onNavigate }: { kind: InterestKind; onNavigate: (p
       if (result.success !== true || result.leadId !== submissionId.current) {
         throw new Error('The server did not confirm that your enquiry was saved. Please retry.');
       }
+      trackSuccessfulLeadSubmission(submissionId.current, true);
       setStatus('success');
     } catch (submissionError: unknown) {
       setErrorMessage(submissionError instanceof Error

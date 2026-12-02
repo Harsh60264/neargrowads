@@ -292,6 +292,7 @@ export const Header: React.FC<HeaderProps> = ({
           <a
             href={publicHref(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
             onClick={(event) => handleNavigationAnchor(event, getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+            data-analytics-event="consultation_click"
             className={`px-4 py-2.5 text-xs font-semibold ${theme === 'dark' ? 'text-[#07110A]' : 'text-white'} bg-[#3EA259] hover:bg-[#216F3D] active:scale-[0.98] rounded-xl transition-all shadow-sm whitespace-nowrap shrink-0`}
           >
             {text('header.consultation')}
@@ -440,6 +441,7 @@ export const Header: React.FC<HeaderProps> = ({
             <a
               href={publicHref(getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
               onClick={(event) => handleNavigationAnchor(event, getCtaDestination(siteContent, 'header.consultation', '/get-started'))}
+              data-analytics-event="consultation_click"
               className="block w-full py-3 text-center text-xs font-semibold text-white bg-[#3EA259] rounded-xl"
             >
               {text('header.consultation')}

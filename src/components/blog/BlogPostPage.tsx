@@ -597,7 +597,7 @@ export const BlogPostPage = ({ post, onNavigate, theme, relatedPosts = [], previ
             <button type="button" onClick={() => onNavigate('/blog')} className="inline-flex items-center gap-2 text-xs font-semibold text-white/55 transition-colors hover:text-white">
               <ArrowLeft className="h-4 w-4" /> Back to insights
             </button>
-            <button type="button" onClick={() => onNavigate('/get-started')} className="inline-flex items-center gap-2 text-xs font-semibold text-[#8FE1A0] transition-colors hover:text-white">
+            <button type="button" onClick={() => onNavigate('/get-started')} data-analytics-event="consultation_click" className="inline-flex items-center gap-2 text-xs font-semibold text-[#8FE1A0] transition-colors hover:text-white">
               Request a consultation <ArrowRight className="h-4 w-4" />
             </button>
           </div>

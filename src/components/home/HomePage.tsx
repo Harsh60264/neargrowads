@@ -1405,6 +1405,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <button
                     type="button"
                     onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.faqs', '/get-started'), onNavigate)}
+                    data-analytics-event="consultation_click"
                     className="group mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#3EA259] px-5 py-3 text-xs font-bold text-white shadow-[0_8px_24px_rgba(62,162,89,0.24)] transition-colors hover:bg-[#348A4B] sm:w-auto"
                   >
                     {text('home.faqs.cta')}
@@ -1447,11 +1448,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
                         </span>
                       </button>
-                      {isOpen && (
-                        <div id={answerId} className="ml-11 border-t border-white/[0.08] px-4 pb-4 pt-3 text-xs leading-relaxed text-white/60 sm:ml-12 sm:px-5">
-                          {faq.answer}
-                        </div>
-                      )}
+                      <div id={answerId} hidden={!isOpen} className="ml-11 border-t border-white/[0.08] px-4 pb-4 pt-3 text-xs leading-relaxed text-white/60 sm:ml-12 sm:px-5">
+                        {faq.answer}
+                      </div>
                     </div>
                   );
                 })}
@@ -1477,6 +1476,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
             <button
               onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.closing.primary', '/get-started'), onNavigate)}
+              data-analytics-event="consultation_click"
               className="px-6 py-3.5 bg-[#3EA259] hover:bg-[#2E8044] text-white text-sm font-semibold rounded-xl transition-all shadow-sm"
             >
               {text('home.closing.primaryCta')}
@@ -1484,6 +1484,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.closing.secondary', 'https://wa.me/919289810149?text=Hi%20NearGrow%20Ads%2C%20I%20would%20like%20to%20discuss%20digital%20marketing%20services.'), onNavigate)}
+              data-analytics-event="whatsapp_click"
               className="px-6 py-3.5 bg-neutral-800 hover:bg-neutral-700 text-white text-sm font-semibold rounded-xl transition-all flex items-center gap-2 border border-neutral-700"
             >
               <MessageSquare className="w-4 h-4 text-[#3EA259]" />

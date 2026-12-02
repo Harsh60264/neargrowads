@@ -4,6 +4,7 @@ import { NearGrowMascot } from '../mascot/NearGrowMascot';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { publicText } from '../../data/publicCopy';
 import { getLeadTracking } from '../../data/leadTracking';
+import { trackSuccessfulLeadSubmission } from '../../data/marketingAnalytics';
 import { OptionalLocationPicker } from '../forms/OptionalLocationPicker';
 import type { CustomerLocation } from '../../data/customerLocation';
 
@@ -96,6 +97,7 @@ export const GetStartedPage: React.FC<GetStartedPageProps> = ({ onNavigate, site
       if (result.success !== true || result.leadId !== currentSubmissionId) {
         throw new Error('The server did not confirm that your enquiry was saved. Please retry.');
       }
+      trackSuccessfulLeadSubmission(currentSubmissionId, true);
       setSubmitted(true);
     } catch (submissionError: unknown) {
       setError(submissionError instanceof Error

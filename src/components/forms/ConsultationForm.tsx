@@ -6,6 +6,7 @@ import type { SiteContent } from '../../data/siteContent';
 import { DEFAULT_SITE_CONTENT } from '../../data/siteContent';
 import { getCtaDestination } from '../../data/publicLinks';
 import { getLeadTracking } from '../../data/leadTracking';
+import { trackSuccessfulLeadSubmission } from '../../data/marketingAnalytics';
 import { OptionalLocationPicker } from './OptionalLocationPicker';
 import type { CustomerLocation } from '../../data/customerLocation';
 import {
@@ -150,6 +151,7 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
         throw new Error('The server did not confirm that your enquiry was saved. Please retry.');
       }
 
+      trackSuccessfulLeadSubmission(currentSubmissionId, true);
       setSubmitSuccess(true);
       if (onSuccess) {
         onSuccess();

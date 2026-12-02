@@ -176,7 +176,7 @@ export const Footer: React.FC<FooterProps> = ({
             <li><a href={publicHref(navigationDestination('blog', '/blog'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('blog', '/blog'))}>{text('footer.blog')}</a></li>
             <li><a href={publicHref(navigationDestination('contact', '/contact'))} onClick={(event) => handleNavigationAnchor(event, navigationDestination('contact', '/contact'))}>{text('footer.contact')}</a></li>
             <li><a href="/partners/localdrop" onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')}>Wildcard Service</a></li>
-            <li><a href={publicHref(consultationDestination)} onClick={(event) => handleNavigationAnchor(event, consultationDestination)}>{text('footer.consultation')}</a></li>
+            <li><a href={publicHref(consultationDestination)} onClick={(event) => handleNavigationAnchor(event, consultationDestination)} data-analytics-event="consultation_click">{text('footer.consultation')}</a></li>
           </FooterGroup>
         </div>
 
