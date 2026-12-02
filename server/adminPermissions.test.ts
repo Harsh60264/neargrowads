@@ -72,5 +72,7 @@ test('SEO analytics endpoints are explicitly primary-owner-gated without allowin
   assert.match(server, /res\.status\(403\)\.json\(\{ message: 'This administrator API action is not available\.' \}\)/);
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/status', googleSeoAnalyticsHandlers\.status\)/);
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/report', googleSeoAnalyticsHandlers\.report\)/);
+  assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/indexing', googleSeoAnalyticsHandlers\.indexing\)/);
   assert.match(server, /app\.post\('\/api\/admin\/seo-analytics\/check-urls'/);
+  assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/lead-counts'/);
 });

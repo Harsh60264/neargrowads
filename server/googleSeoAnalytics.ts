@@ -6,6 +6,9 @@ import type {
   AnalyticsReport,
   IntegrationStatus,
   SearchConsoleReport,
+  SearchConsoleIndexingSnapshot,
+  SearchConsoleSitemap,
+  SearchConsoleUrlInspection,
   SearchEntity,
   SearchMetric,
   SearchOpportunity,
@@ -18,9 +21,34 @@ const SEARCH_CONSOLE_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonl
 const ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const SEARCH_CONSOLE_ENDPOINT = 'https://searchconsole.googleapis.com/webmasters/v3/sites';
+const SEARCH_CONSOLE_INDEXING_ENDPOINT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
 const ANALYTICS_ENDPOINT = 'https://analyticsdata.googleapis.com/v1beta/properties';
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const INDEXING_CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CUSTOM_RANGE_DAYS = 400;
+const SEARCH_CONSOLE_INDEXING_PATHS = [
+  '/',
+  '/services',
+  '/services/google-ads',
+  '/services/google-business-profile',
+  '/services/local-seo',
+  '/services/website-development',
+  '/services/social-media-marketing',
+  '/services/seo-content-marketing',
+  '/services/ai-automation',
+  '/services/marketing-consultation',
+  '/blog',
+  '/contact',
+  '/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+  '/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+  '/gmb-audit',
+  '/store',
+  '/gmb-optimization',
+  '/gmb-optimization-bihar',
+  '/gmb-services-across-india',
+  '/google-ads-boost',
+  '/how-to-run-google-meta-ads-guide',
+] as const;
 
 interface GoogleServiceConfig {
   email: string;
@@ -45,6 +73,35 @@ interface ApiRow {
 
 interface SearchConsolePayload {
   rows?: ApiRow[];
+}
+
+interface SearchConsoleSitemapPayload {
+  sitemap?: Array<{
+    path?: unknown;
+    lastSubmitted?: unknown;
+    lastDownloaded?: unknown;
+    isPending?: unknown;
+    isSitemapsIndex?: unknown;
+    errors?: unknown;
+    warnings?: unknown;
+    contents?: Array<{ type?: unknown; submitted?: unknown; indexed?: unknown }>;
+  }>;
+}
+
+interface SearchConsoleInspectionPayload {
+  inspectionResult?: {
+    indexStatusResult?: {
+      indexingState?: unknown;
+      coverageState?: unknown;
+      robotsTxtState?: unknown;
+      indexingAllowed?: unknown;
+      pageFetchState?: unknown;
+      googleCanonical?: unknown;
+      userCanonical?: unknown;
+      lastCrawlTime?: unknown;
+      sitemap?: unknown;
+    };
+  };
 }
 
 interface AnalyticsDimensionValue {
@@ -79,8 +136,15 @@ interface CacheEntry {
   snapshot: SeoAnalyticsSnapshot;
 }
 
+interface IndexingCacheEntry {
+  expiresAt: number;
+  snapshot: SearchConsoleIndexingSnapshot;
+}
+
 const reportCache = new Map<string, CacheEntry>();
 const inFlightReports = new Map<string, Promise<SeoAnalyticsSnapshot>>();
+const indexingCache = new Map<string, IndexingCacheEntry>();
+const inFlightIndexing = new Map<string, Promise<SearchConsoleIndexingSnapshot>>();
 const lastSuccessfulSync: { searchConsole: string | null; analytics: string | null } = {
   searchConsole: null,
   analytics: null,
@@ -315,35 +379,30 @@ function errorMessage(service: 'Search Console' | 'GA4', status: number): string
   return `${service} rejected the configured property or report request (HTTP ${status}).`;
 }
 
-async function postGoogleJson<T>(
+async function requestGoogleJson<T>(
   url: string,
-  body: unknown,
+  init: RequestInit,
   token: string,
   service: 'Search Console' | 'GA4',
   fetcher: typeof fetch = fetch,
 ): Promise<T> {
-  let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let response: Response;
     try {
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `Bearer ${token}`);
       response = await fetcher(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
+        ...init,
+        headers,
         signal: AbortSignal.timeout(8_000),
       });
     } catch (error) {
-      lastError = error;
       if (attempt === 0) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }
       throw new GoogleSeoAnalyticsError(service, null, `${service} could not be reached. Retry later.`);
     }
-
     if ((response.status === 429 || response.status >= 500) && attempt === 0) {
       await new Promise((resolve) => setTimeout(resolve, 350));
       continue;
@@ -357,8 +416,188 @@ async function postGoogleJson<T>(
       throw new GoogleSeoAnalyticsError(service, response.status, `${service} returned an invalid response.`);
     }
   }
-  void lastError;
   throw new GoogleSeoAnalyticsError(service, null, `${service} could not be reached. Retry later.`);
+}
+
+async function postGoogleJson<T>(
+  url: string,
+  body: unknown,
+  token: string,
+  service: 'Search Console' | 'GA4',
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  return requestGoogleJson<T>(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }, token, service, fetcher);
+}
+
+async function getGoogleJson<T>(
+  url: string,
+  token: string,
+  service: 'Search Console' | 'GA4',
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  return requestGoogleJson<T>(url, { method: 'GET' }, token, service, fetcher);
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === 'string' && value.length ? value : null;
+}
+
+function nullableCount(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN;
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function sanitizeIndexingError(error: unknown): string {
+  return error instanceof GoogleSeoAnalyticsError
+    ? error.message
+    : 'Search Console indexing information could not be loaded.';
+}
+
+function mapSitemaps(payload: SearchConsoleSitemapPayload): SearchConsoleSitemap[] {
+  if (payload.sitemap === undefined) return [];
+  if (!Array.isArray(payload.sitemap)) {
+    throw new GoogleSeoAnalyticsError('Search Console', null, 'Google returned an invalid sitemap list.');
+  }
+  return payload.sitemap.flatMap((item) => {
+    const path = nullableText(item.path);
+    if (!path) return [];
+    return [{
+      path,
+      lastSubmitted: nullableText(item.lastSubmitted),
+      lastDownloaded: nullableText(item.lastDownloaded),
+      isPending: typeof item.isPending === 'boolean' ? item.isPending : null,
+      isSitemapsIndex: typeof item.isSitemapsIndex === 'boolean' ? item.isSitemapsIndex : null,
+      errors: nullableCount(item.errors),
+      warnings: nullableCount(item.warnings),
+      contents: Array.isArray(item.contents) ? item.contents.flatMap((content) => {
+        const type = nullableText(content.type);
+        return type ? [{
+          type,
+          submitted: nullableCount(content.submitted),
+          indexed: nullableCount(content.indexed),
+        }] : [];
+      }) : [],
+    }];
+  });
+}
+
+function mapInspection(url: string, payload: SearchConsoleInspectionPayload): SearchConsoleUrlInspection {
+  const index = payload.inspectionResult?.indexStatusResult;
+  if (!index) {
+    throw new GoogleSeoAnalyticsError('Search Console', null, 'Google returned an incomplete URL Inspection result.');
+  }
+  return {
+    url,
+    indexingState: nullableText(index.indexingState),
+    coverageState: nullableText(index.coverageState),
+    robotsTxtState: nullableText(index.robotsTxtState),
+    indexingAllowed: nullableText(index.indexingAllowed),
+    pageFetchState: nullableText(index.pageFetchState),
+    googleCanonical: nullableText(index.googleCanonical),
+    userCanonical: nullableText(index.userCanonical),
+    lastCrawlTime: nullableText(index.lastCrawlTime),
+    sitemaps: Array.isArray(index.sitemap)
+      ? index.sitemap.filter((item): item is string => typeof item === 'string')
+      : [],
+  };
+}
+
+async function loadGoogleSearchConsoleIndexingSnapshot(
+  property: string,
+  token: string,
+  fetcher: typeof fetch,
+): Promise<SearchConsoleIndexingSnapshot> {
+  const sitemapUrl = `${SEARCH_CONSOLE_ENDPOINT}/${encodeURIComponent(property)}/sitemaps`;
+  const [sitemapResult, inspections] = await Promise.all([
+    getGoogleJson<SearchConsoleSitemapPayload>(sitemapUrl, token, 'Search Console', fetcher)
+      .then((payload) => ({ sitemaps: mapSitemaps(payload) }))
+      .catch((error: unknown) => ({ sitemapError: sanitizeIndexingError(error) })),
+    Promise.all(SEARCH_CONSOLE_INDEXING_PATHS.map(async (path) => {
+      const url = `https://www.neargrowads.com${path}`;
+      try {
+        const payload = await postGoogleJson<SearchConsoleInspectionPayload>(
+          SEARCH_CONSOLE_INDEXING_ENDPOINT,
+          { inspectionUrl: url, siteUrl: property, languageCode: 'en-US' },
+          token,
+          'Search Console',
+          fetcher,
+        );
+        return mapInspection(url, payload);
+      } catch (error) {
+        return {
+          url,
+          indexingState: null,
+          coverageState: null,
+          robotsTxtState: null,
+          indexingAllowed: null,
+          pageFetchState: null,
+          googleCanonical: null,
+          userCanonical: null,
+          lastCrawlTime: null,
+          sitemaps: [],
+          error: sanitizeIndexingError(error),
+        } satisfies SearchConsoleUrlInspection;
+      }
+    })),
+  ]);
+  const sitemapError = 'sitemapError' in sitemapResult ? sitemapResult.sitemapError : undefined;
+  return {
+    checkedAt: new Date().toISOString(),
+    property,
+    sitemapState: sitemapError ? 'unavailable' : 'available',
+    sitemaps: 'sitemaps' in sitemapResult ? sitemapResult.sitemaps : [],
+    ...(sitemapError ? { sitemapError } : {}),
+    inspections,
+  };
+}
+
+export async function getGoogleSearchConsoleIndexingSnapshot(options: {
+  env?: NodeJS.ProcessEnv;
+  fetcher?: typeof fetch;
+  tokenProvider?: (serviceAccount: GoogleServiceConfig) => Promise<string>;
+  bypassCache?: boolean;
+} = {}): Promise<SearchConsoleIndexingSnapshot> {
+  const config = readGoogleSeoConfig(options.env ?? process.env);
+  if (config.searchConsolePropertyError) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, config.searchConsolePropertyError);
+  }
+  if (!config.searchConsoleProperty) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'The Search Console property is not configured.');
+  }
+  if (!config.serviceAccount) {
+    throw new GoogleSeoAnalyticsError('Google authentication', null, 'Server-side Google service-account credentials are not configured.');
+  }
+
+  const key = config.searchConsoleProperty;
+  const cached = indexingCache.get(key);
+  if (!options.bypassCache && cached && cached.expiresAt > Date.now()) return cached.snapshot;
+  if (!options.bypassCache) {
+    const inFlight = inFlightIndexing.get(key);
+    if (inFlight) return inFlight;
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const tokenProvider = options.tokenProvider ?? getGoogleAccessToken;
+  const snapshotPromise = tokenProvider(config.serviceAccount)
+    .then((token) => loadGoogleSearchConsoleIndexingSnapshot(key, token, fetcher))
+    .then((snapshot) => {
+      if (snapshot.sitemapState === 'available' || snapshot.inspections.some((inspection) => !inspection.error)) {
+        indexingCache.set(key, { expiresAt: Date.now() + INDEXING_CACHE_TTL_MS, snapshot });
+      }
+      return snapshot;
+    });
+  if (options.bypassCache) return snapshotPromise;
+
+  inFlightIndexing.set(key, snapshotPromise);
+  try {
+    return await snapshotPromise;
+  } finally {
+    if (inFlightIndexing.get(key) === snapshotPromise) inFlightIndexing.delete(key);
+  }
 }
 
 function parseMetric(value: unknown, label: string): number {
@@ -1023,9 +1262,11 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
   requireOwner: (req: Request, res: ExpressResponse) => boolean;
   getStatus?: () => ReturnType<typeof getGoogleSeoIntegrationStatus>;
   getSnapshot?: (ranges: SeoAnalyticsDateRanges) => Promise<SeoAnalyticsSnapshot>;
+  getIndexingSnapshot?: () => Promise<SearchConsoleIndexingSnapshot>;
 }) {
   const getStatus = dependencies.getStatus ?? getGoogleSeoIntegrationStatus;
   const getSnapshot = dependencies.getSnapshot ?? getGoogleSeoAnalyticsSnapshot;
+  const getIndexingSnapshot = dependencies.getIndexingSnapshot ?? getGoogleSearchConsoleIndexingSnapshot;
 
   return {
     status(req: Request, res: ExpressResponse): void {
@@ -1054,11 +1295,26 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
         res.status(status).json({ message });
       }
     },
+    async indexing(req: Request, res: ExpressResponse): Promise<void> {
+      if (!dependencies.requireOwner(req, res)) return;
+      res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+      res.setHeader('Vary', 'Cookie');
+      try {
+        res.json(await getIndexingSnapshot());
+      } catch (error) {
+        const status = error instanceof GoogleSeoAnalyticsError && error.statusCode === 400 ? 400 : 503;
+        const message = error instanceof GoogleSeoAnalyticsError
+          ? error.message
+          : 'Search Console indexing information could not be loaded.';
+        res.status(status).json({ message });
+      }
+    },
   };
 }
 
 export function isGoogleSeoAnalyticsOwnerAction(method: string, path: string): boolean {
   return (method === 'GET' &&
-    (path === '/seo-analytics/status' || path === '/seo-analytics/report')) ||
+    (path === '/seo-analytics/status' || path === '/seo-analytics/report' ||
+      path === '/seo-analytics/indexing' || path === '/seo-analytics/lead-counts')) ||
     (method === 'POST' && path === '/seo-analytics/check-urls');
 }

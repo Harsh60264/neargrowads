@@ -6,6 +6,7 @@ import {
   createGoogleSeoAnalyticsHandlers,
   getGoogleSeoIntegrationStatus,
   getGoogleSeoAnalyticsSnapshot,
+  getGoogleSearchConsoleIndexingSnapshot,
   readGoogleSeoConfig,
   isGoogleSeoAnalyticsOwnerAction,
   resolveSeoAnalyticsDateRanges,
@@ -111,9 +112,107 @@ test('Google environment status reports variable presence only and supports esca
 test('SEO analytics owner-action registry contains only the intended methods and paths', () => {
   assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/status'), true);
   assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/report'), true);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/indexing'), true);
+  assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/lead-counts'), true);
   assert.equal(isGoogleSeoAnalyticsOwnerAction('POST', '/seo-analytics/check-urls'), true);
   assert.equal(isGoogleSeoAnalyticsOwnerAction('POST', '/seo-analytics/report'), false);
   assert.equal(isGoogleSeoAnalyticsOwnerAction('GET', '/seo-analytics/unknown'), false);
+});
+
+test('read-only Search Console indexing sync maps sitemap and canonical inspection data without exposing credentials', async () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY----- test-only -----END PRIVATE KEY-----',
+    GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
+  };
+  let sitemapRequests = 0;
+  let inspectionRequests = 0;
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer mock-access-token');
+    if (url.endsWith('/sitemaps')) {
+      sitemapRequests += 1;
+      assert.equal(init?.method, 'GET');
+      return new Response(JSON.stringify({
+        sitemap: [{
+          path: 'https://www.neargrowads.com/sitemap.xml',
+          lastSubmitted: '2026-11-30T00:00:00Z',
+          lastDownloaded: '2026-12-01T00:00:00Z',
+          isPending: false,
+          isSitemapsIndex: false,
+          errors: 0,
+          warnings: 1,
+          contents: [{ type: 'web', submitted: 25, indexed: 24 }],
+        }],
+      }), { status: 200 });
+    }
+
+    if (url.includes('/urlInspection/index:inspect')) {
+      inspectionRequests += 1;
+      assert.equal(init?.method, 'POST');
+      const body = JSON.parse(String(init?.body)) as { inspectionUrl: string; siteUrl: string };
+      assert.equal(body.siteUrl, 'sc-domain:neargrowads.com');
+      assert.ok(body.inspectionUrl.startsWith('https://www.neargrowads.com/'));
+      return new Response(JSON.stringify({
+        inspectionResult: {
+          indexStatusResult: {
+            indexingState: 'INDEXING_ALLOWED',
+            coverageState: 'Submitted and indexed',
+            robotsTxtState: 'ALLOWED',
+            indexingAllowed: 'ALLOWED',
+            pageFetchState: 'SUCCESSFUL',
+            googleCanonical: body.inspectionUrl,
+            userCanonical: body.inspectionUrl,
+            lastCrawlTime: '2026-11-29T12:00:00Z',
+            sitemap: ['https://www.neargrowads.com/sitemap.xml'],
+          },
+        },
+      }), { status: 200 });
+    }
+    throw new Error(`Unexpected mocked API URL: ${url}`);
+  };
+
+  const snapshot = await getGoogleSearchConsoleIndexingSnapshot({
+    env,
+    fetcher,
+    tokenProvider: async () => 'mock-access-token',
+    bypassCache: true,
+  });
+
+  assert.equal(snapshot.sitemapState, 'available');
+  assert.equal(snapshot.sitemaps[0]?.path, 'https://www.neargrowads.com/sitemap.xml');
+  assert.equal(snapshot.sitemaps[0]?.contents[0]?.indexed, 24);
+  assert.equal(snapshot.inspections.length, inspectionRequests);
+  assert.ok(snapshot.inspections.some((inspection) => inspection.url.endsWith('/store')));
+  assert.ok(snapshot.inspections.every((inspection) => inspection.indexingState === 'INDEXING_ALLOWED'));
+  assert.equal(sitemapRequests, 1);
+  assert.ok(inspectionRequests >= 10);
+  assert.equal(JSON.stringify(snapshot).includes('test-only'), false);
+});
+
+test('Search Console indexing preserves independent sitemap and URL inspection errors', async () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY----- test-only -----END PRIVATE KEY-----',
+    GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
+  };
+  const fetcher: typeof fetch = async (input) => {
+    const url = String(input);
+    return url.endsWith('/sitemaps')
+      ? new Response('{}', { status: 403 })
+      : new Response('{}', { status: 200 });
+  };
+
+  const snapshot = await getGoogleSearchConsoleIndexingSnapshot({
+    env,
+    fetcher,
+    tokenProvider: async () => 'mock-access-token',
+    bypassCache: true,
+  });
+
+  assert.equal(snapshot.sitemapState, 'unavailable');
+  assert.equal(snapshot.sitemapError, 'Search Console denied read access. Verify the service-account property permission and API enablement.');
+  assert.ok(snapshot.inspections.every((inspection) => inspection.error?.includes('incomplete URL Inspection')));
 });
 
 test('integration status stays disconnected until credentials and property access are verified', () => {
@@ -321,6 +420,7 @@ test('concurrent report requests share one Google API batch and are cached', asy
 
 test('SEO analytics endpoints reject non-owner access before returning status or requesting Google data', async () => {
   let reportCalls = 0;
+  let indexingCalls = 0;
   const handlers = createGoogleSeoAnalyticsHandlers({
     requireOwner: (_request, response) => {
       response.status(403).json({ message: 'forbidden' });
@@ -330,15 +430,23 @@ test('SEO analytics endpoints reject non-owner access before returning status or
       reportCalls += 1;
       throw new Error('Should not be called for a non-owner.');
     },
+    getIndexingSnapshot: async () => {
+      indexingCalls += 1;
+      throw new Error('Should not be called for a non-owner.');
+    },
   });
   const request = { query: { range: '28d' } } as unknown as Request;
   const statusResponse = mockResponse();
   handlers.status(request, statusResponse.response);
   const reportResponse = mockResponse();
   await handlers.report(request, reportResponse.response);
+  const indexingResponse = mockResponse();
+  await handlers.indexing(request, indexingResponse.response);
   assert.equal(statusResponse.result.statusCode, 403);
   assert.equal(reportResponse.result.statusCode, 403);
+  assert.equal(indexingResponse.result.statusCode, 403);
   assert.equal(reportCalls, 0);
+  assert.equal(indexingCalls, 0);
 });
 
 test('opportunity suggestions use returned Search Console metrics and label wording heuristics', () => {

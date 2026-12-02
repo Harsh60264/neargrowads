@@ -56,6 +56,48 @@ export interface SearchConsoleReport {
   limitations: string[];
 }
 
+export interface SearchConsoleSitemap {
+  path: string;
+  lastSubmitted: string | null;
+  lastDownloaded: string | null;
+  isPending: boolean | null;
+  isSitemapsIndex: boolean | null;
+  errors: number | null;
+  warnings: number | null;
+  contents: Array<{ type: string; submitted: number | null; indexed: number | null }>;
+}
+
+export interface SearchConsoleUrlInspection {
+  url: string;
+  indexingState: string | null;
+  coverageState: string | null;
+  robotsTxtState: string | null;
+  indexingAllowed: string | null;
+  pageFetchState: string | null;
+  googleCanonical: string | null;
+  userCanonical: string | null;
+  lastCrawlTime: string | null;
+  sitemaps: string[];
+  error?: string;
+}
+
+export interface SearchConsoleIndexingSnapshot {
+  checkedAt: string;
+  property: string;
+  sitemapState: 'available' | 'unavailable';
+  sitemaps: SearchConsoleSitemap[];
+  sitemapError?: string;
+  inspections: SearchConsoleUrlInspection[];
+}
+
+export interface SeoLeadCountsSnapshot {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  count: number;
+  storage: 'supabase' | 'memory';
+}
+
 export interface AnalyticsMetric {
   activeUsers: number;
   sessions: number;

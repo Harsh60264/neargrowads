@@ -104,6 +104,7 @@ import {
 } from './server/supabaseAuthSessions';
 import { createGoogleSeoAnalyticsHandlers, isGoogleSeoAnalyticsOwnerAction } from './server/googleSeoAnalytics';
 import { createSeoHistoricalUrlCheckHandler } from './server/seoHistoricalUrlCheck.ts';
+import { createSeoLeadCountHandler } from './server/seoLeadCounts.ts';
 import {
   decideAdminAuthCleanup,
   isPermanentDeletionConfirmationValid,
@@ -14039,7 +14040,33 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   const googleSeoAnalyticsHandlers = createGoogleSeoAnalyticsHandlers({ requireOwner });
   app.get('/api/admin/seo-analytics/status', googleSeoAnalyticsHandlers.status);
   app.get('/api/admin/seo-analytics/report', googleSeoAnalyticsHandlers.report);
+  app.get('/api/admin/seo-analytics/indexing', googleSeoAnalyticsHandlers.indexing);
   app.post('/api/admin/seo-analytics/check-urls', createSeoHistoricalUrlCheckHandler({ requireOwner }));
+  app.get('/api/admin/seo-analytics/lead-counts', createSeoLeadCountHandler({
+    requireOwner,
+    getCount: async (startDate, endDate) => {
+      const filters: LeadExportFilters = {
+        scope: 'custom',
+        status: 'all',
+        source: '',
+        service: '',
+        search: '',
+        selectedIds: [],
+        from: startDate,
+        to: endDate,
+      };
+      const dateRange = leadExportDateRange(filters);
+      if (!dateRange) throw new Error('The aggregate lead-count date range was unavailable.');
+      const storage = leadStorageMode();
+      const count = await countLeadExportRecords(filters, dateRange, new Date().toISOString(), storage);
+      return { count, storage };
+    },
+    onError: (error) => {
+      console.error('[NearGrow Ads] SEO aggregate lead count failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    },
+  }));
 
   app.get('/api/admin/site-content', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;

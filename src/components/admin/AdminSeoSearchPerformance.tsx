@@ -4,11 +4,13 @@ import type {
   AnalyticsEntity,
   AnalyticsReport,
   IntegrationStatus,
+  SearchConsoleIndexingSnapshot,
   SearchConsoleReport,
   SearchEntity,
   SearchMetric,
   SeoAnalyticsPreset,
   SeoAnalyticsSnapshot,
+  SeoLeadCountsSnapshot,
 } from '../../../shared/seoAnalytics';
 
 interface IntegrationStatuses {
@@ -228,6 +230,26 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
   const [checkingUrls, setCheckingUrls] = useState(false);
   const [urlCheckError, setUrlCheckError] = useState('');
   const [checkedAt, setCheckedAt] = useState('');
+  const [indexing, setIndexing] = useState<SearchConsoleIndexingSnapshot>();
+  const [loadingIndexing, setLoadingIndexing] = useState(false);
+  const [indexingError, setIndexingError] = useState('');
+
+  const loadIndexing = async () => {
+    if (loadingIndexing) return;
+    setLoadingIndexing(true);
+    setIndexingError('');
+    try {
+      const response = await fetch('/api/admin/seo-analytics/indexing', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      setIndexing(await responseJson<SearchConsoleIndexingSnapshot>(response));
+    } catch (reason) {
+      setIndexingError(reason instanceof Error ? reason.message : 'Search Console indexing information could not be loaded.');
+    } finally {
+      setLoadingIndexing(false);
+    }
+  };
 
   const checkHistoricalPages = async () => {
     if (checkingUrls) return;
@@ -338,6 +360,59 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
                 ))}
               </div>
             </article>
+            <article className="mt-3 rounded-xl border border-[#304135] bg-[#101713] p-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h4 className="text-xs font-semibold text-[#D7E3D9]">Search Console sitemap and index status</h4>
+                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only sitemap submission and URL Inspection data for important pages and the historical recovery candidates. Google’s last crawl can lag current production responses. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
+                  {indexing && <p className="mt-1 text-[10px] text-[#819087]">Property: {indexing.property} · checked {dateTime(indexing.checkedAt)}</p>}
+                </div>
+                <button type="button" onClick={() => void loadIndexing()} disabled={loadingIndexing || report.status.state !== 'connected'} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#405648] px-3 text-[10px] font-semibold text-[#D7E3D9] disabled:opacity-50">
+                  {loadingIndexing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Check sitemap &amp; indexing
+                </button>
+              </div>
+              {indexingError && <p role="alert" className="mt-2 text-[10px] text-rose-200">{indexingError}</p>}
+              {indexing && (
+                <div className="mt-3 space-y-3">
+                  <section>
+                    <h5 className="text-[10px] font-semibold text-[#D7E3D9]">Submitted sitemaps · {indexing.sitemapState}</h5>
+                    {indexing.sitemapError
+                      ? <p className="mt-1 text-[10px] text-amber-200">{indexing.sitemapError}</p>
+                      : indexing.sitemaps.length
+                        ? <div className="mt-1 space-y-2">{indexing.sitemaps.map((sitemap) => (
+                          <article key={sitemap.path} className="rounded-lg border border-[#304135] p-2 text-[10px]">
+                            <p className="break-all text-[#D7E3D9]">{sitemap.path}</p>
+                            <p className="mt-1 text-[#A9B8AD]">Submitted {dateTime(sitemap.lastSubmitted)} · downloaded {dateTime(sitemap.lastDownloaded)} · pending {sitemap.isPending === null ? 'unavailable' : String(sitemap.isPending)} · sitemap index {sitemap.isSitemapsIndex === null ? 'unavailable' : String(sitemap.isSitemapsIndex)} · errors {formatNumber(sitemap.errors)} · warnings {formatNumber(sitemap.warnings)}</p>
+                            {sitemap.contents.map((content) => <p key={content.type} className="mt-1 text-[#819087]">{content.type}: {formatNumber(content.indexed)} indexed / {formatNumber(content.submitted)} submitted</p>)}
+                          </article>
+                        ))}</div>
+                        : <p className="mt-1 text-[10px] text-amber-200">Search Console returned no submitted sitemap for this property. The public sitemap endpoint can still be available.</p>}
+                  </section>
+                  <section>
+                    <h5 className="text-[10px] font-semibold text-[#D7E3D9]">URL Inspection · {indexing.inspections.length} URLs requested</h5>
+                    <div className="mt-1 max-h-96 space-y-2 overflow-y-auto">
+                      {indexing.inspections.map((inspection) => {
+                        const canonicalMismatch = inspection.googleCanonical && inspection.userCanonical &&
+                          inspection.googleCanonical !== inspection.userCanonical;
+                        return (
+                          <article key={inspection.url} className="rounded-lg border border-[#304135] p-2 text-[10px]">
+                            <p className="break-all text-[#D7E3D9]">{inspection.url}</p>
+                            {inspection.error
+                              ? <p className="mt-1 text-amber-200">{inspection.error}</p>
+                              : <>
+                                <p className="mt-1 text-[#A9B8AD]">{inspection.indexingState || 'Index state unavailable'} · {inspection.coverageState || 'Coverage unavailable'} · indexing allowed {inspection.indexingAllowed || 'unavailable'}</p>
+                                <p className="mt-1 text-[#819087]">Robots {inspection.robotsTxtState || 'unavailable'} · fetch {inspection.pageFetchState || 'unavailable'} · last crawl {dateTime(inspection.lastCrawlTime)}</p>
+                                <p className={canonicalMismatch ? 'mt-1 break-all text-amber-200' : 'mt-1 break-all text-[#819087]'}>Google canonical: {inspection.googleCanonical || 'Unavailable'} · user canonical: {inspection.userCanonical || 'Unavailable'}</p>
+                                {inspection.sitemaps.length > 0 && <p className="mt-1 break-all text-[#819087]">Sitemaps: {inspection.sitemaps.join(', ')}</p>}
+                              </>}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </div>
+              )}
+            </article>
           </>
         ) : report.status.state === 'connected' ? (
           <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-xs text-amber-100">The API accepted this property, but returned no rows for the selected dates. No zero-valued performance is inferred.</p>
@@ -396,6 +471,42 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
   );
 }
 
+function LeadDatabaseComparison({
+  report,
+  leadCounts,
+  loading,
+  error,
+}: {
+  report: AnalyticsReport;
+  leadCounts?: SeoLeadCountsSnapshot;
+  loading: boolean;
+  error: string;
+}) {
+  const analyticsAvailable = report.status.state === 'connected' && report.dataAvailable;
+  return (
+    <article className="rounded-2xl border border-[#304135] bg-[#131D16] p-4 sm:p-5">
+      <h3 className="text-sm font-bold">Lead acquisition evidence · CRM and GA4 remain separate</h3>
+      <p className="mt-1 text-[10px] leading-4 text-[#819087]">
+        Calendar window: {leadCounts?.startDate || report.startDate} through {leadCounts?.endDate || report.endDate}. Database records use {leadCounts?.timeZone || 'Asia/Kolkata'}; GA4 uses its property timezone. These aggregate counts are not user-matched and do not establish channel attribution.
+      </p>
+      {error && <p role="alert" className="mt-2 text-[10px] text-rose-200">{error}</p>}
+      <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-4">
+        {metricCard(
+          'Confirmed lead records · database',
+          loading ? 'Loading' : leadCounts ? formatNumber(leadCounts.count) : 'Unavailable',
+          leadCounts?.storage === 'memory'
+            ? 'Process-local memory only; not a complete production database.'
+            : leadCounts?.storage === 'supabase' ? 'Aggregate count only; no personal records returned.' : 'No aggregate database count is available.',
+        )}
+        {metricCard('generate_lead events · GA4', analyticsAvailable ? formatNumber(report.generateLeadEvents) : 'Unavailable', 'Reported by the GA4 Data API; zero is distinct from an unavailable report.')}
+        {metricCard('Organic generate_lead events · GA4', analyticsAvailable ? formatNumber(report.organicGenerateLeadEvents) : 'Unavailable', 'GA4 session channel attribution only; not joined to CRM records.')}
+        {metricCard('generate_lead key events · GA4', analyticsAvailable ? formatNumber(report.generateLeadKeyEvents) : 'Unavailable', 'Configure as a key event in GA4 Admin if not already marked.')}
+      </div>
+      {leadCounts?.storage === 'memory' && <p className="mt-2 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-[10px] leading-4 text-amber-100">This server is using process-local lead storage. The count is incomplete and must not be interpreted as the Leads Database total.</p>}
+    </article>
+  );
+}
+
 export function AdminSeoSearchPerformance() {
   const defaultDates = useMemo(getDefaultDates, []);
   const [range, setRange] = useState<SeoAnalyticsPreset>('28d');
@@ -406,6 +517,9 @@ export function AdminSeoSearchPerformance() {
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [loadingReport, setLoadingReport] = useState(false);
   const [error, setError] = useState('');
+  const [leadCounts, setLeadCounts] = useState<SeoLeadCountsSnapshot>();
+  const [leadCountLoading, setLeadCountLoading] = useState(false);
+  const [leadCountError, setLeadCountError] = useState('');
 
   const loadStatus = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch('/api/admin/seo-analytics/status', {
@@ -448,6 +562,34 @@ export function AdminSeoSearchPerformance() {
       setLoadingReport(false);
     }
   }, [customEndDate, customStartDate, range]);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({
+      startDate: snapshot.ranges.startDate,
+      endDate: snapshot.ranges.endDate,
+    });
+    setLeadCountLoading(true);
+    setLeadCountError('');
+    void fetch(`/api/admin/seo-analytics/lead-counts?${query}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((response) => responseJson<SeoLeadCountsSnapshot>(response))
+      .then(setLeadCounts)
+      .catch((reason: unknown) => {
+        if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+          setLeadCounts(undefined);
+          setLeadCountError(reason instanceof Error ? reason.message : 'Aggregate lead counts are temporarily unavailable.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLeadCountLoading(false);
+      });
+    return () => controller.abort();
+  }, [snapshot?.generatedAt]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -541,6 +683,12 @@ export function AdminSeoSearchPerformance() {
         <>
           <SearchConsolePanel report={snapshot.searchConsole} />
           <Ga4Panel report={snapshot.analytics} />
+          <LeadDatabaseComparison
+            report={snapshot.analytics}
+            leadCounts={leadCounts}
+            loading={leadCountLoading}
+            error={leadCountError}
+          />
         </>
       ) : (
         <article className="rounded-2xl border border-[#304135] bg-[#131D16] p-4 text-xs leading-5 text-[#A9B8AD]">

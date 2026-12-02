@@ -2,14 +2,14 @@
 
 ## Evidence boundary
 
-The four requested files were not found in the repository:
+At the time of the Phase B audit, the four requested files were not found in the repository:
 
 - `Pages_and_screens_Page_title_and_screen_class.csv`
 - `Pages_and_screens_Page_path_and_screen_class.csv`
 - `Google_organic_search_traffic_Landing_page_+_query_string.csv`
 - `Queries_Organic_Google_Search_query.csv`
 
-No impression, click, CTR, position, organic-conversion, or search-volume figures are available. Keyword terms below are candidate topics from the request and current published offerings, not measured demand. The GA4/Search Console report analysis and the full historical landing-page recovery remain blocked until the exports or an authorized data source are supplied.
+No impression, click, CTR, position, organic-conversion, or search-volume figures were available for this Phase B audit. Keyword terms below are candidate topics from the request and current published offerings, not measured demand. Phase F later connected authorized production APIs; its dated observations and the expanded URL recovery evidence are recorded in [the current SEO report](./seo.md).
 
 The eight service URLs below were checked against production HTML: each returned HTTP 200, had a self-referencing canonical, and included its page title, description, H1, service body, and internal links before JavaScript. The earlier Phase A2 production verification also confirmed the 25-URL sitemap and the known permanent redirect. Do not interpret these checks as ranking or Core Web Vitals measurements.
 
@@ -20,7 +20,7 @@ All eight live pages use the same detailed page structure: intended audience, bu
 | Canonical page | Live title and meta description | Live H1 and visible content | Intent and target keyword hypothesis | Contextual links / CTA / case study | Gaps and cautions |
 |---|---|---|---|---|---|
 | `/services/google-business-profile` | **Google Business Profile Management \| NearGrow Ads** — “Manage and optimize Google Business Profiles for single- and multi-location brands so customers can discover accurate, useful business information in the markets you serve.” | “Make Every Business Location Easier to Discover.” Audience, profile accuracy, profile audit, updates, review guidance, reporting, FAQs. | Commercial local-discovery intent. Primary: Google Business Profile management. Support: Google Business Profile optimization, Google Maps visibility, multi-location profile management. | Links: Local SEO, Website Development, Google Ads. Consultation form and WhatsApp. Published case-study panel is present. | H1 is benefit-led rather than service-named. The service title and description are explicit. Verify the case-study metrics and all quantified outcomes with the owner before promoting them further. |
-| `/services/local-seo` | **SEO & International Search \| NearGrow Ads** — “Build organic visibility across international markets and multiple locations through technical SEO, market research, localized content, and scalable site architecture.” | “Build Search Visibility Across Markets and Locations.” Audience, market/site architecture, localization, technical SEO, deliverables, FAQs. | Commercial/informational. Primary: Local SEO services. Support: multi-location SEO, international SEO, technical SEO, localized content. | Links: Google Business Profile, SEO & Content Marketing, Website Development. Consultation form and WhatsApp. | The live title says “SEO & International Search,” not “Local SEO”; consider an owner-reviewed title adjustment after Search Console data is available. No city pages are recommended. |
+| `/services/local-seo` | **SEO & International Search \| NearGrow Ads** — “Build organic visibility across international markets and multiple locations through technical SEO, market research, localized content, and scalable site architecture.” | “Build Search Visibility Across Markets and Locations.” Audience, market/site architecture, localization, technical SEO, deliverables, FAQs. | Commercial/informational. Primary: Local SEO services. Support: multi-location SEO, international SEO, technical SEO, localized content. | Links: Google Business Profile, SEO & Content Marketing, Website Development. Consultation form and WhatsApp. | The live title says “SEO & International Search,” not “Local SEO.” Phase F found historical `/local-seo` impressions but it currently returns 404; review the restored URL and canonical service page’s query evidence before any title change. No city pages are recommended. |
 | `/services/google-ads` | **Google Ads & Paid Advertising \| NearGrow Ads** — “Measurable, transparent search and performance advertising campaigns designed to generate qualified business leads without budget waste.” | “Turn High-Intent Search Queries Into Qualified Inquiries.” Audience, campaign/account setup, conversion tracking, landing-page recommendations, query refinement, FAQs. | Commercial. Primary: Google Ads management services. Support: PPC agency, performance marketing, Google advertising, lead generation. | Links: Google Business Profile, SEO & Content Marketing, Website Development. Consultation form and WhatsApp. Published case-study panel is present. | The title and description are relevant. Verify the case-study metrics and performance claims before reusing them in new content. |
 | `/services/social-media-marketing` | **Social Media Marketing \| NearGrow Ads** — “Cohesive content strategy, authentic brand storytelling, short-form reels, and community engagement on Instagram, LinkedIn, and Facebook.” | “Build an Authentic Brand People Recognize and Remember.” Audience, content strategy, carousels, reels, profile optimization, FAQs. | Commercial. Primary: Social media marketing agency/services. Support: social media management, Instagram marketing, social media content creation. | Links: Website Development, Google Ads, Marketing Consultation. Consultation form and WhatsApp. | Social content creation is supported by the listed deliverables. A separate branding-agency target is not assigned because no standalone branding service is published. |
 | `/services/website-development` | **Website Development \| NearGrow Ads** — “Fast, mobile-responsive, conversion-focused websites engineered with modern React, Next.js, clean typography, and technical SEO foundations.” | “A Fast, Trustworthy Website Engineered to Convert Visitors.” Audience, responsive development, UX, technical SEO, forms and integrations, FAQs. | Commercial. Primary: Website development company in India. Support: website designing services, business website development, custom website development. | Links: Local SEO, Google Ads, AI Automation. Consultation form and WhatsApp. Published case-study panel is present. | E-commerce website development is not clearly described in the published deliverables; do not target that group until the offer is confirmed. Verify case-study and performance claims. |
@@ -53,6 +53,22 @@ Each group has one canonical target. Assignments are based on the published serv
 | AI automation; lead capture and CRM workflow automation | `/services/ai-automation` | Use only for workflows actually offered and scoped to the customer. |
 | Marketing consultation; growth strategy; marketing audit | `/services/marketing-consultation` | Advisory intent, not a claim of guaranteed growth. |
 
+### Phase F observed-query overlay
+
+The six-month Search Console report associates the informational queries below with the old advertising-history root URL, which now redirects. The canonical destination remains the relevant page assignment; wait for its own query/page rows before changing its body or URL.
+
+| Observed query | Six-month impressions / clicks / average position | Canonical page assignment | Intent / action |
+|---|---:|---|---|
+| who invented ads | 565 / 0 / 7.4 | `/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen` | Informational; review snippet and citations after redirect recrawl. |
+| who invented commercials | 340 / 0 / 9.3 | Same advertising-history article | Informational; keep distinct from commercial-service targeting. |
+| who made ads | 292 / 0 / 7.3 | Same advertising-history article | Informational; existing page is the only supported mapping. |
+| who invented advertisements | 264 / 0 / 6.8 | Same advertising-history article | Informational; monitor the canonical URL after the redirect. |
+| who invented advertising | 243 / 0 / 7.9 | Same advertising-history article | Informational; review title/description, not keyword stuffing. |
+| who created ads | 165 / 0 / 6.5 | Same advertising-history article | Informational; no new page indicated. |
+| who invented ads and why | 151 / 0 / 6.1 | Same advertising-history article | Informational; answer only with sourced, accurate history. |
+
+Observed commercial wording is currently low-volume in this property report: `gmb marketing agency` (2 impressions, position 27), `gmb optimization service near me` (2, position 41.5), and `best google ads services in kerala` (1, position 3). These are impressions, not estimated market volume, and the retained report does not include URL-level query mapping for these rows. Keep the existing canonical service targets above; do not infer a new city page or claim demand from these small counts.
+
 The service pages state that NearGrow Ads is India-based and supports growth across markets. No new physical locations or separate pages for Delhi, Faridabad, Gurugram, Noida, Ghaziabad, or other cities are asserted. City-level pages should wait for verified coverage and genuinely unique, useful information.
 
 ## Historical URL recovery
@@ -61,7 +77,7 @@ The service pages state that NearGrow Ads is India-based and supports growth acr
 |---|---|---|
 | `/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen` | `/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen` | Existing direct permanent redirect to the canonical blog URL is retained. The Phase A2 production verification confirmed both host variants redirect directly and the destination is in the sitemap while the old path is excluded. No traffic or backlink value is attributed without source data. |
 
-No other historical path is mapped: the landing-page exports, old sitemap, and Hostinger backup were unavailable. Do not redirect unrelated URLs to the homepage or reconstruct missing content from guesswork.
+At the time of Phase B, no other historical path was mapped because exports, the old sitemap, and Hostinger backup were unavailable. Phase F subsequently found multiple historical landing-page candidates; see [the recovery evidence and owner-review classification in the current SEO report](./seo.md). Do not redirect unrelated URLs to the homepage or reconstruct missing content from guesswork.
 
 The current published blog payload associated the historical advertising article with Google Business Profile management, which is not contextually relevant. The article template now suppresses that one unrelated service association; the published post body and database record were not changed. The other five current published articles have relevant associations: two to Google Business Profile, one to Google Ads, one to Website Development, and one to AI Automation.
 
