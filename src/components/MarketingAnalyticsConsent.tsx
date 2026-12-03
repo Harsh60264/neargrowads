@@ -9,6 +9,7 @@ import {
 
 interface MarketingAnalyticsConsentProps {
   consent: Consent;
+  consentReady: boolean;
   enabled: boolean;
   onConsentChange: (consent: Exclude<Consent, null>) => void;
   onCloseSettings: () => void;
@@ -18,6 +19,7 @@ interface MarketingAnalyticsConsentProps {
 
 export function MarketingAnalyticsConsent({
   consent,
+  consentReady,
   enabled,
   onConsentChange,
   onCloseSettings,
@@ -26,9 +28,10 @@ export function MarketingAnalyticsConsent({
 }: MarketingAnalyticsConsentProps) {
   const lastTrackedPath = useRef<string | null>(null);
   const publicPath = getPublicMarketingPagePath(pathname);
-  const trackingEnabled = enabled && Boolean(publicPath) && consent === 'accepted';
+  const trackingEnabled = enabled && consentReady && Boolean(publicPath) && consent === 'accepted';
 
   useEffect(() => {
+    if (!enabled || !consentReady || !publicPath) return;
     updateGoogleConsent(trackingEnabled ? 'accepted' : 'rejected');
     if (!trackingEnabled || !publicPath) {
       lastTrackedPath.current = null;
@@ -55,7 +58,7 @@ export function MarketingAnalyticsConsent({
       page_path: publicPath,
     });
     lastTrackedPath.current = publicPath;
-  }, [publicPath, trackingEnabled]);
+  }, [consentReady, enabled, publicPath, trackingEnabled]);
 
   useEffect(() => {
     if (!trackingEnabled || !publicPath) return;
@@ -75,7 +78,8 @@ export function MarketingAnalyticsConsent({
     return () => document.removeEventListener('click', handleClick, true);
   }, [publicPath, trackingEnabled]);
 
-  if (!enabled || !publicPath || !settingsOpen) return null;
+  if (!enabled || !publicPath ||
+    (!settingsOpen && (!consentReady || consent !== null))) return null;
 
   const chooseConsent = (choice: Exclude<Consent, null>) => {
     onConsentChange(choice);

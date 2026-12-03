@@ -103,6 +103,7 @@
 .blog-share-button:focus-visible,
 .blog-toc-link:focus-visible,
 .blog-article-ending a:focus-visible,
+.blog-article-ending button:focus-visible,
 .blog-related-card:focus-visible {
   outline: 2px solid var(--blog-green);
   outline-offset: 3px;
@@ -854,7 +855,20 @@
   text-decoration: none;
 }
 
-.blog-article-ending a:hover {
+.blog-article-ending button {
+  min-height: 44px;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--blog-link);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+}
+
+.blog-article-ending a:hover,
+.blog-article-ending button:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

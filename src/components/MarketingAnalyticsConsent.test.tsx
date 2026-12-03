@@ -7,6 +7,7 @@ function renderConsent(
   consent: 'accepted' | 'rejected' | null,
   settingsOpen = false,
   pathname = '/contact',
+  consentReady = true,
 ): string {
   return renderToStaticMarkup(
     <MarketingAnalyticsConsent
@@ -15,19 +16,26 @@ function renderConsent(
       onConsentChange={() => undefined}
       onCloseSettings={() => undefined}
       pathname={pathname}
+      consentReady={consentReady}
       settingsOpen={settingsOpen}
     />,
   );
 }
 
-test('keeps optional analytics off without showing an automatic consent banner', () => {
-  assert.equal(renderConsent(null), '');
+test('shows a compact non-modal consent choice to new visitors without changing consent automatically', () => {
+  const prompt = renderConsent(null);
+  assert.match(prompt, /Your privacy choices/);
+  assert.match(prompt, /Accept analytics/);
+  assert.match(prompt, /Reject optional analytics/);
+  assert.doesNotMatch(prompt, /aria-modal="true"/);
+
   const settings = renderConsent(null, true);
   assert.match(settings, /Cookie Settings/);
   assert.match(settings, /no choice is treated as rejection/i);
   assert.match(settings, /Accept analytics/);
   assert.match(settings, /Reject optional analytics/);
   assert.doesNotMatch(settings, /Your privacy choices/);
+  assert.equal(renderConsent(null, false, '/contact', false), '');
   assert.equal(renderConsent('accepted'), '');
   assert.equal(renderConsent('rejected'), '');
 });

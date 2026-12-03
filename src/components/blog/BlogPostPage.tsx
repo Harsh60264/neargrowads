@@ -16,6 +16,7 @@ interface BlogPostPageProps {
   onNavigate: (path: string) => void;
   theme: PublicImageTheme;
   onToggleTheme?: () => void;
+  onOpenCookieSettings?: () => void;
   relatedPosts?: readonly BlogPost[];
   previewEditing?: {
     onPosition: (sectionIndex: number, destination: 'before-heading' | 'after-heading' | 'section-end' | `paragraph-start:${number}` | `paragraph-end:${number}`) => void;
@@ -119,7 +120,15 @@ function ContentParagraph({ text, images, theme, headingIds = [] }: {
   return <FormattedParagraph text={text} headingId={headingIds[0]} />;
 }
 
-export const BlogPostPage = ({ post, onNavigate, theme, onToggleTheme, relatedPosts = [], previewEditing }: BlogPostPageProps) => {
+export const BlogPostPage = ({
+  post,
+  onNavigate,
+  theme,
+  onToggleTheme,
+  onOpenCookieSettings,
+  relatedPosts = [],
+  previewEditing,
+}: BlogPostPageProps) => {
   const [shareStatus, setShareStatus] = useState('');
   const [featuredImageFailed, setFeaturedImageFailed] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState('');
@@ -689,6 +698,9 @@ export const BlogPostPage = ({ post, onNavigate, theme, onToggleTheme, relatedPo
 
           <footer className="blog-article-ending">
             <span>NearGrow Ads <span aria-hidden="true">·</span> Insights</span>
+            {onOpenCookieSettings && (
+              <button type="button" onClick={onOpenCookieSettings}>Cookie Settings</button>
+            )}
             <a href="/blog" onClick={(event) => { event.preventDefault(); onNavigate('/blog'); }}>Back to all articles</a>
           </footer>
         </article>

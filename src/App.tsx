@@ -128,10 +128,14 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const [chatOpen, setChatOpen] = useState(false);
   const [wildcardLaunchOpen, setWildcardLaunchOpen] = useState(false);
   const [localDropBusinessMode, setLocalDropBusinessMode] = useState(false);
-  const [marketingConsent, setMarketingConsent] = useState<MarketingConsent>(() =>
-    typeof window === 'undefined' ? null : readMarketingAnalyticsConsent(),
-  );
+  const [marketingConsent, setMarketingConsent] = useState<MarketingConsent>(null);
+  const [marketingConsentReady, setMarketingConsentReady] = useState(false);
   const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    setMarketingConsent(readMarketingAnalyticsConsent());
+    setMarketingConsentReady(true);
+  }, []);
 
   useLayoutEffect(() => {
     if (initialData) setTheme(getSessionTheme());
@@ -498,6 +502,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const updateMarketingConsent = useCallback((consent: Exclude<MarketingConsent, null>) => {
     saveMarketingAnalyticsConsent(consent);
     setMarketingConsent(consent);
+    setMarketingConsentReady(true);
   }, []);
 
   useEffect(() => {
@@ -649,6 +654,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
           onNavigate={navigate}
           theme={theme}
           onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+          onOpenCookieSettings={() => setCookieSettingsOpen(true)}
           relatedPosts={blogPosts}
         />;
       }
@@ -734,6 +740,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
             )}
             <MarketingAnalyticsConsent
               consent={marketingConsent}
+              consentReady={marketingConsentReady}
               enabled={!isCmsPreview}
               onConsentChange={updateMarketingConsent}
               onCloseSettings={() => setCookieSettingsOpen(false)}
