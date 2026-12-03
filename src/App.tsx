@@ -644,7 +644,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       const slug = currentPath.replace('/blog/', '');
       const post = blogPosts.find((p) => p.slug === slug);
       if (post) {
-        return <BlogPostPage post={post} onNavigate={navigate} theme={theme} relatedPosts={blogPosts} />;
+        return <BlogPostPage
+          post={post}
+          onNavigate={navigate}
+          theme={theme}
+          onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+          relatedPosts={blogPosts}
+        />;
       }
     }
 
@@ -675,6 +681,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     DEFAULT_PUBLIC_WEBSITE_THEME_ASSIGNMENTS;
   const publicThemeMode = getPublicWebsiteThemeDefinition(publicAssignments[theme])?.mode ?? theme;
   const normalizedCurrentPath = currentPath.replace(/\/+$/, '') || '/';
+  const blogArticleSlug = normalizedCurrentPath.startsWith('/blog/')
+    ? normalizedCurrentPath.slice('/blog/'.length)
+    : '';
+  const isBlogArticleRoute = Boolean(blogArticleSlug && blogPosts.some((post) =>
+    post.slug === blogArticleSlug && post.status !== 'draft'));
   const hideLocalDropAssistants = normalizedCurrentPath === '/partners/localdrop' && localDropBusinessMode;
   const isPartnerAuthRoute = [
     '/partners/portal-preview',
@@ -712,13 +723,15 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onModalOpenChange={setWildcardLaunchOpen}
               />
             )}
-            <Header
-              currentPath={currentPath}
-              onNavigate={navigate}
-              siteContent={siteContent}
-              theme={theme}
-              onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
-            />
+            {!isBlogArticleRoute && (
+              <Header
+                currentPath={currentPath}
+                onNavigate={navigate}
+                siteContent={siteContent}
+                theme={theme}
+                onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+              />
+            )}
             <MarketingAnalyticsConsent
               consent={marketingConsent}
               enabled={!isCmsPreview}
@@ -728,22 +741,22 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
               settingsOpen={cookieSettingsOpen}
             />
             <main
-              className={`flex-1${isPublicPage ? ' public-page-layout' : ''}`}
-              data-mascot-avoid-content={isPublicPage ? '' : undefined}
+              className={`flex-1${isPublicPage && !isBlogArticleRoute ? ' public-page-layout' : ''}`}
+              data-mascot-avoid-content={isPublicPage && !isBlogArticleRoute ? '' : undefined}
               tabIndex={-1}
             >
               <React.Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
                 <RouteErrorBoundary key={currentPath}>{renderCurrentView()}</RouteErrorBoundary>
               </React.Suspense>
             </main>
-            {!isPartnerAuthRoute && (
+            {!isPartnerAuthRoute && !isBlogArticleRoute && (
               <Footer
                 onNavigate={navigate}
                 onOpenCookieSettings={() => setCookieSettingsOpen(true)}
                 siteContent={siteContent}
               />
             )}
-            {!hidePartnerAuthAssistants && !wildcardLaunchOpen && (
+            {!isBlogArticleRoute && !hidePartnerAuthAssistants && !wildcardLaunchOpen && (
               <FloatingAssistant
                 sizeSettings={normalizeMascotSettings(siteContent.mascotSettings)}
                 scrollWithPage={false}
@@ -751,7 +764,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onOpenChat={() => setChatOpen(true)}
               />
             )}
-            {!isCmsPreview && !hidePartnerAuthAssistants && !hideLocalDropAssistants && !wildcardLaunchOpen && (
+            {!isBlogArticleRoute && !isCmsPreview && !hidePartnerAuthAssistants && !hideLocalDropAssistants && !wildcardLaunchOpen && (
               <ChatbotWidget
                 siteContent={siteContent}
                 siteContentLoaded={siteContentLoaded}
