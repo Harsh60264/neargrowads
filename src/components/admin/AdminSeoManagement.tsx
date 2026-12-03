@@ -851,7 +851,7 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
           </article>
           <article className={panel}>
             <h3 className="text-sm font-bold">Lead attribution readiness</h3>
-            <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">Existing lead records capture the enquiry page and first-touch UTM source, medium, and campaign. First landing page and referrer domain are not persisted. No database migration or new personal-data collection is included; organic conversion reporting remains unavailable until verified analytics data is connected.</p>
+            <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">New enquiries can store the enquiry page, first landing page, referring domain, and available first-touch UTM values in the existing Leads Database. Older records or unavailable browser attribution display Not recorded and are not backfilled. CRM lead counts and consent-gated GA4 events are separate; zero GA4 events does not mean zero enquiries.</p>
           </article>
         </div>
       )}

@@ -4,7 +4,9 @@ import {
   captureFirstTouchCampaign,
   classifyLeadAttribution,
   getLeadTracking,
+  normalizeCampaignValue,
   normalizeFirstLandingPage,
+  normalizeLeadSourcePage,
   normalizeReferrerDomain,
 } from './leadTracking';
 
@@ -41,7 +43,7 @@ test('keeps first-touch campaign values available after internal navigation', ()
       '/services/local-seo',
       'https://www.neargrowads.com/contact',
     );
-    assert.deepEqual(getLeadTracking('/contact', ''), {
+    assert.deepEqual(getLeadTracking('/contact', '?utm_source=last-click&utm_medium=cpc&utm_campaign=last-click'), {
       sourcePage: '/contact',
       utmSource: 'campaign',
       utmMedium: 'email',
@@ -63,6 +65,18 @@ test('rejects landing URLs with query strings and referrer values that are not h
   assert.equal(normalizeReferrerDomain('https://example.test/path?token=private'), undefined);
   assert.equal(normalizeReferrerDomain('example.test:443'), undefined);
   assert.equal(normalizeReferrerDomain('www.neargrowads.com'), undefined);
+  assert.equal(normalizeLeadSourcePage('/get-started?token=private'), '/');
+  assert.equal(normalizeLeadSourcePage('NEO Chatbot'), 'NEO Chatbot');
+});
+
+test('keeps campaign labels while dropping values that look like personal or secret data', () => {
+  assert.equal(normalizeCampaignValue('Google Ads'), 'Google-Ads');
+  assert.equal(normalizeCampaignValue('autumn_sale-2026'), 'autumn_sale-2026');
+  assert.equal(normalizeCampaignValue('visitor@example.test'), undefined);
+  assert.equal(normalizeCampaignValue('https://example.test/?token=private'), undefined);
+  assert.equal(normalizeCampaignValue('access_token_private'), undefined);
+  assert.equal(normalizeCampaignValue('a1b2c3d4-e5f6-4789-a123-123456789abc'), undefined);
+  assert.equal(normalizeCampaignValue('x'.repeat(48)), undefined);
 });
 
 test('classifies attribution only when campaign or referrer evidence supports it', () => {

@@ -19,6 +19,27 @@ const referrerDomainStorageKey = `${storagePrefix}referrer-domain`;
 const paidMediums = new Set(['cpc', 'ppc', 'paid', 'paid_search', 'paid_social', 'display', 'sponsored']);
 const socialMediums = new Set(['social', 'social_media', 'organic_social']);
 const socialDomains = ['facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com', 'pinterest.com', 'x.com', 'twitter.com'];
+const sensitiveCampaignValue = /(?:^|[-_.])(?:access|refresh|id|auth|session)?[-_]?token(?:$|[-_.])|(?:^|[-_.])(?:password|passwd|secret|api[-_]?key|credential)(?:$|[-_.])/i;
+const jwtCampaignValue = /^[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}$/i;
+const uuidCampaignValue = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const opaqueCampaignValue = /^(?:[0-9a-f]{32,}|[a-z0-9_-]{40,})$/i;
+
+export function normalizeCampaignValue(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().replace(/\s+/g, '-');
+  if (!normalized || normalized.length > 80 ||
+    !/^[a-z0-9][a-z0-9._-]*$/i.test(normalized) ||
+    sensitiveCampaignValue.test(normalized) ||
+    jwtCampaignValue.test(normalized) ||
+    uuidCampaignValue.test(normalized) ||
+    opaqueCampaignValue.test(normalized)) return undefined;
+  return normalized;
+}
+
+export function normalizeLeadSourcePage(value: unknown): string {
+  if (value === 'NEO Chatbot') return value;
+  return typeof value === 'string' ? getPublicMarketingPagePath(value) ?? '/' : '/';
+}
 const searchDomains = ['bing.com', 'yahoo.com', 'duckduckgo.com', 'baidu.com', 'yandex.com'];
 
 export function normalizeFirstLandingPage(value: unknown): string | undefined {
@@ -70,7 +91,7 @@ function readStoredValue(key: string): string | undefined {
 export function captureFirstTouchCampaign(search: string, pathname?: string, referrer?: string): void {
   const params = new URLSearchParams(search);
   for (const key of campaignKeys) {
-    const value = params.get(key)?.trim();
+    const value = normalizeCampaignValue(params.get(key));
     if (!value) continue;
     try {
       const storageKey = `${storagePrefix}${key}`;
@@ -119,14 +140,13 @@ export function getLeadTracking(sourcePage: string, search: string): LeadTrackin
   }
   const params = new URLSearchParams(search);
   const values = campaignKeys.map((key) => {
-    const currentValue = params.get(key)?.trim();
-    if (currentValue) return currentValue.slice(0, 100);
-    return readStoredValue(`${storagePrefix}${key}`);
+    return normalizeCampaignValue(readStoredValue(`${storagePrefix}${key}`)) ??
+      normalizeCampaignValue(params.get(key));
   });
   const firstLandingPage = normalizeFirstLandingPage(readStoredValue(landingPageStorageKey));
   const referrerDomain = normalizeReferrerDomain(readStoredValue(referrerDomainStorageKey));
   return {
-    sourcePage,
+    sourcePage: normalizeLeadSourcePage(sourcePage),
     ...(values[0] ? { utmSource: values[0] } : {}),
     ...(values[1] ? { utmMedium: values[1] } : {}),
     ...(values[2] ? { utmCampaign: values[2] } : {}),

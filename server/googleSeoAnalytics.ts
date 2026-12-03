@@ -16,6 +16,7 @@ import type {
   SeoAnalyticsPreset,
   SeoAnalyticsSnapshot,
 } from '../shared/seoAnalytics.ts';
+import { MARKETING_CTA_CLICK_EVENTS } from '../src/data/marketingAnalytics';
 
 const SEARCH_CONSOLE_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
@@ -1008,12 +1009,24 @@ async function collectAnalytics(
         },
       },
     }),
+    analyticsRequest(ranges, ['eventName'], ['eventCount'], {
+      limit: MARKETING_CTA_CLICK_EVENTS.length,
+      dimensionFilter: {
+        filter: {
+          fieldName: 'eventName',
+          inListFilter: {
+            values: [...MARKETING_CTA_CLICK_EVENTS],
+            caseSensitive: true,
+          },
+        },
+      },
+    }),
   ];
   const batches = await Promise.all([
     queryAnalytics(propertyId, token, requests.slice(0, 4), fetcher),
     queryAnalytics(propertyId, token, requests.slice(4), fetcher),
   ]);
-  const [totalsTable, dailyTable, channelsTable, landingTable, deviceTable, countryTable, leadsTable] =
+  const [totalsTable, dailyTable, channelsTable, landingTable, deviceTable, countryTable, leadsTable, ctaClicksTable] =
     [...batches[0], ...batches[1]];
   const totals = summarizeAnalyticsTotals(totalsTable);
   const channels = aggregateAnalyticsEntities(channelsTable, 'sessionDefaultChannelGroup');
@@ -1033,6 +1046,9 @@ async function collectAnalytics(
   const previous = totals[1];
   const organic = channels.find((channel) => channel.label === 'Organic Search');
   const currentLeadRows = leadsForRange(0);
+  const ctaClicksForRange = (rangeIndex: number) => analyticsRows(ctaClicksTable)
+    .filter((row) => dateRangeIndex(ctaClicksTable, row) === rangeIndex)
+    .reduce((sum, row) => sum + metricValue(ctaClicksTable, row, 'eventCount'), 0);
 
   return {
     status: {
@@ -1047,6 +1063,8 @@ async function collectAnalytics(
     previousTotals: previous,
     organicSessions: organic?.sessions ?? (channels.length ? 0 : null),
     previousOrganicSessions: organic?.previousSessions ?? (channels.length ? 0 : null),
+    ctaClickEvents: ctaClicksForRange(0),
+    previousCtaClickEvents: ctaClicksForRange(1),
     generateLeadEvents: currentLeadRows.length
       ? currentLeadRows.reduce((sum, row) => sum + metricValue(leadsTable, row, 'eventCount'), 0)
       : 0,
@@ -1120,6 +1138,8 @@ function failedAnalytics(
     previousTotals: null,
     organicSessions: null,
     previousOrganicSessions: null,
+    ctaClickEvents: null,
+    previousCtaClickEvents: null,
     generateLeadEvents: null,
     generateLeadKeyEvents: null,
     organicGenerateLeadEvents: null,
@@ -1161,6 +1181,8 @@ function disconnectedAnalytics(ranges: SeoAnalyticsDateRanges, config: GoogleSeo
     previousTotals: null,
     organicSessions: null,
     previousOrganicSessions: null,
+    ctaClickEvents: null,
+    previousCtaClickEvents: null,
     generateLeadEvents: null,
     generateLeadKeyEvents: null,
     organicGenerateLeadEvents: null,

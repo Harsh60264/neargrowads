@@ -37,7 +37,12 @@ import { validateCustomerLocation, type CustomerLocation } from './src/data/cust
 import {
   getGtmNoscriptRedirectLocation,
 } from './src/data/marketingAnalytics';
-import { normalizeFirstLandingPage, normalizeReferrerDomain } from './src/data/leadTracking';
+import {
+  normalizeCampaignValue,
+  normalizeFirstLandingPage,
+  normalizeLeadSourcePage,
+  normalizeReferrerDomain,
+} from './src/data/leadTracking';
 import { withOptionalCustomerLocation } from './server/optionalCustomerLocation.ts';
 import { readCustomerLocation, withCustomerLocation } from './server/customerLocationSerialization.ts';
 import {
@@ -5655,10 +5660,10 @@ function fromSupabaseLead(row: Record<string, unknown>): StoredLead {
     consentStatus: row.consent_status === true,
     notificationStatus: row.notification_status === 'delivered' || row.notification_status === 'failed' ||
       row.notification_status === 'pending' ? row.notification_status : 'not_configured',
-    sourcePage: String(row.source_page || '/'),
-    utmSource: row.utm_source ? String(row.utm_source) : undefined,
-    utmMedium: row.utm_medium ? String(row.utm_medium) : undefined,
-    utmCampaign: row.utm_campaign ? String(row.utm_campaign) : undefined,
+    sourcePage: normalizeLeadSourcePage(row.source_page),
+    utmSource: normalizeCampaignValue(row.utm_source),
+    utmMedium: normalizeCampaignValue(row.utm_medium),
+    utmCampaign: normalizeCampaignValue(row.utm_campaign),
     firstLandingPage: normalizeFirstLandingPage(row.first_landing_page),
     referrerDomain: normalizeReferrerDomain(row.referrer_domain),
     createdAt: String(row.created_at),
@@ -16863,10 +16868,10 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         preferredContactMethod: preferredContactMethod ? String(preferredContactMethod).slice(0, 20) : 'whatsapp',
         consentStatus: true,
         notificationStatus: 'pending',
-        sourcePage: sourcePage ? String(sourcePage).slice(0, 100) : '/',
-        utmSource: utmSource ? String(utmSource).slice(0, 80) : undefined,
-        utmMedium: utmMedium ? String(utmMedium).slice(0, 80) : undefined,
-        utmCampaign: utmCampaign ? String(utmCampaign).slice(0, 80) : undefined,
+        sourcePage: normalizeLeadSourcePage(sourcePage),
+        utmSource: normalizeCampaignValue(utmSource),
+        utmMedium: normalizeCampaignValue(utmMedium),
+        utmCampaign: normalizeCampaignValue(utmCampaign),
         firstLandingPage,
         referrerDomain,
         createdAt: new Date().toISOString(),

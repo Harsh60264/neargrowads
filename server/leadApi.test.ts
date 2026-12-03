@@ -191,6 +191,41 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
   }
 });
 
+test('lead API normalizes source and campaign attribution before idempotent persistence', async () => {
+  const server = await startLocalServer('test');
+  try {
+    const submissionId = randomUUID();
+    const submit = (body: Record<string, unknown>) => fetch(`${server.baseUrl}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    const firstResponse = await submit({
+      ...validLead(submissionId),
+      sourcePage: '/get-started?access_token=private',
+      utmSource: 'Google Ads',
+      utmMedium: 'CPC',
+      utmCampaign: 'access_token_private',
+    });
+    assert.equal(firstResponse.status, 201);
+
+    const retryResponse = await submit({
+      ...validLead(submissionId),
+      sourcePage: '/',
+      utmSource: 'Google-Ads',
+      utmMedium: 'CPC',
+    });
+    assert.equal(retryResponse.status, 200);
+    const retry = await retryResponse.json() as { success: boolean; duplicate: boolean; leadId: string };
+    assert.equal(retry.success, true);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.leadId, submissionId);
+  } finally {
+    await server.stop();
+  }
+});
+
 test('nested API routes resolve through the Express application', async () => {
   const server = await startLocalServer('test');
   try {

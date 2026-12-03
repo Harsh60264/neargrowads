@@ -125,6 +125,8 @@ export interface AnalyticsReport {
   previousTotals: AnalyticsMetric | null;
   organicSessions: number | null;
   previousOrganicSessions: number | null;
+  ctaClickEvents: number | null;
+  previousCtaClickEvents: number | null;
   generateLeadEvents: number | null;
   generateLeadKeyEvents: number | null;
   organicGenerateLeadEvents: number | null;

@@ -440,11 +440,12 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
         {report.status.state === 'connected' && report.dataAvailable ? (
           <>
             <p className="mt-3 text-[10px] leading-4 text-[#819087]">Source: GA4 Data API · {report.startDate} through {report.endDate} · compared with {report.previousStartDate} through {report.previousEndDate}. GA4 uses the property reporting timezone.</p>
-            <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-5">
+            <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-6">
               {metricCard('Active users', formatNumber(report.totals?.activeUsers), delta(report.totals?.activeUsers, report.previousTotals?.activeUsers))}
               {metricCard('Sessions', formatNumber(report.totals?.sessions), delta(report.totals?.sessions, report.previousTotals?.sessions))}
               {metricCard('Organic Search sessions', formatNumber(report.organicSessions), delta(report.organicSessions, report.previousOrganicSessions))}
               {metricCard('Engaged sessions', formatNumber(report.totals?.engagedSessions), delta(report.totals?.engagedSessions, report.previousTotals?.engagedSessions))}
+              {metricCard('CTA click events', formatNumber(report.ctaClickEvents), delta(report.ctaClickEvents, report.previousCtaClickEvents))}
               {metricCard('generate_lead events', formatNumber(report.generateLeadEvents), `Key events: ${formatNumber(report.generateLeadKeyEvents)} · organic events: ${formatNumber(report.organicGenerateLeadEvents)}`)}
             </div>
             <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-2">
@@ -460,7 +461,7 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
               <AnalyticsTable title="Device categories · GA4" rows={report.devices} />
               <AnalyticsTable title="Countries · GA4" rows={report.countries} />
             </div>
-            <p className="mt-3 rounded-lg border border-[#304135] bg-[#101713] p-3 text-[10px] leading-4 text-[#A9B8AD]">Successful submission events are distinct from CTA clicks. GA4 event counts are not merged with CRM lead records or Search Console clicks; a generate_lead event is reported only when it was actually received by this property.</p>
+            <p className="mt-3 rounded-lg border border-[#304135] bg-[#101713] p-3 text-[10px] leading-4 text-[#A9B8AD]">CTA clicks are engagement events, not enquiries. A generate_lead event is sent only after the API confirms a saved enquiry and the visitor has analytics consent. GA4 counts are not merged with CRM lead records or Search Console clicks.</p>
           </>
         ) : report.status.state === 'connected' ? (
           <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-xs text-amber-100">The API accepted this property, but returned no rows for the selected dates. No zero-valued usage is inferred.</p>

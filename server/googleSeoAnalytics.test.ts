@@ -304,7 +304,13 @@ test('live report mapping preserves source-specific current/comparison metrics a
     }
 
     if (url.includes(':batchRunReports')) {
-      const body = JSON.parse(String(init?.body)) as { requests: Array<{ dimensions: Array<{ name: string }>; metrics: Array<{ name: string }> }> };
+      const body = JSON.parse(String(init?.body)) as {
+        requests: Array<{
+          dimensions: Array<{ name: string }>;
+          metrics: Array<{ name: string }>;
+          dimensionFilter?: unknown;
+        }>;
+      };
       const reports = body.requests.map((request) => {
         const dimensions = request.dimensions.map((item) => item.name);
         const metrics = request.metrics.map((item) => item.name);
@@ -323,6 +329,9 @@ test('live report mapping preserves source-specific current/comparison metrics a
             })];
           }
           if (dimensions.includes('eventName')) {
+            if (JSON.stringify(request.dimensionFilter).includes('whatsapp_click')) {
+              return [makeRow(rangeIndex, ['whatsapp_click'], { eventCount: rangeIndex ? 3 : 6 })];
+            }
             return [makeRow(rangeIndex, ['20261129', 'Organic Search', 'generate_lead'], {
               eventCount: rangeIndex ? 1 : 2,
               keyEvents: rangeIndex ? 1 : 2,
@@ -392,6 +401,8 @@ test('live report mapping preserves source-specific current/comparison metrics a
   assert.equal(report.analytics.previousTotals?.sessions, 80);
   assert.equal(report.analytics.organicSessions, 70);
   assert.equal(report.analytics.previousOrganicSessions, 50);
+  assert.equal(report.analytics.ctaClickEvents, 6);
+  assert.equal(report.analytics.previousCtaClickEvents, 3);
   assert.equal(report.analytics.generateLeadEvents, 2);
   assert.equal(report.analytics.organicGenerateLeadEvents, 2);
   const serialized = JSON.stringify(report);
