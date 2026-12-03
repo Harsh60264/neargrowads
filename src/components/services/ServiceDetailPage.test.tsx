@@ -58,5 +58,12 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
       assert.match(markup, /scoped to your requirements rather than one fixed published price/);
       assert.match(markup, /id="service-faq-answer-website-development-1" hidden=/);
     }
+
+    if (service.slug === 'google-business-profile') {
+      assert.match(markup, /href="\/gmb-audit"/);
+      assert.match(markup, /Explore the Google Business Profile audit/);
+    } else {
+      assert.doesNotMatch(markup, /href="\/gmb-audit"/);
+    }
   }
 });

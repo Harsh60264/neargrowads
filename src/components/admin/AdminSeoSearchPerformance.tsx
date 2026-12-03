@@ -364,7 +364,7 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h4 className="text-xs font-semibold text-[#D7E3D9]">Search Console sitemap and index status</h4>
-                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only sitemap submission and URL Inspection data for important pages and the historical recovery candidates. Google’s last crawl can lag current production responses. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
+                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only sitemap submission and URL Inspection data for every URL in the current sitemap plus selected historical recovery candidates. Google’s last crawl can lag current production responses. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
                   {indexing && <p className="mt-1 text-[10px] text-[#819087]">Property: {indexing.property} · checked {dateTime(indexing.checkedAt)}</p>}
                 </div>
                 <button type="button" onClick={() => void loadIndexing()} disabled={loadingIndexing || report.status.state !== 'connected'} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#405648] px-3 text-[10px] font-semibold text-[#D7E3D9] disabled:opacity-50">

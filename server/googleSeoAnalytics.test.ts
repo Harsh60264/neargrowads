@@ -120,6 +120,34 @@ test('SEO analytics owner-action registry contains only the intended methods and
 });
 
 test('read-only Search Console indexing sync maps sitemap and canonical inspection data without exposing credentials', async () => {
+  const currentSitemapPaths = [
+    '/',
+    '/services',
+    '/catalogue',
+    '/work',
+    '/about',
+    '/blog',
+    '/contact',
+    '/get-started',
+    '/partners/localdrop',
+    '/services/google-business-profile',
+    '/services/local-seo',
+    '/services/google-ads',
+    '/services/social-media-marketing',
+    '/services/website-development',
+    '/services/seo-content-marketing',
+    '/services/ai-automation',
+    '/services/marketing-consultation',
+    '/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+    '/blog/google-business-profile-optimization-for-local-growth',
+    '/blog/google-business-profile-optimization-guide',
+    '/blog/local-seo-vs-google-ads-guide',
+    '/blog/mobile-website-conversion-mistakes',
+    '/blog/practical-ai-automation-for-small-business',
+    '/blog/how-to-run-google-meta-ads-guide',
+    '/catalogue/google-maps-optimization-sprint',
+    '/gmb-audit',
+  ];
   const env = {
     GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
     GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY----- test-only -----END PRIVATE KEY-----',
@@ -182,6 +210,9 @@ test('read-only Search Console indexing sync maps sitemap and canonical inspecti
   assert.equal(snapshot.sitemaps[0]?.path, 'https://www.neargrowads.com/sitemap.xml');
   assert.equal(snapshot.sitemaps[0]?.contents[0]?.indexed, 24);
   assert.equal(snapshot.inspections.length, inspectionRequests);
+  assert.ok(currentSitemapPaths.every((path) =>
+    snapshot.inspections.some((inspection) => inspection.url === `https://www.neargrowads.com${path}`),
+  ));
   assert.ok(snapshot.inspections.some((inspection) => inspection.url.endsWith('/store')));
   assert.ok(snapshot.inspections.every((inspection) => inspection.indexingState === 'INDEXING_ALLOWED'));
   assert.equal(sitemapRequests, 1);

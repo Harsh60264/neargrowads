@@ -520,6 +520,26 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
         </div>
       </section>
 
+      {service.slug === 'google-business-profile' && (
+        <section className="border-b border-[#E5E9E4] bg-white py-10">
+          <div className="mx-auto flex max-w-7xl flex-col items-start gap-3 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+            <div>
+              <h2 className="text-base font-bold text-[#171A17]">Need a focused profile review?</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#626A63]">
+                Review the dedicated Google Business Profile audit and its available scope.
+              </p>
+            </div>
+            <a
+              href="/gmb-audit"
+              onClick={(event) => { event.preventDefault(); onNavigate('/gmb-audit'); }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] px-5 text-xs font-semibold text-[#171A17] hover:border-[#3EA259]"
+            >
+              Explore the Google Business Profile audit <ArrowRight className="h-4 w-4 text-[#3EA259]" />
+            </a>
+          </div>
+        </section>
+      )}
+
       {/* 11. Consultation CTA Form Anchor */}
       <section id="service-consultation-form" className="py-20 bg-white border-b border-[#E5E9E4]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
