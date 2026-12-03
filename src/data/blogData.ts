@@ -1,4 +1,5 @@
 import { resolveThemeImage, type PublicImageTheme, type ThemeImageFields, type ThemeImageSource, type ThemeImageVariants } from './themeImages';
+import { GOOGLE_META_ADS_GUIDE } from './googleMetaAdsGuide';
 
 export function resolveBlogImage(
   url: string | undefined,
@@ -247,4 +248,5 @@ export const BLOG_POSTS: BlogPost[] = [
       },
     ],
   },
+  GOOGLE_META_ADS_GUIDE,
 ];

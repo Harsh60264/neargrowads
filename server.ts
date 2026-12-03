@@ -61,6 +61,7 @@ import ExcelJS from 'exceljs';
 import dotenv from 'dotenv';
 import { BLOG_CATEGORIES as defaultBlogCategories } from './src/data/blogCategories';
 import { SERVICES as staticServices } from './src/data/servicesData';
+import { GOOGLE_META_ADS_GUIDE } from './src/data/googleMetaAdsGuide';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
@@ -1892,6 +1893,7 @@ const defaultBlogPosts: ManagedBlogPost[] = [
     metaDescription: 'Explore practical automation workflows for small businesses that reduce response times and manual work.', status: 'published', updatedAt: '2026-08-22T09:00:00.000Z',
     contentSections: [{ heading: 'Start with a repeatable workflow', paragraphs: ['Begin with a frequent, structured task such as capturing a form enquiry, routing it to the right person, and sending a timely response.'] }],
   },
+  GOOGLE_META_ADS_GUIDE,
 ];
 
 let memoryBlogPosts = defaultBlogPosts;
@@ -2086,7 +2088,12 @@ async function writeBlogCategories(categories: BlogCategory[]): Promise<void> {
 async function readBlogPosts(): Promise<ManagedBlogPost[]> {
   try {
     const parsed = await readCmsDocument<unknown>('blog-posts', blogDataFile);
-    if (Array.isArray(parsed)) return parsed as ManagedBlogPost[];
+    if (Array.isArray(parsed)) {
+      const posts = parsed as ManagedBlogPost[];
+      return posts.some((post) => post.slug === GOOGLE_META_ADS_GUIDE.slug)
+        ? posts
+        : [...posts, GOOGLE_META_ADS_GUIDE];
+    }
   } catch (error) {
     if (process.env.VERCEL === '1') throw error;
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -6268,10 +6275,11 @@ async function resolvePublicPageMetadata(
         (item.publishedContent?.slug ?? item.slug) === serviceMatch[1],
       );
     if (service) {
+      const staticService = staticServices.find((item) => item.slug === serviceMatch[1]);
       return {
         found: true,
-        title: `${service.title} | NearGrow Ads`,
-        description: service.shortDescription,
+        title: staticService?.seoTitle || `${service.title} | NearGrow Ads`,
+        description: staticService?.seoDescription || service.shortDescription,
         image: '',
         noindex: false,
       };
@@ -6396,7 +6404,9 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
         description: article.excerpt,
         mainEntityOfPage: canonicalUrl,
         image: ['https:', 'http:'].includes(articleImageUrl.protocol) ? articleImageUrl.href : imageUrl,
-        author: { '@type': 'Person', name: article.author.name },
+        author: article.slug === GOOGLE_META_ADS_GUIDE.slug
+          ? { '@type': 'Organization', name: article.author.name, url: origin }
+          : { '@type': 'Person', name: article.author.name },
         publisher: {
           '@type': 'Organization',
           name: 'NearGrow Ads',
@@ -6423,8 +6433,8 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
       const serviceSchema = buildServiceStructuredData({
         origin,
         canonicalUrl,
-        name: publishedService.title,
-        description: publishedService.shortDescription,
+        name: staticService?.title || publishedService.title,
+        description: staticService?.seoDescription || publishedService.shortDescription,
         faqs: staticService?.faqs ?? [],
       });
       rendered = rendered.replace(
@@ -14659,6 +14669,10 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
   app.delete('/api/admin/blogs/:slug', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
+    if (req.params.slug === GOOGLE_META_ADS_GUIDE.slug) {
+      res.status(409).json({ message: 'This source-managed article cannot be deleted. Change its status to draft to unpublish it.' });
+      return;
+    }
     try {
       await withBlogMutation(async () => {
         const posts = await readBlogPosts();

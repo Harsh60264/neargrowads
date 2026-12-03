@@ -2,6 +2,8 @@ export interface ServiceItem {
   id: string;
   slug: string;
   title: string;
+  seoTitle?: string;
+  seoDescription?: string;
   shortDescription: string;
   badge: string;
   icon: string;
@@ -27,66 +29,73 @@ export const SERVICES: ServiceItem[] = [
     id: 'gbp',
     slug: 'google-business-profile',
     title: 'Google Business Profile Management',
+    seoTitle: 'Google Business Profile Management in India | NearGrow Ads',
+    seoDescription:
+      'Manage eligible Google Business Profiles for businesses in India with accurate information, appropriate categories, review guidance, and clear reporting.',
     shortDescription:
-      'Manage and optimize Google Business Profiles for single- and multi-location brands so customers can discover accurate, useful business information in the markets you serve.',
+      'Manage eligible Google Business Profiles with accurate information, appropriate categories, review-response guidance, and clear reporting for the locations your business serves.',
     badge: 'Local Presence',
     icon: 'MapPin',
     heroKicker: 'Google Search & Maps Visibility',
-    heroHeadline: 'Make Every Business Location Easier to Discover.',
+    heroHeadline: 'Google Business Profile Management for Eligible Locations',
     heroSubheadline:
-      'A well-managed Google Business Profile helps customers understand and connect with your business in the locations you serve. We keep profiles accurate, complete, and consistent across eligible locations and markets.',
+      'Keep profile details useful and consistent with your real business operations. Work can include an audit, approved information updates, category review, review-response guidance, and reporting for eligible locations you are authorized to manage in India.',
     targetAudience: [
       'Consumer brands and retailers with one or more eligible business locations',
       'Healthcare, hospitality, and professional service organizations',
-      'Multi-location companies coordinating profile accuracy and brand consistency',
+      'Multi-location companies coordinating profile accuracy across markets in India',
       'Service-area businesses serving customers at their locations',
     ],
     problemStatement:
-      'Inaccurate hours, inconsistent details, incomplete service information, and neglected reviews can weaken discovery and customer confidence across locations. These issues become harder to manage as brands expand.',
+      'Incorrect hours, inconsistent details, incomplete service information, or unanswered customer feedback can confuse customers and make profile management harder across locations.',
     ourApproach: [
-      'Comprehensive verification and NAP (Name, Address, Phone) consistency audit',
-      'Strategic selection of primary and secondary Google business categories',
-      'High-quality geo-tagged photo uploads and weekly promotional updates',
-      'Systematic review generation strategy and polite, professional response guidelines',
-      'Product and service catalog configuration with clear inquiry CTAs',
-      'Monthly performance monitoring of calls, direction requests, and search impressions',
+      'Confirm business eligibility, ownership, locations, and service areas before making changes',
+      'Review profile details, categories, hours, and customer-facing information for accuracy',
+      'Prepare genuine, owner-approved photos and updates when useful and available',
+      'Provide guidance for requesting honest customer reviews and responding professionally',
+      'Review available profile actions and search reporting without promising rankings',
     ],
     deliverables: [
       {
-        title: 'Profile Audit & Complete Optimization',
+        title: 'Profile Review & Approved Updates',
         desc: 'Review of categories, hours, service areas, attributes, and descriptions tailored to each eligible location and market.',
       },
       {
-        title: 'Weekly Posts & Media Updates',
-        desc: 'Consistent publication of updates, seasonal offers, and team/facility photos to signal active business operations to Google.',
+        title: 'Accurate Customer-Facing Information',
+        desc: 'Owner-approved details, genuine photos, and useful updates for the eligible locations the business serves.',
       },
       {
-        title: 'Review System & Response Playbook',
-        desc: 'Guidance and ethical templates to encourage real customer reviews, with rapid professional responses to all incoming feedback.',
+        title: 'Review Request & Response Guidance',
+        desc: 'Practical guidance for requesting honest feedback from actual customers and responding to reviews professionally.',
       },
       {
-        title: 'Call & Direction Analytics Reporting',
-        desc: 'Transparent monthly breakdown of user actions: direct phone calls, website clicks, and navigation requests.',
+        title: 'Available Performance Reporting',
+        desc: 'A review of available profile actions and search data, interpreted in context and without ranking guarantees.',
       },
     ],
     toolsUsed: ['Google Business Profile Manager', 'Google Search Console', 'Canva Pro', 'Local Falcon / Grid Trackers'],
     realisticOutcomes:
-      'Rankings in the local map pack depend on proximity, relevance, business category competition, and genuine review velocity. While no agency can guarantee the #1 spot, our systematic optimization maximizes your profile’s eligibility and drives verified phone calls and foot traffic over 60–90 days.',
+      'Local results vary with factors such as relevance, distance, and prominence. We can improve the accuracy and usefulness of eligible profiles and report available data; rankings, calls, visits, and timing are not guaranteed.',
     faqs: [
       {
         question: 'Can you guarantee that my business will be in the top 3 on Google Maps?',
         answer:
-          'No reputable agency can guarantee specific Google rankings because Google’s algorithm weighs dynamic factors like the searcher’s exact physical location and ongoing competitor activity. We follow official Google guidelines to maximize your profile visibility and conversion rates.',
+          'No. Local results vary by search context, location, relevance, competition, and other factors. We focus on accurate profile information and report available outcomes without promising a ranking.',
       },
       {
         question: 'Do I need a physical address to have a Google Business Profile?',
         answer:
-          'Yes, Google requires a verified location or a defined service-area business (SAB) where you serve customers at their locations without showing your private residential address.',
+          'Eligibility depends on Google Business Profile guidelines and how your business serves customers. Some eligible service-area businesses can hide their address; confirm the current rules and your eligibility before creating or changing a profile.',
       },
       {
         question: 'How do you handle negative reviews?',
         answer:
-          'We do not fabricate fake reviews or attempt to unlawfully scrub genuine feedback. We craft calm, constructive, and resolution-oriented responses that show future customers how professionally you handle customer service.',
+          'We provide guidance for calm, accurate responses and appropriate resolution steps. We do not fabricate reviews, offer incentives for positive reviews, or promise removal of genuine feedback.',
+      },
+      {
+        question: 'Can you work in every city in India?',
+        answer:
+          'We confirm the business’s eligible locations and service areas before agreeing on scope. We do not claim an office or local presence where none has been verified.',
       },
     ],
     relatedServices: ['local-seo', 'website-development', 'google-ads'],
@@ -94,52 +103,55 @@ export const SERVICES: ServiceItem[] = [
   {
     id: 'local-seo',
     slug: 'local-seo',
-    title: 'SEO & International Search',
+    title: 'Local SEO & Multi-Location SEO Services',
+    seoTitle: 'Local SEO & Multi-Location SEO in India | NearGrow Ads',
+    seoDescription:
+      'Improve search visibility for businesses in India with technical SEO, useful local information, accurate listings, and non-duplicative site structure.',
     shortDescription:
-      'Build organic visibility across international markets and multiple locations through technical SEO, market research, localized content, and scalable site architecture.',
+      'Improve search visibility in the markets your business genuinely serves with technical SEO, useful local information, accurate listings, and non-duplicative site structure.',
     badge: 'Search Visibility',
     icon: 'Compass',
-    heroKicker: 'International & Multi-Location SEO',
-    heroHeadline: 'Build Search Visibility Across Markets and Locations.',
+    heroKicker: 'India-wide & Multi-Location SEO',
+    heroHeadline: 'Local SEO for Businesses Serving Defined Markets',
     heroSubheadline:
-      'We align technical foundations, market-specific search intent, and useful content so your website can reach relevant audiences across countries, languages, and business locations.',
+      'We review the site, service areas, local information, and customer search intent before recommending technical, content, and listing work. Each location page should help a real customer and reflect confirmed operations.',
     targetAudience: [
-      'Businesses entering new countries or expanding into additional markets',
-      'Multi-location brands seeking consistent discovery and location-level visibility',
-      'B2B and ecommerce companies competing for international search demand',
-      'Organizations needing scalable technical SEO and content architecture',
+      'Businesses seeking visibility in the Indian markets and service areas they actually serve',
+      'Multi-location brands coordinating useful, accurate location information',
+      'B2B and ecommerce companies improving technical foundations and search content',
+      'Organizations needing clear service-page structure and internal links',
     ],
     problemStatement:
-      'Growth across markets can stall when site architecture, technical signals, and content do not reflect how customers search in each region. Inconsistent location information and duplicated pages can also dilute visibility and trust.',
+      'Search visibility can be harder to build when technical issues, unclear service information, inconsistent listings, and duplicate location pages do not answer the questions customers have in the markets a business serves.',
     ourApproach: [
-      'Market and language-specific keyword research mapped to commercial intent',
-      'Technical SEO and international site architecture, including hreflang planning where applicable',
-      'Scalable information architecture for country, language, and location pages',
-      'Useful localized content that reflects each market without duplicative doorway pages',
-      'Consistent location data and relevant citations for businesses with physical locations',
-      'Performance and search visibility monitoring by market and audience',
+      'Review actual Search Console queries, landing pages, and current technical issues',
+      'Confirm which locations and markets the business genuinely serves',
+      'Prioritize technical, content, and internal-link improvements for customer needs',
+      'Recommend location pages only when they provide distinct, useful information',
+      'Review accurate business listings where a genuine eligible location exists',
+      'Measure changes using available search and analytics reporting',
     ],
     deliverables: [
       {
-        title: 'Market & Search Opportunity Benchmark',
-        desc: 'Research into market-specific queries, competitors, and opportunities, with a clear view of current search performance.',
+        title: 'Search Performance & Opportunity Review',
+        desc: 'A review of available queries, landing pages, technical issues, and relevant customer needs in the markets served.',
       },
       {
-        title: 'International & Multi-Location Architecture',
-        desc: 'A scalable page and navigation structure for countries, languages, products, services, and business locations.',
+        title: 'Useful Service & Location Structure',
+        desc: 'A site structure for services and confirmed markets that avoids thin pages created only by changing place names.',
       },
       {
-        title: 'Market-Relevant Content & Listings',
-        desc: 'Useful market-specific content and accurate business listings across relevant directories and industry platforms.',
+        title: 'Content & Listing Recommendations',
+        desc: 'Customer-focused page updates and accurate listing recommendations for eligible business locations.',
       },
       {
-        title: 'Technical SEO & Structured Data',
-        desc: 'Technical and structured data improvements that help search engines understand your organization, pages, and eligible locations.',
+        title: 'Technical SEO & Internal Linking',
+        desc: 'Prioritized improvements to crawlability, page structure, internal links, and applicable structured data.',
       },
     ],
     toolsUsed: ['Google Search Console', 'Ahrefs / Semrush', 'Screaming Frog SEO Spider', 'Schema Validator'],
     realisticOutcomes:
-      'SEO compounds over time rather than producing instant results. Timelines depend on market competition, site history, technical condition, and content depth; international and multi-location programs are measured market by market.',
+      'Search performance depends on competition, site history, technical conditions, content usefulness, and search-engine processing. We report observed changes; rankings, traffic, and timelines are not guaranteed.',
     faqs: [
       {
         question: 'How does international SEO differ from local SEO?',
@@ -147,9 +159,9 @@ export const SERVICES: ServiceItem[] = [
           'International SEO helps search engines serve the right site or content to audiences in different countries or languages through appropriate architecture, technical signals, and market-relevant content. Local SEO focuses on discovery tied to a specific service area or physical location; both can be part of a multi-market strategy.',
       },
       {
-        question: 'Will creating doorway pages for every small colony help my rankings?',
+        question: 'Do you create a separate page for every city?',
         answer:
-          'No. Thin pages that only swap place names can create a poor user experience and risk search quality issues. We recommend distinct, useful content for each market or location, based on real customer needs and a clear business purpose.',
+          'Only when there is a real customer need and distinct, useful information for that location. We do not recommend pages that only replace one place name with another.',
       },
     ],
     relatedServices: ['google-business-profile', 'seo-content-marketing', 'website-development'],
@@ -158,29 +170,31 @@ export const SERVICES: ServiceItem[] = [
     id: 'google-ads',
     slug: 'google-ads',
     title: 'Google Ads & Paid Advertising',
+    seoTitle: 'Google Ads Management in India | NearGrow Ads',
+    seoDescription:
+      'Plan Google Ads campaigns for businesses in India with conversion tracking, search-term review, and landing-page recommendations. Budget and outcomes depend on scope and market.',
     shortDescription:
-      'Measurable, transparent search and performance advertising campaigns designed to generate qualified business leads without budget waste.',
+      'Plan and manage Google Ads campaigns with account structure, conversion tracking, search-term review, and landing-page recommendations. Budget and outcomes depend on the approved scope and market.',
     badge: 'Paid Acquisition',
     icon: 'TrendingUp',
     heroKicker: 'High-Intent Paid Acquisition',
-    heroHeadline: 'Turn High-Intent Search Queries Into Qualified Inquiries.',
+    heroHeadline: 'Google Ads Campaign Management Built Around a Clear Goal',
     heroSubheadline:
-      'We design and manage disciplined Google Search and performance campaigns where media spend is tracked against qualified inquiries, form leads, and business outcomes.',
+      'Start with the business action to measure, the audience and service area you can serve, and a landing page that answers the search. Campaign scope and media budget are agreed before launch.',
     targetAudience: [
       'B2B suppliers and manufacturers needing high-ticket inquiries',
-      'Service businesses needing immediate lead flow while organic presence matures',
-      'Local retailers and emergency service providers',
-      'Brands launching new products or entering competitive territories',
+      'Service and B2B businesses evaluating paid search for defined markets',
+      'Businesses with a clear offer, suitable landing page, and follow-up process',
+      'Brands testing demand in markets they can serve',
     ],
     problemStatement:
-      'Many businesses waste substantial advertising budgets on broad match keywords, click-fraud traffic, irrelevant search terms, and poorly structured landing pages that fail to convert visitors into callers.',
+      'Unclear campaign goals, irrelevant search terms, weak landing pages, or missing conversion tracking can make paid-search performance difficult to interpret and improve.',
     ourApproach: [
-      'Rigorous negative keyword research to block wasteful clicks from day one',
-      'Granular ad group structure matching precise searcher intent with dedicated copy',
-      'Full-funnel conversion tracking including phone call attribution and form completions',
-      'Strict separation of client ad spend paid directly to Google from our management fee',
-      'Bi-weekly bid adjustments, search query audits, and ad copy split testing',
-      'Weekly transparent performance reports focused on Cost Per Qualified Lead (CPL)',
+      'Agree the primary conversion definition, approved media-spend cap, and account ownership',
+      'Review customer intent, target locations, campaign structure, and landing pages',
+      'Configure available conversion measurement with consent and deduplication in mind',
+      'Review search terms and negative keywords as agreed in the service scope',
+      'Report observed platform data alongside qualified lead feedback where available',
     ],
     deliverables: [
       {
@@ -189,30 +203,35 @@ export const SERVICES: ServiceItem[] = [
       },
       {
         title: 'Conversion Tracking Setup',
-        desc: 'Google Tag Manager and GA4 event tracking ensuring every form submission and call is recorded accurately.',
+        desc: 'Agreed conversion events and checks for successful form submissions or calls, with attention to consent and duplicate events.',
       },
       {
         title: 'Landing Page Conversion Recommendations',
-        desc: 'Actionable design suggestions to improve headline clarity, mobile load speed, and contact form friction.',
+        desc: 'Recommendations to align the page with the ad, clarify the offer, and make the next step usable on mobile.',
       },
       {
         title: 'Negative Keyword & Query Sculpting',
-        desc: 'Ongoing filtering to eliminate queries containing words like "free", "jobs", "syllabus", or irrelevant competitor lookups.',
+        desc: 'Review of search terms and agreed exclusions to reduce clearly irrelevant traffic.',
       },
     ],
     toolsUsed: ['Google Ads', 'Google Tag Manager', 'Google Analytics 4', 'Looker Studio'],
     realisticOutcomes:
-      'Google Ads delivers traffic immediately once campaigns are approved. However, achieving an optimal cost-per-lead requires an initial 2 to 4-week learning and query sculpting phase to filter out irrelevant searches.',
+      'Campaign delivery and business outcomes depend on approval, auction conditions, budget, offer, page experience, and follow-up. We agree on measurement and review observed data; lead volume, cost, and return are not guaranteed.',
     faqs: [
       {
         question: 'Do you take a percentage of my ad spend or a flat fee?',
         answer:
-          'We believe in total financial transparency. You pay your advertising budget directly to Google with your company card, and you pay NearGrow Ads a predictable, flat monthly management fee based on campaign complexity.',
+          'Media spend and management fees are separate items. The business pays the platform directly; management fees and deliverables are defined in the written scope before work begins.',
       },
       {
         question: 'What is a reasonable starting ad budget?',
         answer:
-          'There is no universal starting budget. We recommend a test budget based on your target markets, auction competition, margins, and conversion goals; you pay the platform directly and we report performance transparently.',
+          'There is no universal starting budget. The test amount depends on the markets, auction conditions, business margins, and conversion goal. Agree a maximum spend before launch and review the platform’s current budget controls.',
+      },
+      {
+        question: 'Can you guarantee a number of leads or a return?',
+        answer:
+          'No. Results depend on the offer, market, competition, budget, page, and follow-up. We agree what will be measured and report observed results without guaranteeing a number.',
       },
     ],
     relatedServices: ['website-development', 'local-seo', 'ai-automation'],
@@ -221,14 +240,17 @@ export const SERVICES: ServiceItem[] = [
     id: 'social-media',
     slug: 'social-media-marketing',
     title: 'Social Media Marketing',
+    seoTitle: 'Social Media Marketing Services in India | NearGrow Ads',
+    seoDescription:
+      'Plan social content for businesses in India across Facebook, Instagram, and LinkedIn with creative direction, short-form video support, and reporting.',
     shortDescription:
-      'Cohesive content strategy, authentic brand storytelling, short-form reels, and community engagement on Instagram, LinkedIn, and Facebook.',
+      'Plan social content for Facebook, Instagram, and LinkedIn with an editorial calendar, creative direction, short-form video support, and reviewable reporting.',
     badge: 'Brand & Reach',
     icon: 'Share2',
     heroKicker: 'Social Strategy & Creative Direction',
-    heroHeadline: 'Build an Authentic Brand People Recognize and Remember.',
+    heroHeadline: 'A Consistent Social Content Plan for Your Audience',
     heroSubheadline:
-      'Modern social media is about cultural resonance and practical value. We craft consistent visual assets, thoughtful video concepts, and clear narratives that establish authority in your niche.',
+      'We organize useful content around your customers’ questions, your team’s capacity, and the platforms that fit your business. Content is planned for review; reach and engagement are not guaranteed.',
     targetAudience: [
       'Boutique retail brands and consumer goods',
       'Hospitality, lifestyle, and experiential services',
@@ -236,14 +258,14 @@ export const SERVICES: ServiceItem[] = [
       'Local institutions looking to build community trust',
     ],
     problemStatement:
-      'Posting generic stock graphics with hashtag dumps does not build an audience or generate business. Without a clear content pillar strategy and native platform understanding, businesses waste creative energy with zero engagement.',
+      'Irregular publishing, unclear messaging, and content that does not answer audience needs can make it difficult for a business to communicate consistently across social platforms.',
     ourApproach: [
       'Definition of 3–4 core content pillars matching customer questions and interests',
       'Monthly editorial calendar with clear publication cadence and copy drafts',
       'Concept scripts for vertical reels and behind-the-scenes business stories',
       'Custom visual templates aligned strictly with your brand palette and typography',
-      'Engagement routines to interact with relevant local community accounts',
-      'Quarterly review of reach, save rates, profile visits, and message inquiries',
+      'Agree on an approval owner, publishing cadence, and relevant engagement measures',
+      'Review available reach, saves, profile visits, and message inquiries in context',
     ],
     deliverables: [
       {
@@ -252,7 +274,7 @@ export const SERVICES: ServiceItem[] = [
       },
       {
         title: 'High-Resolution Brand Graphics & Carousels',
-        desc: 'Clean, typography-driven informative carousels and brand assets designed for high save and share rates.',
+        desc: 'On-brand informative graphics and carousels prepared for the agreed platforms and audience.',
       },
       {
         title: 'Reel Direction & Video Editing',
@@ -265,7 +287,7 @@ export const SERVICES: ServiceItem[] = [
     ],
     toolsUsed: ['Canva Pro / Adobe Suite', 'CapCut / Premiere Pro', 'Meta Business Suite', 'Metricool'],
     realisticOutcomes:
-      'Organic social growth is a compounding branding effort rather than an instant lead faucet. Expect increased profile credibility, higher brand recognition, and genuine engagement over 3–6 months of disciplined posting.',
+      'Audience response depends on the offer, creative, platform, and consistency. We plan and review the agreed content and available metrics; reach, follower growth, and enquiries are not guaranteed.',
     faqs: [
       {
         question: 'Do you shoot the videos for us at our office?',
@@ -275,7 +297,12 @@ export const SERVICES: ServiceItem[] = [
       {
         question: 'Do you buy followers or engagement?',
         answer:
-          'Strictly no. Buying followers ruins your profile engagement rate, risks account suspension, and delivers zero real customers. We only pursue organic and legitimately promoted growth.',
+          'No. We do not propose purchased followers or engagement. The agreed work focuses on genuine content and platform-compliant activity; audience growth is not guaranteed.',
+      },
+      {
+        question: 'Do you guarantee follower growth or enquiries?',
+        answer:
+          'No. We plan and produce the agreed content and review available platform metrics; audience response and business enquiries are not guaranteed.',
       },
     ],
     relatedServices: ['website-development', 'google-ads', 'marketing-consultation'],
@@ -284,14 +311,17 @@ export const SERVICES: ServiceItem[] = [
     id: 'web-dev',
     slug: 'website-development',
     title: 'Website Development',
+    seoTitle: 'Business Website Development in India | NearGrow Ads',
+    seoDescription:
+      'Plan responsive business websites for companies in India with clear service information, technical SEO foundations, enquiry forms, and agreed integrations.',
     shortDescription:
-      'Fast, mobile-responsive, conversion-focused websites engineered with modern React, Next.js, clean typography, and technical SEO foundations.',
+      'Plan and build responsive business websites with clear service information, technical SEO foundations, enquiry forms, and agreed integrations.',
     badge: 'Digital Foundation',
     icon: 'Laptop',
     heroKicker: 'Performance Web Engineering',
-    heroHeadline: 'A Fast, Trustworthy Website Engineered to Convert Visitors.',
+    heroHeadline: 'Website Development Built Around Your Customers’ Next Step',
     heroSubheadline:
-      'Your website is the digital storefront of your business. We engineer bespoke, lightning-fast web experiences built for high conversion, search engine crawlability, and seamless mobile use.',
+      'We map the pages, information, and contact paths customers need, then implement and test the agreed experience across screen sizes. Performance depends on hosting, media, integrations, and real usage conditions.',
     targetAudience: [
       'Established businesses needing to upgrade outdated legacy websites',
       'High-growth startups requiring clean, modern product or service landing pages',
@@ -299,19 +329,19 @@ export const SERVICES: ServiceItem[] = [
       'Companies needing integrated inquiry capture and CRM routing',
     ],
     problemStatement:
-      'Bulky template sites bloated with dozens of unmaintained plugins load slowly on mobile networks, break across screen sizes, and fail to clearly guide visitors toward taking action. This leaks qualified leads every single day.',
+      'Unclear service information, difficult mobile navigation, slow pages, or unreliable enquiry paths can make it harder for customers to understand an offer and contact the business.',
     ourApproach: [
       'Architecture discovery focusing on customer decision journey and primary CTA pathways',
-      'Mobile-first responsive engineering tested across actual mobile and desktop viewports',
-      'Core Web Vitals compliance targeting sub-2-second load times on 4G networks',
-      'Clean semantic HTML, structured JSON-LD schemas, and technical SEO from day one',
-      'Automated form validation, spam honey pots, and server-side lead routing',
-      'Complete client ownership of all code, assets, and hosting accounts',
+      'Build and test responsive layouts across representative mobile and desktop viewports',
+      'Review Core Web Vitals and page performance in documented test conditions',
+      'Use semantic page structure and applicable structured data where appropriate',
+      'Implement agreed enquiry forms, validation, spam controls, and lead routing',
+      'Document code, asset, domain, and hosting ownership in the project scope',
     ],
     deliverables: [
       {
         title: 'Custom Modern Web Architecture',
-        desc: 'Engineered with clean code, React/Next.js or modern static stacks without brittle drag-and-drop builders.',
+        desc: 'A maintainable implementation selected for the project requirements and documented in the agreed scope.',
       },
       {
         title: 'Conversion-Focused UX & Copywriting',
@@ -319,7 +349,7 @@ export const SERVICES: ServiceItem[] = [
       },
       {
         title: 'Technical SEO & Performance Audit',
-        desc: 'XML sitemap, robots.txt, OpenGraph social cards, and verified Google Search Console integration.',
+        desc: 'Agreed technical foundations such as page metadata, crawl directives, social cards, or sitemap setup as applicable.',
       },
       {
         title: 'Lead Notification & WhatsApp Integrations',
@@ -328,7 +358,7 @@ export const SERVICES: ServiceItem[] = [
     ],
     toolsUsed: ['React', 'Next.js', 'Tailwind CSS', 'TypeScript', 'Vercel', 'Supabase'],
     realisticOutcomes:
-      'A properly structured, fast website instantly increases the conversion rate of your existing organic and paid traffic. Development typically spans 2 to 4 weeks depending on scope and content availability.',
+      'Implementation time and page performance depend on scope, content, integrations, hosting, devices, and network conditions. We test agreed routes and report measured results; conversion or speed outcomes are not guaranteed.',
     faqs: [
       {
         question: 'How much does website development cost?',
@@ -338,12 +368,17 @@ export const SERVICES: ServiceItem[] = [
       {
         question: 'Will I own the code and domain?',
         answer:
-          'Yes, 100%. We do not lock clients into proprietary systems. You retain full ownership of your domain, code repository, hosting environment, and digital assets.',
+          'Code, domain, hosting, and asset ownership and access are documented in the written project scope before implementation.',
       },
       {
         question: 'Is website maintenance included?',
         answer:
-          'We provide 30 days of complimentary post-launch support and offer straightforward monthly maintenance plans for updates, backups, and security monitoring.',
+          'Post-launch support and ongoing maintenance are defined in the project scope. Ask for the included period, responsibilities, and any recurring fees before work begins.',
+      },
+      {
+        question: 'Do you guarantee a particular speed score?',
+        answer:
+          'No. We can agree on test pages and conditions, optimize the implementation, and share measured results. Scores vary across tools and real-user conditions.',
       },
     ],
     relatedServices: ['local-seo', 'google-ads', 'ai-automation'],
@@ -352,14 +387,17 @@ export const SERVICES: ServiceItem[] = [
     id: 'seo-content',
     slug: 'seo-content-marketing',
     title: 'SEO & Content Marketing',
+    seoTitle: 'SEO & Content Marketing in India | NearGrow Ads',
+    seoDescription:
+      'Research search intent for businesses in India, improve page structure, prepare useful content briefs, and strengthen internal links without promising rankings.',
     shortDescription:
-      'In-depth search research, on-page optimization, and authoritative educational content that earns sustainable organic search rankings.',
+      'Research search intent, improve page structure, prepare useful content briefs, and strengthen internal links. Track search visibility without promising specific rankings.',
     badge: 'Organic Authority',
     icon: 'FileText',
     heroKicker: 'Sustainable Organic Growth',
-    heroHeadline: 'Earn Consistent Organic Traffic Through Authoritative Content.',
+    heroHeadline: 'Useful SEO Content Aligned With Real Search Intent',
     heroSubheadline:
-      'Search engines reward helpful, comprehensive content created for real humans. We develop in-depth educational resources that answer high-intent buyer questions and build domain authority.',
+      'We connect a page to a clear audience question, verify claims, and make the next useful step easy to find. Search Console evidence guides review; rankings and traffic are not guaranteed.',
     targetAudience: [
       'B2B firms and specialized service providers educating prospective buyers',
       'E-commerce brands seeking organic category search visibility',
@@ -367,23 +405,23 @@ export const SERVICES: ServiceItem[] = [
       'Businesses looking to reduce long-term reliance on paid advertising',
     ],
     problemStatement:
-      'Publishing superficial AI-generated blog posts with no keyword research or internal linking achieves zero traction. Google prioritizes Experience, Expertise, Authoritativeness, and Trustworthiness (E-E-A-T).',
+      'Content can miss its audience when it does not address a real question, verify its claims, connect to relevant service information, or provide a useful next step.',
     ourApproach: [
       'Topical cluster research identifying customer questions throughout their buying process',
       'Comprehensive content briefs with clear search intent, headers, and semantic entities',
-      'Editorial writing with real examples, verified figures, and actionable explanations',
-      'Strict internal linking architecture passing authority to commercial service pages',
+      'Editorial review for useful explanations, accurate sources, and supported examples',
+      'Relevant internal links connecting helpful information with appropriate service pages',
       'Technical SEO audits fixing crawl errors, broken redirects, and indexing barriers',
       'Regular content refresh cycles updating outdated statistics and expanding key guides',
     ],
     deliverables: [
       {
         title: 'Topical Authority Keyword Map',
-        desc: 'Structured breakdown of pillar topics and supporting educational articles mapped against search intent.',
+        desc: 'A page and topic map based on available search evidence, customer questions, and agreed business priorities.',
       },
       {
         title: 'Long-Form Educational Articles',
-        desc: 'Deep, well-researched guides (1,200–2,500 words) written with genuine industry terminology and clear takeaways.',
+        desc: 'Useful, edited guides with clear takeaways and sources appropriate to the subject and scope.',
       },
       {
         title: 'On-Page SEO Optimization',
@@ -396,17 +434,22 @@ export const SERVICES: ServiceItem[] = [
     ],
     toolsUsed: ['Google Search Console', 'Ahrefs', 'Surfer / Frase', 'Screaming Frog'],
     realisticOutcomes:
-      'SEO is a medium-to-long-term strategic investment. High-intent competitive keywords usually require 4 to 8 months of consistent publishing and technical health to mature into steady lead drivers.',
+      'Search results depend on competition, site history, technical conditions, content usefulness, and search-engine processing. We review observed visibility and outcomes without promising rankings, traffic, or a fixed timeline.',
     faqs: [
       {
         question: 'Do you use automated AI to churn out hundreds of articles?',
         answer:
-          'No. Low-quality mass-produced AI content often gets demoted in search updates. We use research tools for data gathering, but our content is carefully edited, verified, and structured by human marketing strategists.',
+          'Content is planned for a real audience and reviewed for usefulness and factual accuracy. Tools may support research or drafting where appropriate, but publication decisions and claim verification remain part of the agreed editorial process.',
       },
       {
         question: 'Can you guarantee first page rankings?',
         answer:
-          'No. Search engines change algorithms regularly and competitors continually update their websites. We follow white-hat, industry-tested methodologies to maximize your organic trajectory.',
+          'No. Search engines control their results and competitors, content, and technical conditions change. We work on the agreed site improvements and report observed search performance without promising a ranking.',
+      },
+      {
+        question: 'How soon will rankings improve?',
+        answer:
+          'There is no reliable fixed timeline. Search changes depend on competition, site history, technical condition, content usefulness, and how search engines process updates.',
       },
     ],
     relatedServices: ['website-development', 'local-seo', 'google-business-profile'],
@@ -415,61 +458,68 @@ export const SERVICES: ServiceItem[] = [
     id: 'ai-automation',
     slug: 'ai-automation',
     title: 'AI Automation & Business Systems',
+    seoTitle: 'AI Automation & Business Systems in India | NearGrow Ads',
+    seoDescription:
+      'Plan practical automation for businesses in India, covering enquiry routing, repetitive administration, safeguards, ownership, and handover.',
     shortDescription:
-      'Practical, reliable automation workflows for lead capture, CRM routing, instant inquiry notifications, and repetitive administrative tasks.',
+      'Plan practical business workflows for enquiry capture, routing, notifications, and repetitive administration, with agreed safeguards, ownership, and handover.',
     badge: 'Operations & Tech',
     icon: 'Cpu',
     heroKicker: 'Practical Business Automation',
-    heroHeadline: 'Eliminate Repetitive Work and Respond to Inquiries Instantly.',
+    heroHeadline: 'Practical Automation for Repetitive Business Work',
     heroSubheadline:
-      'We build pragmatic, real-world automation systems that connect your marketing funnels, customer forms, WhatsApp notifications, and internal spreadsheets without enterprise software complexity.',
+      'We identify a bounded workflow, its inputs and exceptions, and the people responsible for it before choosing automation. Each delivery includes agreed testing, safeguards, and handover; results depend on the connected systems and process.',
     targetAudience: [
-      'Growing agencies and service firms handling dozens of weekly inquiries',
-      'Small business owners tired of manual data entry and slow lead follow-ups',
-      'Sales teams losing deals because inquiry response time exceeds 2 hours',
-      'Retailers needing automated order notifications and customer routing',
+      'Small businesses with repeatable enquiry or administration workflows',
+      'Teams coordinating form enquiries across inboxes, tools, or staff',
+      'Organizations that need clearer process ownership and failure handling',
+      'Businesses evaluating automation alongside existing systems',
     ],
     problemStatement:
-      'When an interested customer submits an inquiry, every hour of delay reduces the conversion probability significantly. Fragmented tools, missed emails, and manual copy-pasting into spreadsheets waste valuable team hours.',
+      'Repeated manual steps, unclear ownership, or disconnected systems can make it harder to route enquiries and keep routine processes consistent.',
     ourApproach: [
-      'Workflow discovery to identify high-frequency, rule-based administrative bottlenecks',
-      'Architecting dependable n8n or Make automations with secure error handling and logging',
-      'Instant multi-channel alerts (WhatsApp/Telegram/Email) when a qualified lead submits a form',
-      'Automated lead qualification and CRM insertion (HubSpot, Google Sheets, or Supabase)',
-      'Fallback safeguards ensuring no lead data is lost during network or API hiccups',
-      'Clear documentation and training so your team understands and controls the system',
+      'Map the current workflow, inputs, exceptions, and existing system access',
+      'Agree the owner, human review points, failure alerts, and rollback path',
+      'Build a bounded automation with appropriate error handling and logging',
+      'Test expected and failure cases with approved sample data',
+      'Document operation, access responsibilities, and handover steps',
     ],
     deliverables: [
       {
-        title: 'Instant Lead Notification Pipeline',
-        desc: 'Sends instant formatted notifications with lead details directly to your mobile phone via WhatsApp or Telegram.',
+        title: 'Agreed Enquiry Routing Workflow',
+        desc: 'Route approved enquiry fields to the agreed team or system with appropriate access controls.',
       },
       {
         title: 'Automated CRM & Spreadsheet Sync',
-        desc: 'Logs incoming inquiries automatically into your centralized lead database with UTM attribution and timestamping.',
+        desc: 'An agreed integration that transfers approved information between supported systems.',
       },
       {
-        title: 'Inquiry Qualification Routing',
-        desc: 'Categorizes requests by budget and service interest, routing urgent high-ticket leads immediately to senior staff.',
+        title: 'Error Handling & Human Review',
+        desc: 'Documented exception handling, failure notification, and review steps for the selected workflow.',
       },
       {
         title: 'Workflow Documentation & Self-Hosting Guide',
-        desc: 'Full export of n8n workflow JSONs, environment configuration, and failure-alerting playbooks.',
+        desc: 'A handover covering workflow operation, ownership, access, and agreed maintenance responsibilities.',
       },
     ],
     toolsUsed: ['n8n Cloud / Self-hosted', 'Webhooks', 'REST APIs', 'Supabase / PostgreSQL', 'Google Sheets'],
     realisticOutcomes:
-      'Automations take effect immediately upon deployment, reducing lead response times from hours to under 30 seconds and saving 5–15 hours of manual team data entry per week.',
+      'The effect depends on workflow design, data quality, system availability, and team adoption. We test the agreed process and report measured results; response-time and hours-saved outcomes are not guaranteed.',
     faqs: [
       {
         question: 'Do I need expensive monthly software subscriptions?',
         answer:
-          'No. We favor open and cost-effective tools like n8n, Supabase, and Google Workspace. In many cases, running costs are negligible or covered under generous free tiers.',
+          'It depends on the selected tools, usage, and hosting. We identify expected third-party costs and account ownership in the scope before implementation; do not assume a free tier will meet every requirement.',
       },
       {
         question: 'What happens if an automation fails or a webhook goes down?',
         answer:
-          'We engineer every workflow with error handling and retry queues. All submissions are stored primarily in your database before webhooks fire, ensuring zero lost leads.',
+          'Failure handling depends on the connected systems and agreed design. We document the alert, retry or recovery steps, record ownership, and any human review needed; no workflow can be promised to have zero failures.',
+      },
+      {
+        question: 'Will automation replace a person or run without oversight?',
+        answer:
+          'Not by default. We scope a specific workflow and its safeguards with the business. Human review, escalation, and ownership are agreed before an automation is used.',
       },
     ],
     relatedServices: ['website-development', 'google-ads', 'marketing-consultation'],
@@ -478,14 +528,17 @@ export const SERVICES: ServiceItem[] = [
     id: 'consultation',
     slug: 'marketing-consultation',
     title: 'Marketing Consultation & Growth Strategy',
+    seoTitle: 'Marketing Consultation in India | NearGrow Ads',
+    seoDescription:
+      'Review your website, channels, measurement, and constraints in a marketing consultation for businesses in India, with practical next steps and no promised return.',
     shortDescription:
-      'Honest, experienced strategic advisory to audit your current digital footprint, diagnose acquisition bottlenecks, and prioritize high-ROI initiatives.',
+      'Review your website, channels, measurement, and current constraints with a marketing consultation that prioritizes practical next steps without promising a return.',
     badge: 'Strategic Advisory',
     icon: 'Compass',
     heroKicker: 'Diagnostic Advisory',
-    heroHeadline: 'Gain Clarity on Where to Invest Your Marketing Capital.',
+    heroHeadline: 'A Clearer Plan for Your Marketing Decisions',
     heroSubheadline:
-      'Not every business needs every marketing service. We conduct an objective discovery into your customer acquisition channels to give you an unvarnished assessment of what will actually move the needle.',
+      'Bring your business goal, current channels, and known constraints. We will review the available evidence, identify gaps, and outline options you can evaluate before committing to implementation.',
     targetAudience: [
       'Founders uncertain whether to prioritize Google Ads, SEO, or social media',
       'Businesses dissatisfied with previous agency experiences and lack of transparency',
@@ -493,10 +546,10 @@ export const SERVICES: ServiceItem[] = [
       'Teams seeking an independent audit of their digital agency performance',
     ],
     problemStatement:
-      'Business owners are constantly bombarded with sales pitches for tools and campaigns they don’t need. Without an unbiased audit of your actual customer unit economics and search demand, marketing budgets get scattered without focus.',
+      'When channel performance, customer needs, and business constraints are unclear, it can be difficult to decide which marketing work to prioritize or what evidence is still missing.',
     ourApproach: [
       'Comprehensive digital audit analyzing website usability, local presence, and paid campaigns',
-      'Customer acquisition economics review: customer lifetime value, margins, and inquiry targets',
+      'Review available acquisition, margin, and enquiry information supplied by the business',
       'Competitive benchmarking within your specific geographic and service niche',
       'Prioritized 90-day growth roadmap highlighting quick wins vs compound strategic investments',
       'Vendor and tool recommendation avoiding unnecessary recurring monthly software costs',
@@ -509,11 +562,11 @@ export const SERVICES: ServiceItem[] = [
       },
       {
         title: '90-Day Tactical Growth Roadmap',
-        desc: 'Step-by-step priority matrix classifying initiatives by effort, cost, and anticipated revenue impact.',
+        desc: 'A prioritized action list that separates confirmed evidence, assumptions, dependencies, and owner decisions.',
       },
       {
         title: 'Channel Suitability Assessment',
-        desc: 'Clear guidance on which channels to pursue immediately, which to defer, and which to eliminate.',
+        desc: 'Options for channels to evaluate, defer, or investigate further based on available evidence and the agreed business goal.',
       },
       {
         title: '60-Minute Strategic Review Session',
@@ -522,7 +575,7 @@ export const SERVICES: ServiceItem[] = [
     ],
     toolsUsed: ['Analytics Audits', 'Search Console Diagnostic', 'Competitor Landscape Review', 'Unit Economics Models'],
     realisticOutcomes:
-      'Consultation provides immediate strategic clarity, preventing costly misallocations of advertising budget and establishing realistic benchmarks for agency or in-house execution.',
+      'A consultation provides an evidence-based review and options to consider. Execution and results depend on the business, market, and chosen actions; growth or return is not guaranteed.',
     faqs: [
       {
         question: 'Are we obligated to hire NearGrow Ads for implementation after the consultation?',
@@ -533,6 +586,11 @@ export const SERVICES: ServiceItem[] = [
         question: 'What information do you need before our consultation?',
         answer:
           'We typically ask for your website URL, primary service focus, target geographic market, and a brief overview of past marketing efforts and current bottlenecks.',
+      },
+      {
+        question: 'Does a consultation guarantee growth or return?',
+        answer:
+          'No. It provides an evidence-based review and options to consider; execution and results depend on the business, market, and chosen actions.',
       },
     ],
     relatedServices: ['google-business-profile', 'local-seo', 'google-ads'],

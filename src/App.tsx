@@ -310,9 +310,10 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const seo = defaultSeo ?? {
       title: article
         ? article.metaTitle || article.title
-        : specialRouteSeo?.title || `${staticService?.title || (normalizedPath.startsWith('/services/') ? 'Services' : 'Page Not Found')} | NearGrow Ads`,
+        : specialRouteSeo?.title || staticService?.seoTitle ||
+          `${staticService?.title || (normalizedPath.startsWith('/services/') ? 'Services' : 'Page Not Found')} | NearGrow Ads`,
       description: article?.metaDescription || article?.excerpt || specialRouteSeo?.description ||
-        staticService?.shortDescription || (normalizedPath.startsWith('/services/')
+        staticService?.seoDescription || staticService?.shortDescription || (normalizedPath.startsWith('/services/')
           ? 'Explore NearGrow Ads services.'
           : 'The requested page is not available.'),
       ogImage: '',

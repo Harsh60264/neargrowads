@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import express from 'express';
 import test from 'node:test';
 import { buildPublicSitemapXml, createPublicSitemapHandler } from './publicSitemap';
+import { GOOGLE_META_ADS_GUIDE } from '../src/data/googleMetaAdsGuide';
 import { publicCataloguePackages } from '../src/data/serviceCatalogueCategories';
 import type { ServiceCatalogueCategory, ServicePackage } from '../src/data/serviceCatalogue';
 
@@ -19,6 +20,7 @@ test('includes indexable core pages and published content using the canonical ho
     ],
     articles: [
       { slug: 'published-article', status: 'published', lastModified: modifiedAt },
+      { slug: GOOGLE_META_ADS_GUIDE.slug, status: GOOGLE_META_ADS_GUIDE.status, lastModified: GOOGLE_META_ADS_GUIDE.updatedAt },
       { slug: 'draft-article', status: 'draft', lastModified: modifiedAt },
     ],
     packages: [
@@ -37,6 +39,7 @@ test('includes indexable core pages and published content using the canonical ho
   assert.ok(locs.includes(`${canonicalOrigin}/partners/localdrop`));
   assert.ok(locs.includes(`${canonicalOrigin}/services/local-seo`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/published-article`));
+  assert.ok(locs.includes(`${canonicalOrigin}/blog/${GOOGLE_META_ADS_GUIDE.slug}`));
   assert.ok(locs.includes(`${canonicalOrigin}/catalogue/published-package`));
   assert.ok(locs.includes(`${canonicalOrigin}/gmb-audit`));
   assert.equal(locs.filter((loc) => loc.includes('gmb-audit')).length, 1);

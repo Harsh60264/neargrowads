@@ -28,6 +28,26 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
       statusCode: 301,
     },
     {
+      source: '/how-to-run-google-meta-ads-guide',
+      destination: 'https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide',
+      statusCode: 301,
+    },
+    {
+      source: '/google-ads-boost',
+      destination: 'https://www.neargrowads.com/services/google-ads',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-optimization',
+      destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-services-across-india',
+      destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
       source: '/:path*',
       has: [{ type: 'host', value: 'neargrowads\\.com' }],
       destination: 'https://www.neargrowads.com/:path*',
@@ -42,6 +62,9 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
   ]);
   assert.equal(config.buildCommand, 'npm run build:vercel');
   assert.equal(config.functions['api/handler.ts']?.includeFiles, 'dist/{app-shell.html,server/**}');
+  assert.ok(!config.redirects.some((redirect) =>
+    ['/gmb-optimization-bihar', '/store'].includes(redirect.source),
+  ));
 
   const routes = new Map(config.rewrites.map((rewrite, index) => [rewrite.source, { ...rewrite, index }]));
   assert.equal(routes.get('/')?.destination, '/api/handler?__vercel_original_api_path=/');
