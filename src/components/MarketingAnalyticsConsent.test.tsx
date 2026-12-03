@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MarketingAnalyticsConsent } from './MarketingAnalyticsConsent';
+import { createPageViewPayload, MarketingAnalyticsConsent } from './MarketingAnalyticsConsent';
 
 function renderConsent(
   consent: 'accepted' | 'rejected' | null,
@@ -48,6 +48,42 @@ test('allows visitors to reopen and change a saved choice through Cookie Setting
   const rejectedSettings = renderConsent('rejected', true);
   assert.match(rejectedSettings, /Current choice: rejected/);
   assert.match(rejectedSettings, /Accept analytics/);
+});
+
+test('builds page views from current metadata and the previous consented page without duplicates', () => {
+  const previousPage = {
+    path: '/',
+    location: 'https://www.neargrowads.com/',
+    title: 'NearGrow Ads | Digital Growth',
+  };
+  const currentPage = {
+    path: '/services',
+    location: 'https://www.neargrowads.com/services',
+    title: 'Services | NearGrow Ads',
+  };
+
+  const origin = 'https://www.neargrowads.com';
+  assert.deepEqual(createPageViewPayload(currentPage, previousPage, '', origin), {
+    page_location: 'https://www.neargrowads.com/services',
+    page_path: '/services',
+    page_title: 'Services | NearGrow Ads',
+    page_referrer: 'https://www.neargrowads.com/',
+  });
+  assert.deepEqual(createPageViewPayload(currentPage, null, 'https://search.example/search?q=private', origin), {
+    page_location: 'https://www.neargrowads.com/services',
+    page_path: '/services',
+    page_title: 'Services | NearGrow Ads',
+    page_referrer: 'https://search.example',
+  });
+  assert.deepEqual(createPageViewPayload(
+    currentPage,
+    null,
+    'https://www.neargrowads.com/blog/guide?email=private#section',
+    origin,
+  )?.page_referrer, 'https://www.neargrowads.com/blog/guide');
+  assert.deepEqual(createPageViewPayload(currentPage, null, 'https://www.neargrowads.com/admin/user?email=private', origin)
+    ?.page_referrer, origin);
+  assert.equal(createPageViewPayload(currentPage, currentPage, '', origin), undefined);
 });
 
 test('does not show consent controls on private routes or when analytics UI is disabled', () => {

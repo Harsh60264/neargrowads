@@ -277,6 +277,7 @@ export const BlogPostPage = ({
 
   useEffect(() => {
     if (previewEditing) return;
+    const metadataPath = window.location.pathname;
     const originalTitle = document.title;
     document.title = post.metaTitle || post.title;
     const canonicalOrigin = import.meta.env.VITE_SITE_URL || window.location.origin;
@@ -311,6 +312,7 @@ export const BlogPostPage = ({
     canonical?.setAttribute('href', canonicalUrl);
 
     return () => {
+      if (window.location.pathname !== metadataPath) return;
       document.title = originalTitle;
       previousMeta.forEach(({ element, created, previousContent }) => {
         if (created) element.remove();

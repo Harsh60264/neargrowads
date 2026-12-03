@@ -187,6 +187,9 @@ test('sends public interaction events only after analytics consent', () => {
     saveMarketingAnalyticsConsent('accepted');
     assert.equal(trackMarketingEvent('phone_click'), true);
     assert.deepEqual(dataLayer, [{ event: 'phone_click', page_path: '/contact' }]);
+    saveMarketingAnalyticsConsent('rejected');
+    assert.equal(trackMarketingEvent('phone_click'), false);
+    assert.deepEqual(dataLayer, [{ event: 'phone_click', page_path: '/contact' }]);
   });
 
   withBrowserMocks((_storage, _consentEvents, dataLayer) => {

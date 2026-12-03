@@ -17,6 +17,40 @@ interface MarketingAnalyticsConsentProps {
   settingsOpen: boolean;
 }
 
+interface AnalyticsPage {
+  path: string;
+  location: string;
+  title: string;
+}
+
+function getSafePageReferrer(referrer: string, origin: string): string {
+  if (!referrer) return '';
+  try {
+    const url = new URL(referrer);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+    if (url.origin !== origin) return url.origin;
+    const publicPath = getPublicMarketingPagePath(url.pathname);
+    return publicPath ? `${url.origin}${publicPath}` : url.origin;
+  } catch {
+    return '';
+  }
+}
+
+export function createPageViewPayload(
+  page: AnalyticsPage,
+  previousPage: AnalyticsPage | null,
+  documentReferrer: string,
+  origin: string,
+) {
+  if (previousPage?.path === page.path) return undefined;
+  return {
+    page_location: page.location,
+    page_path: page.path,
+    page_title: page.title,
+    page_referrer: previousPage?.location ?? getSafePageReferrer(documentReferrer, origin),
+  };
+}
+
 export function MarketingAnalyticsConsent({
   consent,
   consentReady,
@@ -26,7 +60,7 @@ export function MarketingAnalyticsConsent({
   pathname,
   settingsOpen,
 }: MarketingAnalyticsConsentProps) {
-  const lastTrackedPath = useRef<string | null>(null);
+  const lastTrackedPage = useRef<AnalyticsPage | null>(null);
   const publicPath = getPublicMarketingPagePath(pathname);
   const trackingEnabled = enabled && consentReady && Boolean(publicPath) && consent === 'accepted';
 
@@ -34,30 +68,40 @@ export function MarketingAnalyticsConsent({
     if (!enabled || !consentReady || !publicPath) return;
     updateGoogleConsent(trackingEnabled ? 'accepted' : 'rejected');
     if (!trackingEnabled || !publicPath) {
-      lastTrackedPath.current = null;
+      lastTrackedPage.current = null;
       return;
     }
 
+    const page: AnalyticsPage = {
+      path: publicPath,
+      location: `${window.location.origin}${publicPath}`,
+      title: document.title,
+    };
     window.gtag?.('set', {
-      page_location: `${window.location.origin}${publicPath}`,
-      page_path: publicPath,
+      page_location: page.location,
+      page_path: page.path,
+      page_title: page.title,
+      page_referrer: lastTrackedPage.current?.location ??
+        getSafePageReferrer(document.referrer, window.location.origin),
     });
     const tagManagerScript = document.getElementById('neargrow-gtm-script');
     if (!tagManagerScript) {
       window.neargrowLoadTagManager?.();
-      lastTrackedPath.current = publicPath;
+      lastTrackedPage.current = page;
       return;
     }
     if (!window.neargrowGtmLoaded) {
-      lastTrackedPath.current = publicPath;
+      lastTrackedPage.current = page;
       return;
     }
-    if (lastTrackedPath.current === publicPath) return;
-    window.gtag?.('event', 'page_view', {
-      page_location: `${window.location.origin}${publicPath}`,
-      page_path: publicPath,
-    });
-    lastTrackedPath.current = publicPath;
+    const pageView = createPageViewPayload(
+      page,
+      lastTrackedPage.current,
+      document.referrer,
+      window.location.origin,
+    );
+    if (pageView) window.gtag?.('event', 'page_view', pageView);
+    lastTrackedPage.current = page;
   }, [consentReady, enabled, publicPath, trackingEnabled]);
 
   useEffect(() => {

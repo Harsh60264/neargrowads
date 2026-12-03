@@ -244,7 +244,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     return () => { active = false; };
   }, [isCmsPreview]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pageByPath = {
       '/': 'home',
       '/services': 'services',
