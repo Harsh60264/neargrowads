@@ -14,6 +14,7 @@ import {
 import type { ServicePackage } from '../../data/serviceCatalogue';
 import type { SiteContent } from '../../data/siteContent';
 import type { WebsiteService } from '../../data/websiteServices';
+import { getLeadTracking } from '../../data/leadTracking';
 import { trackSuccessfulLeadSubmission } from '../../data/marketingAnalytics';
 import { isSafePublicDestination } from '../../data/publicLinks';
 import './ChatbotWidget.css';
@@ -261,6 +262,7 @@ export function ChatbotWidget({ siteContent, siteContentLoaded, blogPosts, onNav
           message: lead.message,
           consent: true,
           preferredContactMethod: 'phone',
+          ...getLeadTracking(window.location.pathname, window.location.search),
           sourcePage: 'NEO Chatbot',
         }),
       });

@@ -24,6 +24,26 @@ export const CONFIGURED_SEO_REDIRECTS: ConfiguredSeoRedirect[] = [
     statusCode: 301,
   },
   {
+    source: '/how-to-run-google-meta-ads-guide',
+    destination: 'https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide',
+    statusCode: 301,
+  },
+  {
+    source: '/google-ads-boost',
+    destination: 'https://www.neargrowads.com/services/google-ads',
+    statusCode: 301,
+  },
+  {
+    source: '/gmb-optimization',
+    destination: 'https://www.neargrowads.com/services/google-business-profile',
+    statusCode: 301,
+  },
+  {
+    source: '/gmb-services-across-india',
+    destination: 'https://www.neargrowads.com/services/google-business-profile',
+    statusCode: 301,
+  },
+  {
     source: '/:path*',
     destination: 'https://www.neargrowads.com/:path*',
     statusCode: 308,

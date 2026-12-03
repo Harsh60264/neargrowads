@@ -133,6 +133,21 @@ Apply `supabase/migrations/20261021130000_create_site_content_cms.sql` to enable
 
 Apply `supabase/migrations/20261021170000_create_site_media_storage_bucket.sql` to provision the public-read `site-media` bucket used by Page Content Manager uploads. Upload signing and verification require the server-side admin session and section permissions. The browser receives a short-lived URL scoped to one random object path, never a service-role credential. The bucket allows JPG, PNG, WebP, MP4, and WebM files up to 100 MB (images are limited to 15 MB by the server). Uploaded assets are immutable and replacements use new object names so existing published pages remain intact until the new draft is published.
 
+### First-touch lead attribution
+
+`supabase/migrations/20261214120000_add_first_touch_lead_attribution.sql` adds nullable `TEXT` columns for `first_landing_page` and `referrer_domain` without rewriting existing leads, then requests a PostgREST schema reload. The application must not be deployed until the migration is verified. Run `supabase/tests/first_touch_lead_attribution.test.sql` only against a fresh, verified, network-isolated Supabase-compatible restore; it rejects production and non-socket connections. The migration runner performs a read-only target/schema preflight by default. Its `-Apply` path requires a fresh full-restore backup manifest, exact project and migration SHA-256 confirmations, an unchanged lead count, a single-transaction migration, and post-migration schema verification:
+
+```powershell
+pwsh -NoProfile -File .\scripts\apply-production-first-touch-lead-attribution-migration.ps1 `
+  -ProjectRef 'axbjzmdokfoftzfgwiql' `
+  -BackupEvidencePath '<verified backup-evidence.json>' `
+  -Apply `
+  -ConfirmedProjectRef 'axbjzmdokfoftzfgwiql' `
+  -ConfirmedMigrationSha256 '4E9DAFCEE4054342D20A6509C433D5097726CD3B39CE101E232A6FEFFCA2A3C5'
+```
+
+The migration does not add or modify lead records. Keep backup archives and evidence outside the repository; never expose or copy the database password.
+
 The Page Content Manager's Images & Media, Animations & Effects, and Primary Owner-only Themes settings are stored in the existing `site_content_cms` JSON draft/published columns. The Themes tab assigns the original Light and Dark appearances independently for the public website and Admin CMS; no additional database migration is needed. Save theme assignments as a draft and publish them through the existing CMS workflow after applying the site content migration.
 
 The Primary Owner can create independent Co-Owner, Super Admin, and Custom Admin Auth identities in Settings. New identities receive a randomly generated, 24-hour temporary password by branded email by default; CMS actions are backend-blocked until that one-time setup session changes the password. Existing Auth identities are never assigned a new password and use the existing email-verification/recovery flow. Custom permissions remain enforced by the CMS backend. The service-role key must remain server-side; never expose it through a `VITE_` variable or send it to the browser.

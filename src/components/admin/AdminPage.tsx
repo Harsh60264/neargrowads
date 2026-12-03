@@ -5,6 +5,7 @@ import type { DeliveryTeamOverview } from './AdminDeliveryTeam';
 import { retryAfterSeconds } from './deliveryTeamApi';
 import type { SiteContent } from '../../data/siteContent';
 import { canAccessSeoManagement } from './seoManagementModel';
+import { classifyLeadAttribution } from '../../data/leadTracking';
 import './adminResponsive.css';
 import {
   ArrowLeft,
@@ -77,6 +78,11 @@ interface AdminLead {
   preferredContactMethod?: string;
   notificationStatus?: 'pending' | 'not_configured' | 'delivered' | 'failed';
   sourcePage: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  firstLandingPage?: string;
+  referrerDomain?: string;
   createdAt: string;
   location?: CustomerLocation;
   status: LeadStatus;
@@ -1567,6 +1573,14 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             <div className="mt-5 rounded-2xl bg-[#F5F7F4] p-4">
               <p className="text-xs font-semibold text-[#617064]">Message</p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#465349]">{selectedLead.message}</p>
+            </div>
+            <div className="mt-4 rounded-2xl border border-[#DCE4DC] bg-[#FAFBF9] p-4">
+              <p className="text-xs font-semibold text-[#617064]">Attribution · {classifyLeadAttribution(selectedLead)}</p>
+              <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-[#819084]">First landing page</dt><dd className="break-all">{selectedLead.firstLandingPage || 'Not recorded'}</dd></div>
+                <div><dt className="text-xs text-[#819084]">Referring domain</dt><dd className="break-all">{selectedLead.referrerDomain || 'Not recorded'}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-xs text-[#819084]">First-touch campaign</dt><dd className="break-all">{[selectedLead.utmSource, selectedLead.utmMedium, selectedLead.utmCampaign].filter(Boolean).join(' · ') || 'Not recorded'}</dd></div>
+              </dl>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4DC] bg-[#FAFBF9] px-4 py-3">
               <p className="text-xs text-[#465349]" role="status">

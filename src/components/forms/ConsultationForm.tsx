@@ -30,6 +30,8 @@ export interface LeadSubmissionPayload {
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
+  firstLandingPage?: string;
+  referrerDomain?: string;
   location?: CustomerLocation;
   _hpTrap?: string; // honeypot
 }
@@ -80,6 +82,8 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
     utmSource?: string;
     utmMedium?: string;
     utmCampaign?: string;
+    firstLandingPage?: string;
+    referrerDomain?: string;
   }>({
     sourcePage: typeof window !== 'undefined' ? window.location.pathname : '/',
   });

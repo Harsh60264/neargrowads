@@ -37,6 +37,7 @@ import { validateCustomerLocation, type CustomerLocation } from './src/data/cust
 import {
   getGtmNoscriptRedirectLocation,
 } from './src/data/marketingAnalytics';
+import { normalizeFirstLandingPage, normalizeReferrerDomain } from './src/data/leadTracking';
 import { withOptionalCustomerLocation } from './server/optionalCustomerLocation.ts';
 import { readCustomerLocation, withCustomerLocation } from './server/customerLocationSerialization.ts';
 import {
@@ -279,6 +280,8 @@ interface StoredLead {
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
+  firstLandingPage?: string;
+  referrerDomain?: string;
   createdAt: string;
   updatedAt?: string;
   location?: CustomerLocation;
@@ -5656,6 +5659,8 @@ function fromSupabaseLead(row: Record<string, unknown>): StoredLead {
     utmSource: row.utm_source ? String(row.utm_source) : undefined,
     utmMedium: row.utm_medium ? String(row.utm_medium) : undefined,
     utmCampaign: row.utm_campaign ? String(row.utm_campaign) : undefined,
+    firstLandingPage: normalizeFirstLandingPage(row.first_landing_page),
+    referrerDomain: normalizeReferrerDomain(row.referrer_domain),
     createdAt: String(row.created_at),
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
     ...(location ? { location } : {}),
@@ -5766,6 +5771,8 @@ async function saveLeadToSupabase(lead: StoredLead): Promise<void> {
       utm_source: lead.utmSource,
       utm_medium: lead.utmMedium,
       utm_campaign: lead.utmCampaign,
+      first_landing_page: lead.firstLandingPage,
+      referrer_domain: lead.referrerDomain,
       status: lead.status,
     }, lead.location)),
   });
@@ -5810,6 +5817,8 @@ function isSameLeadSubmission(existing: StoredLead, submitted: StoredLead): bool
     existing.utmSource === submitted.utmSource &&
     existing.utmMedium === submitted.utmMedium &&
     existing.utmCampaign === submitted.utmCampaign &&
+    existing.firstLandingPage === submitted.firstLandingPage &&
+    existing.referrerDomain === submitted.referrerDomain &&
     JSON.stringify(existing.location) === JSON.stringify(submitted.location);
 }
 
@@ -16765,6 +16774,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         utmSource,
         utmMedium,
         utmCampaign,
+        firstLandingPage: rawFirstLandingPage,
+        referrerDomain: rawReferrerDomain,
         location: rawLocation,
         _hpTrap,
       } = req.body;
@@ -16784,6 +16795,18 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       }
       if (consent !== true) {
         res.status(400).json({ success: false, message: 'Consent is required before submitting an enquiry.' });
+        return;
+      }
+      const firstLandingPage = normalizeFirstLandingPage(rawFirstLandingPage);
+      if (rawFirstLandingPage !== undefined && rawFirstLandingPage !== null &&
+        rawFirstLandingPage !== '' && !firstLandingPage) {
+        res.status(400).json({ success: false, message: 'The first landing page attribution is invalid.' });
+        return;
+      }
+      const referrerDomain = normalizeReferrerDomain(rawReferrerDomain);
+      if (rawReferrerDomain !== undefined && rawReferrerDomain !== null &&
+        rawReferrerDomain !== '' && !referrerDomain) {
+        res.status(400).json({ success: false, message: 'The referring domain attribution is invalid.' });
         return;
       }
 
@@ -16844,6 +16867,8 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         utmSource: utmSource ? String(utmSource).slice(0, 80) : undefined,
         utmMedium: utmMedium ? String(utmMedium).slice(0, 80) : undefined,
         utmCampaign: utmCampaign ? String(utmCampaign).slice(0, 80) : undefined,
+        firstLandingPage,
+        referrerDomain,
         createdAt: new Date().toISOString(),
         status: 'new',
         ...(location ? { location } : {}),

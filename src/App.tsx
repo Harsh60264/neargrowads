@@ -166,7 +166,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   }, [currentPath]);
 
   useEffect(() => {
-    captureFirstTouchCampaign(window.location.search);
+    captureFirstTouchCampaign(window.location.search, window.location.pathname, document.referrer);
   }, []);
 
   useLayoutEffect(() => {

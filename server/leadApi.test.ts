@@ -107,11 +107,15 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
   const server = await startLocalServer('test');
   try {
     const submissionId = randomUUID();
-    const payload = validLead(submissionId);
-    const submit = () => fetch(`${server.baseUrl}/api/leads`, {
+    const payload = {
+      ...validLead(submissionId),
+      firstLandingPage: '/services/google-ads/',
+      referrerDomain: 'Example.com.',
+    };
+    const submit = (body: typeof payload = payload) => fetch(`${server.baseUrl}/api/leads`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     });
 
     const firstResponse = await submit();
@@ -127,7 +131,11 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
     assert.equal(firstResult.leadId, submissionId);
     assert.equal(firstResult.notificationStatus, 'not_configured');
 
-    const retryResponse = await submit();
+    const retryResponse = await submit({
+      ...payload,
+      firstLandingPage: '/services/google-ads',
+      referrerDomain: 'example.com',
+    });
     assert.equal(retryResponse.status, 200);
     const retryResult = await retryResponse.json() as {
       success: boolean;
@@ -139,6 +147,13 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
     assert.equal(retryResult.saved, true);
     assert.equal(retryResult.duplicate, true);
     assert.equal(retryResult.leadId, submissionId);
+
+    const conflictingAttributionResponse = await fetch(`${server.baseUrl}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, firstLandingPage: '/services/local-seo' }),
+    });
+    assert.equal(conflictingAttributionResponse.status, 409);
 
     const conflictingResponse = await fetch(`${server.baseUrl}/api/leads`, {
       method: 'POST',
@@ -153,6 +168,24 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
       body: JSON.stringify({ ...validLead(randomUUID()), consent: false }),
     });
     assert.equal(noConsentResponse.status, 400);
+
+    const invalidLandingPageResponse = await fetch(`${server.baseUrl}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...validLead(randomUUID()),
+        firstLandingPage: '/get-started?token=private',
+      }),
+    });
+    assert.equal(invalidLandingPageResponse.status, 400);
+
+    const honeypotResponse = await fetch(`${server.baseUrl}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...validLead(randomUUID()), _hpTrap: 'bot' }),
+    });
+    assert.equal(honeypotResponse.status, 200);
+    assert.deepEqual(await honeypotResponse.json(), { success: true, leadId: 'hp-discard' });
   } finally {
     await server.stop();
   }
