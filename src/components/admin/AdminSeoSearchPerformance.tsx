@@ -12,6 +12,14 @@ import type {
   SeoAnalyticsSnapshot,
   SeoLeadCountsSnapshot,
 } from '../../../shared/seoAnalytics';
+import { AdminSeoGrowthIntelligence } from './AdminSeoGrowthIntelligence';
+
+interface PageMetadata {
+  path: string;
+  title: string;
+  description: string;
+  canonical: string;
+}
 
 interface IntegrationStatuses {
   searchConsole: IntegrationStatus;
@@ -33,6 +41,7 @@ const RANGE_OPTIONS: Array<{ value: SeoAnalyticsPreset; label: string }> = [
   { value: '28d', label: 'Last 28 days' },
   { value: '90d', label: 'Last 90 days' },
   { value: '6m', label: 'Last 6 months' },
+  { value: '12m', label: 'Last 12 months' },
   { value: 'custom', label: 'Custom range' },
 ];
 
@@ -168,12 +177,25 @@ function ownedPageUrl(value: string): string | undefined {
   }
 }
 
+function inspectionStatusLabel(inspection?: SearchConsoleIndexingSnapshot['inspections'][number]): string {
+  if (!inspection) return 'Awaiting inspection (not unindexed)';
+  if (inspection.error) return 'Unknown or unavailable';
+  const coverage = inspection.coverageState?.toLowerCase() || '';
+  if (coverage.includes('redirect')) return 'Redirected';
+  if (inspection.googleCanonical && inspection.userCanonical &&
+    inspection.googleCanonical !== inspection.userCanonical) return 'Canonical mismatch';
+  if (coverage.includes('discovered') && coverage.includes('not indexed')) return 'Discovered, not indexed';
+  if (coverage.includes('crawled') && coverage.includes('not indexed')) return 'Crawled, not indexed';
+  if (coverage.includes('indexed')) return 'Indexed status reported';
+  return inspection.indexingState || inspection.coverageState || 'Unknown or unavailable';
+}
+
 function SearchMetricTable({ title, rows, labelName }: { title: string; rows: SearchEntity[]; labelName?: string }) {
   return (
     <article className="min-w-0 rounded-xl border border-[#304135] bg-[#101713] p-3">
       <h4 className="text-xs font-semibold text-[#D7E3D9]">{title}</h4>
       {rows.length === 0 ? <p className="mt-2 text-[10px] text-[#819087]">No rows returned for this period.</p> : (
-        <div className="mt-2 max-w-full overflow-x-auto">
+        <div className="mt-2 max-h-80 max-w-full overflow-auto">
           <table className="w-full min-w-[610px] text-left text-[10px]">
             <thead className="text-[#819087]">
               <tr><th className="px-2 py-2">{labelName || 'Query / landing page'}</th><th className="px-2 py-2">Clicks</th><th className="px-2 py-2">Impressions</th><th className="px-2 py-2">CTR</th><th className="px-2 py-2">Avg. position</th><th className="px-2 py-2">Clicks vs prior</th></tr>
@@ -221,6 +243,39 @@ function AnalyticsTable({ title, rows }: { title: string; rows: AnalyticsEntity[
           </table>
         </div>
       )}
+    </article>
+  );
+}
+
+function AnalyticsEventTable({ events }: { events: NonNullable<AnalyticsReport['ctaEvents']> | null }) {
+  const labels: Record<string, string> = {
+    whatsapp_click: 'WhatsApp clicks',
+    phone_click: 'Phone clicks',
+    email_click: 'Email clicks',
+    consultation_click: 'Consultation clicks',
+    quote_request: 'Quote requests (CTA clicks)',
+    service_enquiry: 'Service-enquiry events',
+  };
+  return (
+    <article className="min-w-0 rounded-xl border border-[#304135] bg-[#101713] p-3">
+      <h4 className="text-xs font-semibold text-[#D7E3D9]">GA4 interaction events · clicks are not submitted enquiries</h4>
+      {events === null ? (
+        <p className="mt-2 text-[10px] text-[#819087]">The event report is unavailable for this request.</p>
+      ) : (
+        <div className="mt-2 max-w-full overflow-x-auto">
+          <table className="w-full min-w-[400px] text-left text-[10px]">
+            <thead className="text-[#819087]"><tr><th className="px-2 py-2">Event</th><th className="px-2 py-2">Current</th><th className="px-2 py-2">Previous</th></tr></thead>
+            <tbody>{events.map((event) => (
+              <tr key={event.eventName} className="border-t border-[#304135]">
+                <td className="px-2 py-2 text-[#D7E3D9]">{labels[event.eventName] || event.eventName}</td>
+                <td className="px-2 py-2">{formatNumber(event.count)}</td>
+                <td className="px-2 py-2">{formatNumber(event.previousCount)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-[9px] leading-4 text-[#819087]">The service-enquiry event may accompany a successful submission and is not added to CTA totals. Only `generate_lead` is the current post-success event; CRM counts remain separate.</p>
     </article>
   );
 }
@@ -304,7 +359,7 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
         {report.status.state === 'connected' && report.dataAvailable ? (
           <>
             <p className="mt-3 text-[10px] leading-4 text-[#819087]">Source: Search Console API · {report.startDate} through {report.endDate} · compared with {report.previousStartDate} through {report.previousEndDate}. Query rows may be omitted or truncated by Google.</p>
-            <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-4">
+            <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-3">
               {metricCard('Organic clicks', formatNumber(report.totals?.clicks), delta(report.totals?.clicks, report.previousTotals?.clicks))}
               {metricCard('Impressions', formatNumber(report.totals?.impressions), delta(report.totals?.impressions, report.previousTotals?.impressions))}
               {metricCard('Average CTR', report.totals ? `${formatNumber(report.totals.ctr * 100, 2)}%` : 'Unavailable', 'Search Console aggregate CTR')}
@@ -364,7 +419,7 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h4 className="text-xs font-semibold text-[#D7E3D9]">Search Console sitemap and index status</h4>
-                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only sitemap submission and URL Inspection data for every URL in the current sitemap plus selected historical recovery candidates. Google’s last crawl can lag current production responses. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
+                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only Search Console sitemap submission details plus the live canonical sitemap. URL Inspection is capped at 25 URLs per check; uninspected URLs are not presumed unindexed. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
                   {indexing && <p className="mt-1 text-[10px] text-[#819087]">Property: {indexing.property} · checked {dateTime(indexing.checkedAt)}</p>}
                 </div>
                 <button type="button" onClick={() => void loadIndexing()} disabled={loadingIndexing || report.status.state !== 'connected'} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#405648] px-3 text-[10px] font-semibold text-[#D7E3D9] disabled:opacity-50">
@@ -389,16 +444,22 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
                         : <p className="mt-1 text-[10px] text-amber-200">Search Console returned no submitted sitemap for this property. The public sitemap endpoint can still be available.</p>}
                   </section>
                   <section>
-                    <h5 className="text-[10px] font-semibold text-[#D7E3D9]">URL Inspection · {indexing.inspections.length} URLs requested</h5>
+                    <h5 className="text-[10px] font-semibold text-[#D7E3D9]">Canonical sitemap URLs · {indexing.publicSitemapUrls.length} listed · {indexing.inspections.length} inspected · {indexing.urlsAwaitingInspection.length} awaiting</h5>
+                    {indexing.publicSitemapError && <p className="mt-1 text-[10px] text-amber-200">Public sitemap unavailable: {indexing.publicSitemapError}</p>}
+                    {!indexing.publicSitemapError && indexing.publicSitemapUrls.length === 0 && <p className="mt-1 text-[10px] text-amber-200">The public sitemap was available but contained no valid canonical URLs.</p>}
                     <div className="mt-1 max-h-96 space-y-2 overflow-y-auto">
-                      {indexing.inspections.map((inspection) => {
-                        const canonicalMismatch = inspection.googleCanonical && inspection.userCanonical &&
+                      {indexing.publicSitemapUrls.map((url) => {
+                        const inspection = indexing.inspections.find((item) => item.url === url);
+                        const canonicalMismatch = inspection?.googleCanonical && inspection.userCanonical &&
                           inspection.googleCanonical !== inspection.userCanonical;
                         return (
-                          <article key={inspection.url} className="rounded-lg border border-[#304135] p-2 text-[10px]">
-                            <p className="break-all text-[#D7E3D9]">{inspection.url}</p>
-                            {inspection.error
-                              ? <p className="mt-1 text-amber-200">{inspection.error}</p>
+                          <article key={url} className="rounded-lg border border-[#304135] p-2 text-[10px]">
+                            <p className="break-all text-[#D7E3D9]">{url}</p>
+                            <p className="mt-1 text-[#A9B8AD]">{inspectionStatusLabel(inspection)}</p>
+                            {!inspection
+                              ? null
+                              : inspection.error
+                                ? <p className="mt-1 text-amber-200">{inspection.error}</p>
                               : <>
                                 <p className="mt-1 text-[#A9B8AD]">{inspection.indexingState || 'Index state unavailable'} · {inspection.coverageState || 'Coverage unavailable'}</p>
                                 <p className="mt-1 text-[#819087]">Robots {inspection.robotsTxtState || 'unavailable'} · fetch {inspection.pageFetchState || 'unavailable'} · last crawl {dateTime(inspection.lastCrawlTime)}</p>
@@ -448,6 +509,9 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
               {metricCard('CTA click events', formatNumber(report.ctaClickEvents), delta(report.ctaClickEvents, report.previousCtaClickEvents))}
               {metricCard('generate_lead events', formatNumber(report.generateLeadEvents), `Key events: ${formatNumber(report.generateLeadKeyEvents)} · organic events: ${formatNumber(report.organicGenerateLeadEvents)}`)}
             </div>
+            <div className="mt-3">
+              <AnalyticsEventTable events={report.ctaEvents} />
+            </div>
             <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-2">
               <TrendChart title="GA4 sessions by date" data={report.daily} valueKey="sessions" color="#67D8B7" />
               <TrendChart title="GA4 Organic Search sessions by date" data={report.daily} valueKey="organicSessions" color="#A4F2CE" />
@@ -456,6 +520,7 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
             <div className="mt-3 grid min-w-0 gap-3">
               <AnalyticsTable title="Traffic acquisition channels · GA4 session default channel group" rows={report.channels} />
               <AnalyticsTable title="Landing pages · GA4" rows={report.landingPages} />
+              <AnalyticsTable title="Organic Search landing pages · GA4 filter" rows={report.organicLandingPages} />
             </div>
             <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-2">
               <AnalyticsTable title="Device categories · GA4" rows={report.devices} />
@@ -502,13 +567,15 @@ function LeadDatabaseComparison({
         {metricCard('generate_lead events · GA4', analyticsAvailable ? formatNumber(report.generateLeadEvents) : 'Unavailable', 'Reported by the GA4 Data API; zero is distinct from an unavailable report.')}
         {metricCard('Organic generate_lead events · GA4', analyticsAvailable ? formatNumber(report.organicGenerateLeadEvents) : 'Unavailable', 'GA4 session channel attribution only; not joined to CRM records.')}
         {metricCard('generate_lead key events · GA4', analyticsAvailable ? formatNumber(report.generateLeadKeyEvents) : 'Unavailable', 'Configure as a key event in GA4 Admin if not already marked.')}
+        {metricCard('Qualified CRM leads', 'Unavailable', 'The existing aggregate CRM report does not expose a verified qualification status; this is not zero.')}
+        {metricCard('Confirmed client conversions', 'Unavailable', 'No verified client-conversion status is present in the current reporting model.')}
       </div>
       {leadCounts?.storage === 'memory' && <p className="mt-2 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-[10px] leading-4 text-amber-100">This server is using process-local lead storage. The count is incomplete and must not be interpreted as the Leads Database total.</p>}
     </article>
   );
 }
 
-export function AdminSeoSearchPerformance() {
+export function AdminSeoSearchPerformance({ pageMetadata }: { pageMetadata: PageMetadata[] }) {
   const defaultDates = useMemo(getDefaultDates, []);
   const [range, setRange] = useState<SeoAnalyticsPreset>('28d');
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate);
@@ -683,6 +750,9 @@ export function AdminSeoSearchPerformance() {
       {snapshot ? (
         <>
           <SearchConsolePanel report={snapshot.searchConsole} />
+          {snapshot.searchConsole.status.state === 'connected' && (
+            <AdminSeoGrowthIntelligence snapshot={snapshot} pageMetadata={pageMetadata} />
+          )}
           <Ga4Panel report={snapshot.analytics} />
           <LeadDatabaseComparison
             report={snapshot.analytics}

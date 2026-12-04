@@ -5,6 +5,7 @@ import type { ManagedBlogPost } from '../../data/blogApi';
 import { blogAuthorDisplayName } from '../../data/blogData';
 import type { CaseStudy } from '../../data/caseStudiesData';
 import type { WebsiteService } from '../../data/websiteServices';
+import { SERVICES } from '../../data/servicesData';
 import { publicServicePackagePath, type ServicePackage } from '../../data/serviceCatalogue';
 import {
   analyzeSitemapPages,
@@ -288,19 +289,24 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
       status: 'code-managed',
     }));
 
-    (inventory?.services ?? []).forEach((service) => rows.push({
-      name: service.title,
-      path: `/services/${service.slug}`,
-      title: titleFromService(service),
-      description: service.shortDescription,
-      canonical: `${baseOrigin}/services/${service.slug}`,
-      openGraphTitle: titleFromService(service),
-      openGraphDescription: service.shortDescription,
-      socialImage: 'Default brand image',
-      source: 'Published Services CMS + application code',
-      updatedAt: 'Not supplied by the service record',
-      status: 'published',
-    }));
+    (inventory?.services ?? []).forEach((service) => {
+      const staticService = SERVICES.find((item) => item.slug === service.slug);
+      const title = staticService?.seoTitle || titleFromService(service);
+      const description = staticService?.seoDescription || service.shortDescription;
+      rows.push({
+        name: service.title,
+        path: `/services/${service.slug}`,
+        title,
+        description,
+        canonical: `${baseOrigin}/services/${service.slug}`,
+        openGraphTitle: title,
+        openGraphDescription: description,
+        socialImage: 'Default brand image',
+        source: 'Published Services CMS + application code',
+        updatedAt: 'Not supplied by the service record',
+        status: 'published',
+      });
+    });
 
     (inventory?.blogs ?? []).filter((post) => post.status === 'published').forEach((post) => {
       const title = post.metaTitle?.trim() || post.title;
@@ -810,7 +816,7 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
 
       {activeTab === 'search' && (
         <div className="space-y-4">
-          <AdminSeoSearchPerformance />
+          <AdminSeoSearchPerformance pageMetadata={pageRows} />
           <article className={panel}>
             <h3 className="text-sm font-bold">Secure Google account setup</h3>
             <ol className="mt-2 list-decimal space-y-2 pl-5 text-xs leading-5 text-[#A9B8AD]">

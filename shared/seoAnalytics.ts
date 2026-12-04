@@ -1,4 +1,4 @@
-export type SeoAnalyticsPreset = '7d' | '28d' | '90d' | '6m' | 'custom';
+export type SeoAnalyticsPreset = '7d' | '28d' | '90d' | '6m' | '12m' | 'custom';
 
 export interface SeoAnalyticsDateRanges {
   preset: SeoAnalyticsPreset;
@@ -34,6 +34,56 @@ export interface SearchOpportunity extends SearchMetric {
   query: string;
   page: string;
   opportunities: string[];
+}
+
+export type SearchIntent =
+  | 'informational'
+  | 'commercial-investigation'
+  | 'transactional'
+  | 'navigational'
+  | 'unknown';
+
+export interface SearchConsoleQueryFilters {
+  country?: string;
+  device?: string;
+  page?: string;
+  query?: string;
+}
+
+export interface SearchConsoleQueryPageRow extends SearchMetric {
+  query: string;
+  page: string;
+  country: string;
+  device: string;
+  previousMetrics: SearchMetric | null;
+  clicksChangePercent: number | null;
+  impressionsChangePercent: number | null;
+  searchIntent: SearchIntent;
+  isBranded: boolean;
+  relevantService: string | null;
+  ctrCohortCtr: number | null;
+  ctrCohortRows: number;
+  potentialCannibalization: boolean;
+  opportunities: string[];
+}
+
+export interface SearchConsoleQueryPageReport {
+  ranges: SeoAnalyticsDateRanges;
+  fetchedAt: string;
+  filters: SearchConsoleQueryFilters;
+  thresholds: {
+    minimumImpressions: number;
+    ctrBelowCohortPercent: number;
+  };
+  dataAvailable: boolean;
+  totals: SearchMetric | null;
+  previousTotals: SearchMetric | null;
+  topQueries: SearchEntity[];
+  topPages: SearchEntity[];
+  rows: SearchConsoleQueryPageRow[];
+  rowLimit: number;
+  rowLimitReached: boolean;
+  limitations: string[];
 }
 
 export interface SearchConsoleReport {
@@ -86,6 +136,11 @@ export interface SearchConsoleIndexingSnapshot {
   sitemapState: 'available' | 'unavailable';
   sitemaps: SearchConsoleSitemap[];
   sitemapError?: string;
+  publicSitemapState: 'available' | 'unavailable';
+  publicSitemapError?: string;
+  publicSitemapUrls: string[];
+  inspectionLimit: number;
+  urlsAwaitingInspection: string[];
   inspections: SearchConsoleUrlInspection[];
 }
 
@@ -114,6 +169,12 @@ export interface AnalyticsEntity {
   sessionsChangePercent?: number | null;
 }
 
+export interface AnalyticsCtaEvent {
+  eventName: string;
+  count: number;
+  previousCount: number | null;
+}
+
 export interface AnalyticsReport {
   status: IntegrationStatus;
   dataAvailable: boolean;
@@ -127,6 +188,7 @@ export interface AnalyticsReport {
   previousOrganicSessions: number | null;
   ctaClickEvents: number | null;
   previousCtaClickEvents: number | null;
+  ctaEvents: AnalyticsCtaEvent[] | null;
   generateLeadEvents: number | null;
   generateLeadKeyEvents: number | null;
   organicGenerateLeadEvents: number | null;
@@ -134,6 +196,7 @@ export interface AnalyticsReport {
   daily: Array<{ date: string; sessions: number; organicSessions: number; generateLeadEvents: number }>;
   channels: AnalyticsEntity[];
   landingPages: AnalyticsEntity[];
+  organicLandingPages: AnalyticsEntity[];
   devices: AnalyticsEntity[];
   countries: AnalyticsEntity[];
   limitations: string[];

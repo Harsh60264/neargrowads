@@ -14065,6 +14065,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.get('/api/admin/seo-analytics/status', googleSeoAnalyticsHandlers.status);
   app.get('/api/admin/seo-analytics/report', googleSeoAnalyticsHandlers.report);
   app.get('/api/admin/seo-analytics/indexing', googleSeoAnalyticsHandlers.indexing);
+  app.post('/api/admin/seo-analytics/query-pages', googleSeoAnalyticsHandlers.queryPages);
   app.post('/api/admin/seo-analytics/check-urls', createSeoHistoricalUrlCheckHandler({ requireOwner }));
   app.get('/api/admin/seo-analytics/lead-counts', createSeoLeadCountHandler({
     requireOwner,

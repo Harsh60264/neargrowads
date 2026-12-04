@@ -2,6 +2,7 @@ import { JWT } from 'google-auth-library';
 import type { Request, Response as ExpressResponse } from 'express';
 import type {
   AnalyticsEntity,
+  AnalyticsCtaEvent,
   AnalyticsMetric,
   AnalyticsReport,
   IntegrationStatus,
@@ -9,6 +10,9 @@ import type {
   SearchConsoleIndexingSnapshot,
   SearchConsoleSitemap,
   SearchConsoleUrlInspection,
+  SearchConsoleQueryFilters,
+  SearchConsoleQueryPageReport,
+  SearchConsoleQueryPageRow,
   SearchEntity,
   SearchMetric,
   SearchOpportunity,
@@ -27,41 +31,15 @@ const ANALYTICS_ENDPOINT = 'https://analyticsdata.googleapis.com/v1beta/properti
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const INDEXING_CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CUSTOM_RANGE_DAYS = 400;
-const SEARCH_CONSOLE_INDEXING_PATHS = [
-  '/',
-  '/services',
-  '/about',
-  '/catalogue',
-  '/work',
-  '/get-started',
-  '/partners/localdrop',
-  '/services/google-ads',
-  '/services/google-business-profile',
-  '/services/local-seo',
-  '/services/website-development',
-  '/services/social-media-marketing',
-  '/services/seo-content-marketing',
-  '/services/ai-automation',
-  '/services/marketing-consultation',
-  '/blog',
-  '/contact',
-  '/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
-  '/blog/google-business-profile-optimization-for-local-growth',
-  '/blog/google-business-profile-optimization-guide',
-  '/blog/local-seo-vs-google-ads-guide',
-  '/blog/mobile-website-conversion-mistakes',
-  '/blog/practical-ai-automation-for-small-business',
-  '/blog/how-to-run-google-meta-ads-guide',
-  '/catalogue/google-maps-optimization-sprint',
-  '/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
-  '/gmb-audit',
-  '/store',
-  '/gmb-optimization',
-  '/gmb-optimization-bihar',
-  '/gmb-services-across-india',
-  '/google-ads-boost',
-  '/how-to-run-google-meta-ads-guide',
-] as const;
+const PUBLIC_SITEMAP_URL = 'https://www.neargrowads.com/sitemap.xml';
+const SITEMAP_XML_MAX_BYTES = 1_000_000;
+const SITEMAP_URL_LIMIT = 1_000;
+const URL_INSPECTION_LIMIT = 25;
+const QUERY_PAGE_ROW_LIMIT = 2_000;
+const QUERY_PAGE_CACHE_MAX_ENTRIES = 60;
+const SEARCH_COHORT_MIN_ROWS = 5;
+const SEARCH_COHORT_MIN_IMPRESSIONS = 100;
+const SEARCH_CTA_REPORT_EVENTS = [...MARKETING_CTA_CLICK_EVENTS, 'service_enquiry'] as const;
 
 interface GoogleServiceConfig {
   email: string;
@@ -153,10 +131,17 @@ interface IndexingCacheEntry {
   snapshot: SearchConsoleIndexingSnapshot;
 }
 
+interface QueryPageCacheEntry {
+  expiresAt: number;
+  report: SearchConsoleQueryPageReport;
+}
+
 const reportCache = new Map<string, CacheEntry>();
 const inFlightReports = new Map<string, Promise<SeoAnalyticsSnapshot>>();
 const indexingCache = new Map<string, IndexingCacheEntry>();
 const inFlightIndexing = new Map<string, Promise<SearchConsoleIndexingSnapshot>>();
+const queryPageCache = new Map<string, QueryPageCacheEntry>();
+const inFlightQueryPages = new Map<string, Promise<SearchConsoleQueryPageReport>>();
 const lastSuccessfulSync: { searchConsole: string | null; analytics: string | null } = {
   searchConsole: null,
   analytics: null,
@@ -210,7 +195,7 @@ export function resolveSeoAnalyticsDateRanges(
   endValue?: unknown,
   now = new Date(),
 ): SeoAnalyticsDateRanges {
-  const presets: SeoAnalyticsPreset[] = ['7d', '28d', '90d', '6m', 'custom'];
+  const presets: SeoAnalyticsPreset[] = ['7d', '28d', '90d', '6m', '12m', 'custom'];
   if (presetValue !== undefined && (typeof presetValue !== 'string' || !presets.includes(presetValue as SeoAnalyticsPreset))) {
     throw new GoogleSeoAnalyticsError('Search Console', 400, 'Choose a supported reporting period.');
   }
@@ -236,8 +221,8 @@ export function resolveSeoAnalyticsDateRanges(
     if (dayCount(startDate, endDate) > MAX_CUSTOM_RANGE_DAYS) {
       throw new GoogleSeoAnalyticsError('Search Console', 400, `Custom ranges are limited to ${MAX_CUSTOM_RANGE_DAYS} days.`);
     }
-  } else if (preset === '6m') {
-    startDate = formatUtcDate(subtractCalendarMonths(latestDate, 6));
+  } else if (preset === '6m' || preset === '12m') {
+    startDate = formatUtcDate(subtractCalendarMonths(latestDate, preset === '6m' ? 6 : 12));
   } else {
     const days = preset === '7d' ? 7 : preset === '90d' ? 90 : 28;
     startDate = formatUtcDate(addDays(latestDate, -(days - 1)));
@@ -521,14 +506,20 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
   property: string,
   token: string,
   fetcher: typeof fetch,
+  publicSitemapFetcher: typeof fetch,
 ): Promise<SearchConsoleIndexingSnapshot> {
   const sitemapUrl = `${SEARCH_CONSOLE_ENDPOINT}/${encodeURIComponent(property)}/sitemaps`;
-  const [sitemapResult, inspections] = await Promise.all([
+  const [sitemapResult, publicSitemapResult] = await Promise.all([
     getGoogleJson<SearchConsoleSitemapPayload>(sitemapUrl, token, 'Search Console', fetcher)
       .then((payload) => ({ sitemaps: mapSitemaps(payload) }))
       .catch((error: unknown) => ({ sitemapError: sanitizeIndexingError(error) })),
-    Promise.all(SEARCH_CONSOLE_INDEXING_PATHS.map(async (path) => {
-      const url = `https://www.neargrowads.com${path}`;
+    getPublicSitemapUrls(publicSitemapFetcher),
+  ]);
+  const inspections: SearchConsoleUrlInspection[] = [];
+  const inspectedUrls = publicSitemapResult.urls.slice(0, URL_INSPECTION_LIMIT);
+  for (let index = 0; index < inspectedUrls.length; index += 5) {
+    const batch = inspectedUrls.slice(index, index + 5);
+    inspections.push(...await Promise.all(batch.map(async (url) => {
       try {
         const payload = await postGoogleJson<SearchConsoleInspectionPayload>(
           SEARCH_CONSOLE_INDEXING_ENDPOINT,
@@ -552,8 +543,8 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
           error: sanitizeIndexingError(error),
         } satisfies SearchConsoleUrlInspection;
       }
-    })),
-  ]);
+    })));
+  }
   const sitemapError = 'sitemapError' in sitemapResult ? sitemapResult.sitemapError : undefined;
   return {
     checkedAt: new Date().toISOString(),
@@ -561,13 +552,86 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
     sitemapState: sitemapError ? 'unavailable' : 'available',
     sitemaps: 'sitemaps' in sitemapResult ? sitemapResult.sitemaps : [],
     ...(sitemapError ? { sitemapError } : {}),
+    publicSitemapState: publicSitemapResult.error ? 'unavailable' : 'available',
+    ...(publicSitemapResult.error ? { publicSitemapError: publicSitemapResult.error } : {}),
+    publicSitemapUrls: publicSitemapResult.urls,
+    inspectionLimit: URL_INSPECTION_LIMIT,
+    urlsAwaitingInspection: publicSitemapResult.urls.slice(URL_INSPECTION_LIMIT),
     inspections,
   };
+}
+
+function decodeXmlText(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+    if (code[0] === '#') {
+      const number = code[1]?.toLowerCase() === 'x'
+        ? Number.parseInt(code.slice(2), 16)
+        : Number.parseInt(code.slice(1), 10);
+      return Number.isSafeInteger(number) && number >= 0 && number <= 0x10ffff
+        ? String.fromCodePoint(number)
+        : entity;
+    }
+    return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity;
+  });
+}
+
+function canonicalPublicSitemapUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    if (url.origin !== 'https://www.neargrowads.com' || url.username || url.password || url.search || url.hash) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+async function getPublicSitemapUrls(fetcher: typeof fetch): Promise<{ urls: string[]; error?: string }> {
+  const seenSitemaps = new Set<string>();
+  const urls = new Set<string>();
+  const loadSitemap = async (sitemapUrl: string): Promise<void> => {
+    if (seenSitemaps.has(sitemapUrl)) return;
+    if (seenSitemaps.size >= 10) throw new Error('The public sitemap index exceeds the 10-file safety limit.');
+    seenSitemaps.add(sitemapUrl);
+    const response = await fetcher(sitemapUrl, {
+      headers: { Accept: 'application/xml,text/xml;q=0.9,*/*;q=0.1' },
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`The public sitemap request failed (HTTP ${response.status}).`);
+    const xml = await response.text();
+    if (xml.length > SITEMAP_XML_MAX_BYTES) throw new Error('The public sitemap exceeds the 1 MB safety limit.');
+    const locations = [...xml.matchAll(/<loc\b[^>]*>([\s\S]*?)<\/loc>/gi)]
+      .map((match) => decodeXmlText(match[1].trim()));
+    if (!locations.length) throw new Error('The public sitemap contains no location entries.');
+    if (/<sitemapindex\b/i.test(xml)) {
+      for (const location of locations) {
+        const child = canonicalPublicSitemapUrl(location);
+        if (child) await loadSitemap(child);
+      }
+      return;
+    }
+    for (const location of locations) {
+      const url = canonicalPublicSitemapUrl(location);
+      if (url) urls.add(url);
+      if (urls.size > SITEMAP_URL_LIMIT) {
+        throw new Error(`The public sitemap exceeds the ${SITEMAP_URL_LIMIT}-URL safety limit.`);
+      }
+    }
+  };
+  try {
+    await loadSitemap(PUBLIC_SITEMAP_URL);
+    return { urls: [...urls] };
+  } catch (error) {
+    return {
+      urls: [...urls],
+      error: error instanceof Error ? error.message : 'The public sitemap could not be read.',
+    };
+  }
 }
 
 export async function getGoogleSearchConsoleIndexingSnapshot(options: {
   env?: NodeJS.ProcessEnv;
   fetcher?: typeof fetch;
+  publicSitemapFetcher?: typeof fetch;
   tokenProvider?: (serviceAccount: GoogleServiceConfig) => Promise<string>;
   bypassCache?: boolean;
 } = {}): Promise<SearchConsoleIndexingSnapshot> {
@@ -591,9 +655,10 @@ export async function getGoogleSearchConsoleIndexingSnapshot(options: {
   }
 
   const fetcher = options.fetcher ?? fetch;
+  const publicSitemapFetcher = options.publicSitemapFetcher ?? fetch;
   const tokenProvider = options.tokenProvider ?? getGoogleAccessToken;
   const snapshotPromise = tokenProvider(config.serviceAccount)
-    .then((token) => loadGoogleSearchConsoleIndexingSnapshot(key, token, fetcher))
+    .then((token) => loadGoogleSearchConsoleIndexingSnapshot(key, token, fetcher, publicSitemapFetcher))
     .then((snapshot) => {
       if (snapshot.sitemapState === 'available' || snapshot.inspections.some((inspection) => !inspection.error)) {
         indexingCache.set(key, { expiresAt: Date.now() + INDEXING_CACHE_TTL_MS, snapshot });
@@ -638,6 +703,7 @@ async function querySearchConsole(
   dimensions: string[],
   rowLimit: number,
   fetcher: typeof fetch,
+  filters: Array<{ dimension: string; operator: 'equals' | 'contains'; expression: string }> = [],
 ): Promise<ApiRow[]> {
   const url = `${SEARCH_CONSOLE_ENDPOINT}/${encodeURIComponent(property)}/searchAnalytics/query`;
   const payload = await postGoogleJson<SearchConsolePayload>(url, {
@@ -646,6 +712,7 @@ async function querySearchConsole(
     dimensions,
     type: 'web',
     rowLimit,
+    ...(filters.length ? { dimensionFilterGroups: [{ filters }] } : {}),
   }, token, 'Search Console', fetcher);
   return searchRows(payload);
 }
@@ -661,7 +728,7 @@ function aggregateSearchEntities(
 ): SearchEntity[] {
   const currentByKey = new Map(rows.map((row) => [String(row.keys?.[keyIndex] ?? ''), row]));
   const previousByKey = new Map(previousRows.map((row) => [String(row.keys?.[keyIndex] ?? ''), metricFromSearchRow(row)]));
-  const labels = new Set([...currentByKey.keys(), ...previousByKey.keys()]);
+  const labels = new Set(currentByKey.keys());
   return [...labels].flatMap((label) => {
     const row = currentByKey.get(label);
     label = label.trim();
@@ -708,6 +775,48 @@ function normalizeSearchPageRows(rows: ApiRow[]): ApiRow[] {
     impressions: value.impressions,
     ctr: value.impressions ? value.clicks / value.impressions : 0,
     position: value.impressions ? value.weightedPosition / value.impressions : 0,
+  }));
+}
+
+function normalizeSearchQueryPageRows(rows: ApiRow[]): ApiRow[] {
+  const grouped = new Map<string, {
+    query: string;
+    page: string;
+    country: string;
+    device: string;
+    clicks: number;
+    impressions: number;
+    weightedPosition: number;
+  }>();
+  for (const row of rows) {
+    const [rawQuery, rawPage, rawCountry, rawDevice] = row.keys ?? [];
+    const query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+    const page = canonicalSearchPage(rawPage);
+    const country = typeof rawCountry === 'string' ? rawCountry.toLowerCase() : '';
+    const device = typeof rawDevice === 'string' ? rawDevice.toUpperCase() : '';
+    if (!query || !page || !country || !device) continue;
+    const key = `${query}\u0000${page}\u0000${country}\u0000${device}`;
+    const metrics = metricFromSearchRow(row);
+    const current = grouped.get(key) ?? {
+      query,
+      page,
+      country,
+      device,
+      clicks: 0,
+      impressions: 0,
+      weightedPosition: 0,
+    };
+    current.clicks += metrics.clicks;
+    current.impressions += metrics.impressions;
+    current.weightedPosition += metrics.averagePosition * metrics.impressions;
+    grouped.set(key, current);
+  }
+  return [...grouped.values()].map((item) => ({
+    keys: [item.query, item.page, item.country, item.device],
+    clicks: item.clicks,
+    impressions: item.impressions,
+    ctr: item.impressions ? item.clicks / item.impressions : 0,
+    position: item.impressions ? item.weightedPosition / item.impressions : 0,
   }));
 }
 
@@ -831,7 +940,7 @@ async function collectSearchConsole(
       .filter((page) => page.clicksChangePercent !== null && page.clicksChangePercent < 0)
       .sort((a, b) => (a.clicksChangePercent ?? 0) - (b.clicksChangePercent ?? 0))
       .slice(0, 50),
-    countries: aggregateSearchEntities(countryRows, 0).slice(0, 25),
+    countries: aggregateSearchEntities(countryRows, 0).slice(0, 250),
     devices: aggregateSearchEntities(deviceRows, 0).slice(0, 10),
     opportunities: analyzeSearchOpportunities(opportunityRows, avgCtr),
     historicalPages: aggregateSearchEntities(previousPageRows, 0)
@@ -844,6 +953,347 @@ async function collectSearchConsole(
       'The API reports average position, not a fixed rank for every user or location.',
     ],
   };
+}
+
+function validateQueryPageFilters(value: unknown): SearchConsoleQueryFilters {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'Search filters must be an object.');
+  }
+  const input = value as Record<string, unknown>;
+  const allowedKeys = new Set(['country', 'device', 'page', 'query']);
+  if (Object.keys(input).some((key) => !allowedKeys.has(key)) ||
+    Object.values(input).some((entry) => entry !== undefined && typeof entry !== 'string')) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'Search filters contain an unsupported field or value.');
+  }
+  const filters: SearchConsoleQueryFilters = {};
+  const country = typeof input.country === 'string' ? input.country.trim().toLowerCase() : '';
+  if (country) {
+    if (!/^[a-z]{3}$/.test(country)) {
+      throw new GoogleSeoAnalyticsError('Search Console', 400, 'Choose a valid three-letter Search Console country code.');
+    }
+    filters.country = country;
+  }
+  const device = typeof input.device === 'string' ? input.device.trim().toUpperCase() : '';
+  if (device) {
+    if (!['DESKTOP', 'MOBILE', 'TABLET'].includes(device)) {
+      throw new GoogleSeoAnalyticsError('Search Console', 400, 'Choose a supported device category.');
+    }
+    filters.device = device;
+  }
+  const pageInput = typeof input.page === 'string' ? input.page.trim() : '';
+  if (pageInput) {
+    const page = canonicalSearchPage(pageInput);
+    if (!page) throw new GoogleSeoAnalyticsError('Search Console', 400, 'Page filters must use a NearGrow Ads URL.');
+    filters.page = page;
+  }
+  const query = typeof input.query === 'string' ? input.query.trim() : '';
+  if (query) {
+    if (query.length > 128 || /[\u0000-\u001f\u007f]/.test(query)) {
+      throw new GoogleSeoAnalyticsError('Search Console', 400, 'Query filters must be 128 characters or fewer and contain no control characters.');
+    }
+    filters.query = query;
+  }
+  return filters;
+}
+
+function validateOpportunityThresholds(value: { minimumImpressions?: unknown; ctrBelowCohortPercent?: unknown } = {}) {
+  const raw = value as Record<string, unknown>;
+  if (Object.keys(raw).some((key) => !['minimumImpressions', 'ctrBelowCohortPercent'].includes(key)) ||
+    Object.values(raw).some((entry) => entry !== undefined && typeof entry !== 'string' && typeof entry !== 'number')) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'Opportunity thresholds contain an unsupported field or value.');
+  }
+  const parseInput = (input: unknown, fallback: number) => {
+    if (input === undefined) return fallback;
+    if (typeof input !== 'string' && typeof input !== 'number') return Number.NaN;
+    return Number(input);
+  };
+  const minimumImpressions = parseInput(value.minimumImpressions, 10);
+  const ctrBelowCohortPercent = parseInput(value.ctrBelowCohortPercent, 75);
+  if (!Number.isSafeInteger(minimumImpressions) || minimumImpressions < 1 || minimumImpressions > 10_000) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'Minimum impressions must be an integer from 1 to 10,000.');
+  }
+  if (!Number.isFinite(ctrBelowCohortPercent) || ctrBelowCohortPercent < 25 || ctrBelowCohortPercent > 100) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'CTR comparison threshold must be from 25 to 100 percent.');
+  }
+  return { minimumImpressions, ctrBelowCohortPercent };
+}
+
+const INTENT_TRANSACTIONAL = /\b(book|contact|hire|request|quote|buy|sign\s?up|schedule|order)\b/i;
+const INTENT_COMMERCIAL = /\b(agency|agencies|service|services|management|company|companies|consultant|consultation|provider|pricing|price|cost|near me|best|top|vs|versus|compare|comparison)\b/i;
+const INTENT_INFORMATIONAL = /\b(what|how|why|when|where|guide|checklist|examples|tips|meaning|define|learn)\b/i;
+const SEARCH_BRAND = /\b(near\s*grow(?:\s*ads)?|neargrow(?:ads)?)\b/i;
+
+export function classifySearchIntent(query: string): SearchConsoleQueryPageRow['searchIntent'] {
+  if (SEARCH_BRAND.test(query)) return 'navigational';
+  if (INTENT_TRANSACTIONAL.test(query)) return 'transactional';
+  if (INTENT_COMMERCIAL.test(query)) return 'commercial-investigation';
+  if (INTENT_INFORMATIONAL.test(query)) return 'informational';
+  return 'unknown';
+}
+
+export function isNearGrowBrandedQuery(query: string): boolean {
+  return SEARCH_BRAND.test(query);
+}
+
+function serviceForQueryOrPage(query: string, page: string): string | null {
+  const path = new URL(page).pathname.toLowerCase();
+  const byPath: Array<[string, string]> = [
+    ['/services/google-business-profile', 'Google Business Profile'],
+    ['/services/local-seo', 'Local SEO'],
+    ['/services/google-ads', 'Google Ads'],
+    ['/services/social-media-marketing', 'Social Media Marketing'],
+    ['/services/website-development', 'Website Development'],
+    ['/services/seo-content-marketing', 'SEO and Content Marketing'],
+    ['/services/ai-automation', 'AI Automation'],
+    ['/services/marketing-consultation', 'Marketing Consultation'],
+  ];
+  const routeMatch = byPath.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
+  if (routeMatch) return routeMatch[1];
+  const text = query.toLowerCase();
+  const byQuery: Array<[RegExp, string]> = [
+    [/\b(google business profile|gmb)\b/, 'Google Business Profile'],
+    [/\b(local seo|local search)\b/, 'Local SEO'],
+    [/\bgoogle ads\b/, 'Google Ads'],
+    [/\b(social media|instagram|facebook|linkedin)\b/, 'Social Media Marketing'],
+    [/\b(website|web development|web design)\b/, 'Website Development'],
+    [/\b(seo|content marketing)\b/, 'SEO and Content Marketing'],
+    [/\b(ai automation|business automation)\b/, 'AI Automation'],
+    [/\b(digital marketing|marketing consultant|marketing consultation)\b/, 'Marketing Consultation'],
+  ];
+  return byQuery.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+}
+
+function queryPageType(page: string): 'service' | 'blog' | 'other' {
+  const path = new URL(page).pathname;
+  return path.startsWith('/services/') ? 'service' : path.startsWith('/blog/') ? 'blog' : 'other';
+}
+
+function positionBucket(position: number): string {
+  if (position <= 3) return '1-3';
+  if (position <= 10) return '4-10';
+  if (position <= 20) return '11-20';
+  return '21+';
+}
+
+function aggregateCanonicalPages(rows: ApiRow[], previousRows: ApiRow[]): SearchEntity[] {
+  return aggregateSearchEntities(
+    normalizeSearchPageRows(rows),
+    0,
+    normalizeSearchPageRows(previousRows),
+  ).slice(0, 1_000);
+}
+
+function buildQueryPageRows(
+  currentRows: ApiRow[],
+  previousRows: ApiRow[],
+  thresholds: { minimumImpressions: number; ctrBelowCohortPercent: number },
+): SearchConsoleQueryPageRow[] {
+  const previousByKey = new Map<string, SearchMetric>();
+  const normalizedCurrentRows = normalizeSearchQueryPageRows(currentRows);
+  for (const row of normalizeSearchQueryPageRows(previousRows)) {
+    const [query, rawPage, country, device] = row.keys ?? [];
+    const page = canonicalSearchPage(rawPage);
+    if (typeof query === 'string' && page) {
+      previousByKey.set(`${query}\u0000${page}\u0000${String(country ?? '').toLowerCase()}\u0000${String(device ?? '').toUpperCase()}`, metricFromSearchRow(row));
+    }
+  }
+  const rows = normalizedCurrentRows.flatMap((row) => {
+    const [rawQuery, rawPage, rawCountry, rawDevice] = row.keys ?? [];
+    const query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+    const page = canonicalSearchPage(rawPage);
+    const country = typeof rawCountry === 'string' ? rawCountry.toLowerCase() : '';
+    const device = typeof rawDevice === 'string' ? rawDevice.toUpperCase() : '';
+    if (!query || !page || !country || !device) return [];
+    const metrics = metricFromSearchRow(row);
+    const previousMetrics = previousByKey.get(`${query}\u0000${page}\u0000${country}\u0000${device}`) ?? null;
+    return [{
+      query,
+      page,
+      country,
+      device,
+      ...metrics,
+      previousMetrics,
+      clicksChangePercent: previousMetrics ? percentChange(metrics.clicks, previousMetrics.clicks) : null,
+      impressionsChangePercent: previousMetrics ? percentChange(metrics.impressions, previousMetrics.impressions) : null,
+      searchIntent: classifySearchIntent(query),
+      isBranded: isNearGrowBrandedQuery(query),
+      relevantService: serviceForQueryOrPage(query, page),
+      ctrCohortCtr: null,
+      ctrCohortRows: 0,
+      potentialCannibalization: false,
+      opportunities: [],
+    } satisfies SearchConsoleQueryPageRow];
+  });
+
+  const cohorts = new Map<string, { rows: number; clicks: number; impressions: number }>();
+  for (const row of rows) {
+    const key = `${row.device}:${positionBucket(row.averagePosition)}`;
+    const cohort = cohorts.get(key) ?? { rows: 0, clicks: 0, impressions: 0 };
+    cohort.rows += 1;
+    cohort.clicks += row.clicks;
+    cohort.impressions += row.impressions;
+    cohorts.set(key, cohort);
+  }
+
+  const possibleDuplicates = new Set<string>();
+  const byQueryAndPageType = new Map<string, SearchConsoleQueryPageRow[]>();
+  for (const row of rows) {
+    const pageType = queryPageType(row.page);
+    if (pageType === 'other') continue;
+    const key = `${row.query.toLowerCase()}\u0000${row.country}\u0000${row.device}\u0000${pageType}`;
+    const matches = byQueryAndPageType.get(key) ?? [];
+    matches.push(row);
+    byQueryAndPageType.set(key, matches);
+  }
+  for (const matchingRows of byQueryAndPageType.values()) {
+    const meaningful = matchingRows.filter((row) => row.impressions >= thresholds.minimumImpressions);
+    if (meaningful.length < 2) continue;
+    const positions = meaningful.map((row) => row.averagePosition);
+    if (Math.max(...positions) - Math.min(...positions) > 5) continue;
+    meaningful.forEach((row) => possibleDuplicates.add(`${row.query}\u0000${row.page}\u0000${row.country}\u0000${row.device}`));
+  }
+
+  return rows.map((row) => {
+    const cohort = cohorts.get(`${row.device}:${positionBucket(row.averagePosition)}`);
+    const hasCohort = Boolean(cohort && cohort.rows >= SEARCH_COHORT_MIN_ROWS &&
+      cohort.impressions >= SEARCH_COHORT_MIN_IMPRESSIONS);
+    const ctrCohortCtr = hasCohort ? (cohort!.clicks / cohort!.impressions) : null;
+    const identity = `${row.query}\u0000${row.page}\u0000${row.country}\u0000${row.device}`;
+    const potentialCannibalization = possibleDuplicates.has(identity);
+    const opportunities: string[] = [];
+    if (row.impressions >= thresholds.minimumImpressions && row.clicks === 0) {
+      opportunities.push('Impressions with zero clicks in the selected range.');
+    }
+    if (row.impressions >= thresholds.minimumImpressions && ctrCohortCtr !== null &&
+      row.ctr < ctrCohortCtr * (thresholds.ctrBelowCohortPercent / 100)) {
+      opportunities.push(`CTR is below ${thresholds.ctrBelowCohortPercent}% of the returned ${row.device.toLowerCase()} / ${positionBucket(row.averagePosition)} position cohort.`);
+    }
+    if (['commercial-investigation', 'transactional'].includes(row.searchIntent) &&
+      row.averagePosition >= 4 && row.averagePosition <= 20) {
+      opportunities.push('Commercial-intent heuristic with average position between 4 and 20; review the existing relevant service page.');
+    }
+    if (row.averagePosition >= 11 && row.averagePosition <= 15 && row.impressions >= thresholds.minimumImpressions) {
+      opportunities.push('Average position is approaching first-page visibility; review page relevance and internal links.');
+    }
+    if (row.averagePosition > 10 && row.impressions >= thresholds.minimumImpressions &&
+      ['commercial-investigation', 'transactional'].includes(row.searchIntent)) {
+      opportunities.push('Relevant commercial-intent heuristic is currently outside the first page.');
+    }
+    if (row.previousMetrics) {
+      if (row.impressionsChangePercent !== null && row.impressionsChangePercent >= 20) {
+        opportunities.push('Impressions increased by at least 20% versus the matched previous-period row.');
+      } else if (row.impressionsChangePercent !== null && row.impressionsChangePercent <= -20) {
+        opportunities.push('Impressions decreased by at least 20% versus the matched previous-period row.');
+      }
+      if (row.clicksChangePercent !== null && row.clicksChangePercent >= 20) {
+        opportunities.push('Clicks increased by at least 20% versus the matched previous-period row.');
+      } else if (row.clicksChangePercent !== null && row.clicksChangePercent <= -20) {
+        opportunities.push('Clicks decreased by at least 20% versus the matched previous-period row.');
+      }
+    }
+    if (potentialCannibalization) {
+      opportunities.push('Multiple pages of the same type share this query with similar average positions; review manually, as this is not proof of harmful cannibalization.');
+    }
+    return {
+      ...row,
+      ctrCohortCtr,
+      ctrCohortRows: hasCohort ? cohort!.rows : 0,
+      potentialCannibalization,
+      opportunities,
+    };
+  });
+}
+
+export async function getGoogleSearchConsoleQueryPageReport(
+  ranges: SeoAnalyticsDateRanges,
+  inputFilters: unknown,
+  inputThresholds: { minimumImpressions?: unknown; ctrBelowCohortPercent?: unknown } = {},
+  options: {
+    env?: NodeJS.ProcessEnv;
+    fetcher?: typeof fetch;
+    tokenProvider?: (serviceAccount: GoogleServiceConfig) => Promise<string>;
+    bypassCache?: boolean;
+  } = {},
+): Promise<SearchConsoleQueryPageReport> {
+  const filters = validateQueryPageFilters(inputFilters);
+  const thresholds = validateOpportunityThresholds(inputThresholds);
+  const config = readGoogleSeoConfig(options.env ?? process.env);
+  if (config.searchConsolePropertyError) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, config.searchConsolePropertyError);
+  }
+  if (!config.searchConsoleProperty) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'The Search Console property is not configured.');
+  }
+  if (!config.serviceAccount) {
+    throw new GoogleSeoAnalyticsError('Google authentication', null, 'Server-side Google service-account credentials are not configured.');
+  }
+  const cacheKey = JSON.stringify([config.searchConsoleProperty, ranges, filters, thresholds]);
+  const cached = queryPageCache.get(cacheKey);
+  if (!options.bypassCache && cached && cached.expiresAt > Date.now()) return cached.report;
+  if (!options.bypassCache) {
+    const inFlight = inFlightQueryPages.get(cacheKey);
+    if (inFlight) return inFlight;
+  }
+
+  const property = config.searchConsoleProperty;
+  const fetcher = options.fetcher ?? fetch;
+  const tokenProvider = options.tokenProvider ?? getGoogleAccessToken;
+  const dimensionFilters: Array<{ dimension: string; operator: 'equals' | 'contains'; expression: string }> = [];
+  if (filters.country) dimensionFilters.push({ dimension: 'country', operator: 'equals', expression: filters.country });
+  if (filters.device) dimensionFilters.push({ dimension: 'device', operator: 'equals', expression: filters.device });
+  if (filters.page) dimensionFilters.push({ dimension: 'page', operator: 'equals', expression: filters.page });
+  if (filters.query) dimensionFilters.push({ dimension: 'query', operator: 'contains', expression: filters.query });
+
+  const reportPromise = tokenProvider(config.serviceAccount)
+    .then(async (token) => {
+      const previousRange = { startDate: ranges.previousStartDate, endDate: ranges.previousEndDate };
+      const [currentTotals, previousTotals, currentQueries, previousQueries, currentPages, previousPages, currentRows, previousRows] =
+        await Promise.all([
+          querySearchConsole(property, token, ranges, [], 1, fetcher, dimensionFilters),
+          querySearchConsole(property, token, previousRange, [], 1, fetcher, dimensionFilters),
+          querySearchConsole(property, token, ranges, ['query'], 1_000, fetcher, dimensionFilters),
+          querySearchConsole(property, token, previousRange, ['query'], 1_000, fetcher, dimensionFilters),
+          querySearchConsole(property, token, ranges, ['page'], 1_000, fetcher, dimensionFilters),
+          querySearchConsole(property, token, previousRange, ['page'], 1_000, fetcher, dimensionFilters),
+          querySearchConsole(property, token, ranges, ['query', 'page', 'country', 'device'], QUERY_PAGE_ROW_LIMIT, fetcher, dimensionFilters),
+          querySearchConsole(property, token, previousRange, ['query', 'page', 'country', 'device'], QUERY_PAGE_ROW_LIMIT, fetcher, dimensionFilters),
+        ]);
+      const rows = buildQueryPageRows(currentRows, previousRows, thresholds);
+      const report: SearchConsoleQueryPageReport = {
+        ranges,
+        fetchedAt: new Date().toISOString(),
+        filters,
+        thresholds,
+        dataAvailable: Boolean(currentTotals.length || currentRows.length),
+        totals: aggregateSearchMetrics(currentTotals),
+        previousTotals: aggregateSearchMetrics(previousTotals),
+        topQueries: aggregateSearchEntities(currentQueries, 0, previousQueries).slice(0, 1_000),
+        topPages: aggregateCanonicalPages(currentPages, previousPages),
+        rows,
+        rowLimit: QUERY_PAGE_ROW_LIMIT,
+        rowLimitReached: currentRows.length >= QUERY_PAGE_ROW_LIMIT,
+        limitations: [
+          `The query/page/country/device report is capped at ${QUERY_PAGE_ROW_LIMIT} returned rows; matching additional rows may be omitted.`,
+          'Search Console anonymizes some low-volume queries. Query, page, and country totals may not sum to property totals.',
+          'Period comparisons require an exact query/page/country/device row in both periods; unmatched rows are not presented as zero.',
+          'CTR comparisons use only this report’s device and average-position cohort when it has at least five rows and 100 impressions. This is a relative review signal, not a universal benchmark.',
+          'Intent, brand, service association, and potential cannibalization are deterministic heuristics. Review them before acting.',
+        ],
+      };
+      if (queryPageCache.size >= QUERY_PAGE_CACHE_MAX_ENTRIES) {
+        const oldestKey = queryPageCache.keys().next().value;
+        if (oldestKey) queryPageCache.delete(oldestKey);
+      }
+      queryPageCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, report });
+      return report;
+    });
+  if (options.bypassCache) return reportPromise;
+  inFlightQueryPages.set(cacheKey, reportPromise);
+  try {
+    return await reportPromise;
+  } finally {
+    if (inFlightQueryPages.get(cacheKey) === reportPromise) inFlightQueryPages.delete(cacheKey);
+  }
 }
 
 function analyticsRows(table: AnalyticsTable | undefined): AnalyticsRow[] {
@@ -922,6 +1372,23 @@ function sumMetric(table: AnalyticsTable, dimensionName: string, value: string, 
   return rows.length ? rows.reduce((total, row) => total + metricValue(table, row, metric), 0) : 0;
 }
 
+function aggregateCtaEvents(table: AnalyticsTable): AnalyticsCtaEvent[] {
+  const counts = new Map<string, { current: number; previous: number }>();
+  for (const eventName of SEARCH_CTA_REPORT_EVENTS) counts.set(eventName, { current: 0, previous: 0 });
+  for (const row of analyticsRows(table)) {
+    const eventName = dimensionValue(table, row, 'eventName');
+    const current = counts.get(eventName);
+    if (!current) continue;
+    const range = dateRangeIndex(table, row) === 1 ? 'previous' : 'current';
+    current[range] += metricValue(table, row, 'eventCount');
+  }
+  return [...counts].map(([eventName, value]) => ({
+    eventName,
+    count: value.current,
+    previousCount: value.previous,
+  }));
+}
+
 function buildAnalyticsDaily(
   sessionsTable: AnalyticsTable,
   leadsTable: AnalyticsTable,
@@ -998,6 +1465,16 @@ async function collectAnalytics(
     analyticsRequest(ranges, ['date', 'sessionDefaultChannelGroup'], ['sessions', 'activeUsers', 'engagedSessions'], { limit: 2_000 }),
     analyticsRequest(ranges, ['sessionDefaultChannelGroup'], ['sessions', 'activeUsers', 'engagedSessions', 'keyEvents'], { limit: 100, orderByMetric: 'sessions' }),
     analyticsRequest(ranges, ['landingPagePlusQueryString'], ['sessions', 'activeUsers', 'keyEvents'], { limit: 100, orderByMetric: 'sessions' }),
+    analyticsRequest(ranges, ['landingPagePlusQueryString'], ['sessions', 'activeUsers', 'engagedSessions', 'keyEvents'], {
+      limit: 100,
+      orderByMetric: 'sessions',
+      dimensionFilter: {
+        filter: {
+          fieldName: 'sessionDefaultChannelGroup',
+          stringFilter: { matchType: 'EXACT', value: 'Organic Search' },
+        },
+      },
+    }),
     analyticsRequest(ranges, ['deviceCategory'], ['sessions', 'activeUsers'], { limit: 10, orderByMetric: 'sessions' }),
     analyticsRequest(ranges, ['country'], ['sessions', 'activeUsers'], { limit: 100, orderByMetric: 'sessions' }),
     analyticsRequest(ranges, ['date', 'sessionDefaultChannelGroup', 'eventName'], ['eventCount', 'keyEvents'], {
@@ -1009,13 +1486,13 @@ async function collectAnalytics(
         },
       },
     }),
-    analyticsRequest(ranges, ['eventName'], ['eventCount'], {
-      limit: MARKETING_CTA_CLICK_EVENTS.length,
+    analyticsRequest(ranges, ['eventName', 'dateRange'], ['eventCount'], {
+      limit: SEARCH_CTA_REPORT_EVENTS.length * 2,
       dimensionFilter: {
         filter: {
           fieldName: 'eventName',
           inListFilter: {
-            values: [...MARKETING_CTA_CLICK_EVENTS],
+            values: [...SEARCH_CTA_REPORT_EVENTS],
             caseSensitive: true,
           },
         },
@@ -1023,14 +1500,15 @@ async function collectAnalytics(
     }),
   ];
   const batches = await Promise.all([
-    queryAnalytics(propertyId, token, requests.slice(0, 4), fetcher),
-    queryAnalytics(propertyId, token, requests.slice(4), fetcher),
+    queryAnalytics(propertyId, token, requests.slice(0, 5), fetcher),
+    queryAnalytics(propertyId, token, requests.slice(5), fetcher),
   ]);
-  const [totalsTable, dailyTable, channelsTable, landingTable, deviceTable, countryTable, leadsTable, ctaClicksTable] =
+  const [totalsTable, dailyTable, channelsTable, landingTable, organicLandingTable, deviceTable, countryTable, leadsTable, ctaClicksTable] =
     [...batches[0], ...batches[1]];
   const totals = summarizeAnalyticsTotals(totalsTable);
   const channels = aggregateAnalyticsEntities(channelsTable, 'sessionDefaultChannelGroup');
   const landingPages = aggregateAnalyticsEntities(landingTable, 'landingPagePlusQueryString');
+  const organicLandingPages = aggregateAnalyticsEntities(organicLandingTable, 'landingPagePlusQueryString');
   const devices = aggregateAnalyticsEntities(deviceTable, 'deviceCategory');
   const countries = aggregateAnalyticsEntities(countryTable, 'country');
   const leadRows = analyticsRows(leadsTable);
@@ -1047,7 +1525,10 @@ async function collectAnalytics(
   const organic = channels.find((channel) => channel.label === 'Organic Search');
   const currentLeadRows = leadsForRange(0);
   const ctaClicksForRange = (rangeIndex: number) => analyticsRows(ctaClicksTable)
-    .filter((row) => dateRangeIndex(ctaClicksTable, row) === rangeIndex)
+    .filter((row) =>
+      dateRangeIndex(ctaClicksTable, row) === rangeIndex &&
+      MARKETING_CTA_CLICK_EVENTS.some((eventName) => eventName === dimensionValue(ctaClicksTable, row, 'eventName')),
+    )
     .reduce((sum, row) => sum + metricValue(ctaClicksTable, row, 'eventCount'), 0);
 
   return {
@@ -1065,6 +1546,7 @@ async function collectAnalytics(
     previousOrganicSessions: organic?.previousSessions ?? (channels.length ? 0 : null),
     ctaClickEvents: ctaClicksForRange(0),
     previousCtaClickEvents: ctaClicksForRange(1),
+    ctaEvents: aggregateCtaEvents(ctaClicksTable),
     generateLeadEvents: currentLeadRows.length
       ? currentLeadRows.reduce((sum, row) => sum + metricValue(leadsTable, row, 'eventCount'), 0)
       : 0,
@@ -1074,6 +1556,7 @@ async function collectAnalytics(
     daily: buildAnalyticsDaily(dailyTable, leadsTable),
     channels,
     landingPages,
+    organicLandingPages,
     devices,
     countries,
     limitations: [
@@ -1140,6 +1623,7 @@ function failedAnalytics(
     previousOrganicSessions: null,
     ctaClickEvents: null,
     previousCtaClickEvents: null,
+    ctaEvents: null,
     generateLeadEvents: null,
     generateLeadKeyEvents: null,
     organicGenerateLeadEvents: null,
@@ -1147,6 +1631,7 @@ function failedAnalytics(
     daily: [],
     channels: [],
     landingPages: [],
+    organicLandingPages: [],
     devices: [],
     countries: [],
     limitations: ['No live GA4 results are available for this request.'],
@@ -1183,6 +1668,7 @@ function disconnectedAnalytics(ranges: SeoAnalyticsDateRanges, config: GoogleSeo
     previousOrganicSessions: null,
     ctaClickEvents: null,
     previousCtaClickEvents: null,
+    ctaEvents: null,
     generateLeadEvents: null,
     generateLeadKeyEvents: null,
     organicGenerateLeadEvents: null,
@@ -1190,6 +1676,7 @@ function disconnectedAnalytics(ranges: SeoAnalyticsDateRanges, config: GoogleSeo
     daily: [],
     channels: [],
     landingPages: [],
+    organicLandingPages: [],
     devices: [],
     countries: [],
     limitations: ['No GA4 Data API request has succeeded for the configured property.'],
@@ -1294,10 +1781,16 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
   getStatus?: () => ReturnType<typeof getGoogleSeoIntegrationStatus>;
   getSnapshot?: (ranges: SeoAnalyticsDateRanges) => Promise<SeoAnalyticsSnapshot>;
   getIndexingSnapshot?: () => Promise<SearchConsoleIndexingSnapshot>;
+  getQueryPageReport?: (
+    ranges: SeoAnalyticsDateRanges,
+    filters: unknown,
+    thresholds: { minimumImpressions?: unknown; ctrBelowCohortPercent?: unknown },
+  ) => Promise<SearchConsoleQueryPageReport>;
 }) {
   const getStatus = dependencies.getStatus ?? getGoogleSeoIntegrationStatus;
   const getSnapshot = dependencies.getSnapshot ?? getGoogleSeoAnalyticsSnapshot;
   const getIndexingSnapshot = dependencies.getIndexingSnapshot ?? getGoogleSearchConsoleIndexingSnapshot;
+  const getQueryPageReport = dependencies.getQueryPageReport ?? getGoogleSearchConsoleQueryPageReport;
 
   return {
     status(req: Request, res: ExpressResponse): void {
@@ -1340,6 +1833,46 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
         res.status(status).json({ message });
       }
     },
+    async queryPages(req: Request, res: ExpressResponse): Promise<void> {
+      if (!dependencies.requireOwner(req, res)) return;
+      res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+      res.setHeader('Vary', 'Cookie');
+      try {
+        const body = req.body;
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          throw new GoogleSeoAnalyticsError('Search Console', 400, 'The filtered Search Console report request is invalid.');
+        }
+        const allowedKeys = new Set([
+          'range', 'startDate', 'endDate', 'country', 'device', 'page', 'query',
+          'minimumImpressions', 'ctrBelowCohortPercent',
+        ]);
+        if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
+          throw new GoogleSeoAnalyticsError('Search Console', 400, 'The filtered Search Console report contains an unsupported field.');
+        }
+        const ranges = resolveSeoAnalyticsDateRanges(
+          body.range,
+          body.startDate,
+          body.endDate,
+        );
+        const filters = {
+          country: body.country,
+          device: body.device,
+          page: body.page,
+          query: body.query,
+        };
+        const thresholds = {
+          minimumImpressions: body.minimumImpressions,
+          ctrBelowCohortPercent: body.ctrBelowCohortPercent,
+        };
+        res.json(await getQueryPageReport(ranges, filters, thresholds));
+      } catch (error) {
+        const status = error instanceof GoogleSeoAnalyticsError && error.statusCode === 400 ? 400 : 503;
+        const message = error instanceof GoogleSeoAnalyticsError && status === 400
+          ? error.message
+          : 'The filtered Search Console report could not be generated.';
+        res.status(status).json({ message });
+      }
+    },
   };
 }
 
@@ -1347,5 +1880,5 @@ export function isGoogleSeoAnalyticsOwnerAction(method: string, path: string): b
   return (method === 'GET' &&
     (path === '/seo-analytics/status' || path === '/seo-analytics/report' ||
       path === '/seo-analytics/indexing' || path === '/seo-analytics/lead-counts')) ||
-    (method === 'POST' && path === '/seo-analytics/check-urls');
+    (method === 'POST' && (path === '/seo-analytics/check-urls' || path === '/seo-analytics/query-pages'));
 }
