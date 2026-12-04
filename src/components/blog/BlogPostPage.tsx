@@ -430,8 +430,8 @@ export const BlogPostPage = ({
       </div>
 
       <header className="blog-article-hero">
-        <div className="blog-article-hero__grid">
-          <div className="min-w-0">
+        <div className={`blog-article-hero__grid${hasFeaturedImage ? '' : ' blog-article-hero__grid--text-only'}`}>
+          <div className="blog-article-hero__copy min-w-0">
             <div className="blog-article-meta">
               <span className="blog-article-category">{post.category}</span>
               <span className="inline-flex items-center gap-1.5">
@@ -462,21 +462,20 @@ export const BlogPostPage = ({
               </div>
             </div>
           </div>
+          {hasFeaturedImage && (
+            <figure className="blog-featured-frame">
+              <img
+                src={featuredImage.url}
+                alt={featuredImage.altText ?? ''}
+                fetchPriority="high"
+                className={previewEditing ? BLOG_FEATURED_IMAGE_CLASS_NAME : 'blog-featured-image'}
+                style={publicFeaturedImageStyle}
+                onError={() => setFeaturedImageFailed(true)}
+              />
+            </figure>
+          )}
         </div>
       </header>
-
-      {hasFeaturedImage && (
-        <figure className="blog-featured-frame">
-          <img
-            src={featuredImage.url}
-            alt={featuredImage.altText ?? ''}
-            fetchPriority="high"
-            className={previewEditing ? BLOG_FEATURED_IMAGE_CLASS_NAME : 'blog-featured-image'}
-            style={publicFeaturedImageStyle}
-            onError={() => setFeaturedImageFailed(true)}
-          />
-        </figure>
-      )}
 
       <div className="blog-share-toolbar" aria-label="Article sharing options">
         <button type="button" onClick={() => void copyArticleLink()} className="blog-share-button">
