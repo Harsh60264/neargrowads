@@ -142,6 +142,7 @@ export const BLOG_POSTS: BlogPost[] = [
         paragraphs: [
           'The debate between SEO and Paid Advertising is rarely an either/or choice, but rather a question of timing and cash flow reality. Google Ads rents commercial placement at the very top of search results immediately; Local SEO builds permanent organic equity that continues producing inquiries long after upfront work is completed.',
           'If your business needs inquiries within 72 hours to sustain overhead, Google Ads is the immediate answer. If your goal is to reduce your cost per acquisition over the next two years, Local SEO is non-negotiable.',
+          'Before allocating budget, compare [Local SEO](/services/local-seo) and [Google Ads](/services/google-ads) against the markets you can serve, the customer action you need, and the evidence available for your offer.',
         ],
       },
       {

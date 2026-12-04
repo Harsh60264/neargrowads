@@ -39,7 +39,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Google Search & Maps Visibility',
     heroHeadline: 'Google Business Profile Management for Eligible Locations',
     heroSubheadline:
-      'Keep profile details useful and consistent with your real business operations. Work can include an audit, approved information updates, category review, review-response guidance, and reporting for eligible locations you are authorized to manage.',
+      'Keep eligible profile details accurate and useful across Google Search and Maps. Work can include an ownership and eligibility check, profile audit, approved updates, category review, review-response guidance, and clear reporting for the locations you are authorized to manage.',
     targetAudience: [
       'Consumer brands and retailers with one or more eligible business locations',
       'Healthcare, hospitality, and professional service organizations',
@@ -47,7 +47,7 @@ export const SERVICES: ServiceItem[] = [
       'Service-area businesses serving customers at their locations',
     ],
     problemStatement:
-      'Incorrect hours, inconsistent details, incomplete service information, or unanswered customer feedback can confuse customers and make profile management harder across locations.',
+      'Incorrect hours, inconsistent details, incomplete services, or unanswered customer feedback can make a business harder to understand. The risk increases across locations when no one owns profile accuracy or review operations.',
     ourApproach: [
       'Confirm business eligibility, ownership, locations, and service areas before making changes',
       'Review profile details, categories, hours, and customer-facing information for accuracy',
@@ -71,6 +71,10 @@ export const SERVICES: ServiceItem[] = [
       {
         title: 'Available Performance Reporting',
         desc: 'A review of available profile actions and search data, interpreted in context and without ranking guarantees.',
+      },
+      {
+        title: 'Eligibility & Authorization Review',
+        desc: 'A check of profile ownership, location eligibility, service areas, and approved access before information is changed.',
       },
     ],
     toolsUsed: ['Google Business Profile Manager', 'Google Search Console', 'Canva Pro', 'Local Falcon / Grid Trackers'],
@@ -114,7 +118,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Local & Multi-Market SEO',
     heroHeadline: 'Local SEO for Businesses Serving Defined Markets',
     heroSubheadline:
-      'We review the site, service areas, local information, and customer search intent before recommending technical, content, and listing work. Each location page should help a real customer and reflect confirmed operations.',
+      'For businesses serving specific cities, regions or countries, we review technical foundations, search evidence, local information and customer questions before recommending work. The goal is useful market coverage, not duplicated pages or unverified offices.',
     targetAudience: [
       'Businesses seeking visibility in the markets and service areas they actually serve',
       'Multi-location brands coordinating useful, accurate location information',
@@ -180,7 +184,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'High-Intent Paid Acquisition',
     heroHeadline: 'Google Ads Campaign Management Built Around a Clear Goal',
     heroSubheadline:
-      'Start with the business action to measure, the audience and service area you can serve, and a landing page that answers the search. Campaign scope and media budget are agreed before launch.',
+      'Start with the customer action, the markets you can serve, the offer and the landing page. Campaign scope, account ownership, media budget and conversion definitions are agreed before launch.',
     targetAudience: [
       'B2B suppliers and manufacturers needing high-ticket inquiries',
       'Service and B2B businesses evaluating paid search for defined markets',
@@ -212,6 +216,10 @@ export const SERVICES: ServiceItem[] = [
       {
         title: 'Negative Keyword & Query Sculpting',
         desc: 'Review of search terms and agreed exclusions to reduce clearly irrelevant traffic.',
+      },
+      {
+        title: 'Qualified Enquiry Review',
+        desc: 'A process for separating platform conversions, form submissions and qualified customer outcomes without merging unrelated data sources.',
       },
     ],
     toolsUsed: ['Google Ads', 'Google Tag Manager', 'Google Analytics 4', 'Looker Studio'],
@@ -250,7 +258,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Social Strategy & Creative Direction',
     heroHeadline: 'A Consistent Social Content Plan for Your Audience',
     heroSubheadline:
-      'We organize useful content around your customers’ questions, your team’s capacity, and the platforms that fit your business. Content is planned for review; reach and engagement are not guaranteed.',
+      'Choose the platform from the audience and business objective, then organize useful content around customer questions, available expertise and a realistic publishing capacity. Reach and engagement are not guaranteed.',
     targetAudience: [
       'Boutique retail brands and consumer goods',
       'Hospitality, lifestyle, and experiential services',
@@ -258,7 +266,7 @@ export const SERVICES: ServiceItem[] = [
       'Local institutions looking to build community trust',
     ],
     problemStatement:
-      'Irregular publishing, unclear messaging, and content that does not answer audience needs can make it difficult for a business to communicate consistently across social platforms.',
+      'Irregular publishing, unclear audience choices, and content that does not answer customer questions can make a business inconsistent across social platforms. Organic and paid activity also need separate objectives and reporting.',
     ourApproach: [
       'Definition of 3–4 core content pillars matching customer questions and interests',
       'Monthly editorial calendar with clear publication cadence and copy drafts',
@@ -321,7 +329,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Performance Web Engineering',
     heroHeadline: 'Website Development Built Around Your Customers’ Next Step',
     heroSubheadline:
-      'We map the pages, information, and contact paths customers need, then implement and test the agreed experience across screen sizes. Performance depends on hosting, media, integrations, and real usage conditions.',
+      'Before implementation, we define the primary customer action, page scope, content ownership, integrations and acceptance checks. We then build and test the agreed experience across mobile and desktop conditions.',
     targetAudience: [
       'Established businesses needing to upgrade outdated legacy websites',
       'High-growth startups requiring clean, modern product or service landing pages',
@@ -354,6 +362,10 @@ export const SERVICES: ServiceItem[] = [
       {
         title: 'Lead Notification & WhatsApp Integrations',
         desc: 'Instant email delivery of new inquiries and direct one-click WhatsApp chat connection.',
+      },
+      {
+        title: 'Launch & Handover Checklist',
+        desc: 'URL, metadata, form, redirect, analytics, account access and support checks agreed before the public launch.',
       },
     ],
     toolsUsed: ['React', 'Next.js', 'Tailwind CSS', 'TypeScript', 'Vercel', 'Supabase'],
@@ -397,7 +409,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Sustainable Organic Growth',
     heroHeadline: 'Useful SEO Content Aligned With Real Search Intent',
     heroSubheadline:
-      'We connect a page to a clear audience question, verify claims, and make the next useful step easy to find. Search Console evidence guides review; rankings and traffic are not guaranteed.',
+      'We connect each page to a clear audience question, verify claims, publish through an agreed editorial review and connect useful information to the right service page. Search evidence guides review; rankings and traffic are not guaranteed.',
     targetAudience: [
       'B2B firms and specialized service providers educating prospective buyers',
       'E-commerce brands seeking organic category search visibility',
@@ -430,6 +442,10 @@ export const SERVICES: ServiceItem[] = [
       {
         title: 'Search Performance Reporting',
         desc: 'Monthly insights on keyword impressions, click trends, average ranking positions, and organic lead contributions.',
+      },
+      {
+        title: 'Editorial Governance',
+        desc: 'A clear process for approval, sources, review dates, factual updates and adding links only when they remain useful to the reader.',
       },
     ],
     toolsUsed: ['Google Search Console', 'Ahrefs', 'Surfer / Frase', 'Screaming Frog'],
@@ -468,7 +484,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Practical Business Automation',
     heroHeadline: 'Practical Automation for Repetitive Business Work',
     heroSubheadline:
-      'We identify a bounded workflow, its inputs and exceptions, and the people responsible for it before choosing automation. Each delivery includes agreed testing, safeguards, and handover; results depend on the connected systems and process.',
+      'We identify a bounded workflow, its inputs, exceptions and owners before choosing tools. Suitable examples include enquiry routing, quote triage and approved document handoffs, with human review and handover built into the scope.',
     targetAudience: [
       'Small businesses with repeatable enquiry or administration workflows',
       'Teams coordinating form enquiries across inboxes, tools, or staff',
@@ -500,6 +516,10 @@ export const SERVICES: ServiceItem[] = [
       {
         title: 'Workflow Documentation & Self-Hosting Guide',
         desc: 'A handover covering workflow operation, ownership, access, and agreed maintenance responsibilities.',
+      },
+      {
+        title: 'Approved Exception Handling',
+        desc: 'Alerts, retry boundaries and escalation points for failed, ambiguous or unexpected workflow data.',
       },
     ],
     toolsUsed: ['n8n Cloud / Self-hosted', 'Webhooks', 'REST APIs', 'Supabase / PostgreSQL', 'Google Sheets'],
@@ -538,7 +558,7 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Diagnostic Advisory',
     heroHeadline: 'A Clearer Plan for Your Marketing Decisions',
     heroSubheadline:
-      'Bring your business goal, current channels, and known constraints. We will review the available evidence, identify gaps, and outline options you can evaluate before committing to implementation.',
+      'Bring your business goal, current channels and known constraints. We review the evidence, identify missing information and document practical options before you commit to implementation.',
     targetAudience: [
       'Founders uncertain whether to prioritize Google Ads, SEO, or social media',
       'Businesses dissatisfied with previous agency experiences and lack of transparency',

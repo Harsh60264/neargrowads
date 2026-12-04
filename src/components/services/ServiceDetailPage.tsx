@@ -303,7 +303,7 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#3EA259] uppercase tracking-wider">
               <span>{service.badge}</span>
               <span aria-hidden="true">·</span>
-              <span>India-based · Supporting growth across markets</span>
+              <span>Remote digital services · Supporting growth across markets</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#171A17] tracking-tight leading-tight [text-wrap:balance]">

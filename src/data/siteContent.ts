@@ -291,7 +291,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     ],
   },
   hero: {
-    eyebrow: 'India-based · Built for global growth',
+    eyebrow: 'Remote digital services · Built for global growth',
     headlineBefore: 'Grow Your Business With',
     headlineHighlight: 'Smarter',
     headlineAfter: 'Digital Marketing.',
@@ -334,7 +334,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     eyebrow: 'PEOPLE · IDEAS · GROWTH',
     headlineBefore: 'Digital growth, built around',
     headlineHighlight: 'what moves your business.',
-    description: 'From international search and performance advertising to conversion-ready websites and smarter systems, bring your growth channels together with one accountable team.',
+    description: 'For businesses across markets, NearGrow Ads combines international and multi-location search, performance advertising, conversion-ready websites, content and practical automation under a clear, accountable scope.',
     primaryCta: 'Request a custom audit',
     supportingText: 'A clear, practical plan for your next stage of growth.',
   },

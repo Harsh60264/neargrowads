@@ -112,4 +112,12 @@ test('resolves contextual service links for published articles without overridin
     slug: 'who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
     relatedServiceSlug: 'google-business-profile',
   })), '');
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'local-seo-vs-google-ads-guide',
+    relatedServiceSlug: '',
+  })), 'google-ads');
+  assert.equal(resolveRelatedServiceSlug(article({
+    slug: 'how-to-run-google-meta-ads-guide',
+    relatedServiceSlug: '',
+  })), 'google-ads');
 });

@@ -2,6 +2,9 @@ import { BLOG_POSTS, type BlogPost } from '../../data/blogData';
 
 const publishedArticleServiceFallbacks: Record<string, string> = {
   'google-business-profile-optimization-for-local-growth': 'google-business-profile',
+  'local-seo-vs-google-ads-guide': 'google-ads',
+  'practical-ai-automation-for-small-business': 'ai-automation',
+  'how-to-run-google-meta-ads-guide': 'google-ads',
 };
 const articlesWithoutRelevantService = new Set([
   'who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',

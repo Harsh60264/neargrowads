@@ -419,7 +419,7 @@ function SearchConsolePanel({ report }: { report: SearchConsoleReport }) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h4 className="text-xs font-semibold text-[#D7E3D9]">Search Console sitemap and index status</h4>
-                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only Search Console sitemap submission details plus the live canonical sitemap. URL Inspection is capped at 25 URLs per check; uninspected URLs are not presumed unindexed. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
+                  <p className="mt-1 text-[10px] leading-4 text-[#819087]">Read-only Search Console sitemap submission details plus the live canonical sitemap. Sitemap aggregate “indexed” counts can lag or conflict with individual URL Inspection evidence and are not treated as an authoritative per-URL index status. URL Inspection is capped at 25 URLs; uninspected URLs are not presumed unindexed. Results are cached for up to one hour; this does not submit a sitemap or request indexing.</p>
                   {indexing && <p className="mt-1 text-[10px] text-[#819087]">Property: {indexing.property} · checked {dateTime(indexing.checkedAt)}</p>}
                 </div>
                 <button type="button" onClick={() => void loadIndexing()} disabled={loadingIndexing || report.status.state !== 'connected'} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#405648] px-3 text-[10px] font-semibold text-[#D7E3D9] disabled:opacity-50">
@@ -501,6 +501,7 @@ function Ga4Panel({ report }: { report: AnalyticsReport }) {
         {report.status.state === 'connected' && report.dataAvailable ? (
           <>
             <p className="mt-3 text-[10px] leading-4 text-[#819087]">Source: GA4 Data API · {report.startDate} through {report.endDate} · compared with {report.previousStartDate} through {report.previousEndDate}. GA4 uses the property reporting timezone.</p>
+            <p className="mt-2 text-[10px] leading-4 text-[#819087]">Values show data returned for the selected property window. A recent-only daily/metric row set does not prove that an older period had zero activity; if the API has no older rows, confirm property creation and available-history coverage in GA4 Admin.</p>
             <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-6">
               {metricCard('Active users', formatNumber(report.totals?.activeUsers), delta(report.totals?.activeUsers, report.previousTotals?.activeUsers))}
               {metricCard('Sessions', formatNumber(report.totals?.sessions), delta(report.totals?.sessions, report.previousTotals?.sessions))}
