@@ -1486,7 +1486,7 @@ async function collectAnalytics(
         },
       },
     }),
-    analyticsRequest(ranges, ['eventName', 'dateRange'], ['eventCount'], {
+    analyticsRequest(ranges, ['eventName'], ['eventCount'], {
       limit: SEARCH_CTA_REPORT_EVENTS.length * 2,
       dimensionFilter: {
         filter: {

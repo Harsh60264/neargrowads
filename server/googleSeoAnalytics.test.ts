@@ -277,6 +277,7 @@ test('live report mapping preserves source-specific current/comparison metrics a
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
+  const ctaBreakdownDimensions: string[][] = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url.includes('searchAnalytics/query')) {
@@ -327,6 +328,10 @@ test('live report mapping preserves source-specific current/comparison metrics a
       const reports = body.requests.map((request) => {
         const dimensions = request.dimensions.map((item) => item.name);
         const metrics = request.metrics.map((item) => item.name);
+        if (dimensions.includes('eventName') && metrics.includes('eventCount') &&
+          JSON.stringify(request.dimensionFilter ?? {}).includes('whatsapp_click')) {
+          ctaBreakdownDimensions.push(dimensions);
+        }
         const dimensionHeaders = dimensions.includes('dateRange')
           ? dimensions.map((name) => ({ name }))
           : [{ name: 'dateRange' }, ...dimensions.map((name) => ({ name }))];
@@ -353,7 +358,10 @@ test('live report mapping preserves source-specific current/comparison metrics a
               ];
             }
             if (JSON.stringify(request.dimensionFilter).includes('whatsapp_click')) {
-              return [makeRow(rangeIndex, ['whatsapp_click'], { eventCount: rangeIndex ? 3 : 6 })];
+              return [
+                makeRow(rangeIndex, ['whatsapp_click'], { eventCount: rangeIndex ? 3 : 6 }),
+                makeRow(rangeIndex, ['service_enquiry'], { eventCount: rangeIndex ? 1 : 2 }),
+              ];
             }
             return [makeRow(rangeIndex, ['20261129', 'Organic Search', 'generate_lead'], {
               eventCount: rangeIndex ? 1 : 2,
@@ -436,6 +444,8 @@ test('live report mapping preserves source-specific current/comparison metrics a
   assert.equal(report.analytics.organicLandingPages[0]?.sessions, 9);
   assert.equal(report.analytics.ctaClickEvents, 6);
   assert.equal(report.analytics.previousCtaClickEvents, 3);
+  assert.equal(ctaBreakdownDimensions.length, 1);
+  assert.ok(!ctaBreakdownDimensions[0].includes('dateRange'));
   assert.deepEqual(report.analytics.ctaEvents?.find((item) => item.eventName === 'whatsapp_click'), {
     eventName: 'whatsapp_click',
     count: 6,
