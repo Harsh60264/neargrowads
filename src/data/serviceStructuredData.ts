@@ -21,7 +21,6 @@ export function buildServiceStructuredData({
       description,
       url: canonicalUrl,
       provider: { '@id': `${origin}/#organization` },
-      areaServed: { '@type': 'Country', name: 'India' },
     },
     {
       '@type': 'BreadcrumbList',

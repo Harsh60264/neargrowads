@@ -48,18 +48,65 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
       statusCode: 301,
     },
     {
+      source: '/local-seo',
+      destination: 'https://www.neargrowads.com/services/local-seo',
+      statusCode: 301,
+    },
+    {
+      source: '/digital-marketing-blog',
+      destination: 'https://www.neargrowads.com/blog',
+      statusCode: 301,
+    },
+    {
+      source: '/google-ads-delhi',
+      destination: 'https://www.neargrowads.com/services/google-ads',
+      statusCode: 301,
+    },
+    {
+      source: '/catalogue/gmb-audit',
+      destination: 'https://www.neargrowads.com/gmb-audit',
+      statusCode: 301,
+    },
+    {
+      source: '/catalogue/gmb-audit/',
+      destination: 'https://www.neargrowads.com/gmb-audit',
+      statusCode: 301,
+    },
+    {
+      source: '/catalogue/https-www-neargrowads-com-gmb-audit',
+      destination: 'https://www.neargrowads.com/gmb-audit',
+      statusCode: 301,
+    },
+    {
+      source: '/catalogue/https-www-neargrowads-com-gmb-audit/',
+      destination: 'https://www.neargrowads.com/gmb-audit',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-audit/',
+      destination: 'https://www.neargrowads.com/gmb-audit',
+      statusCode: 301,
+    },
+    {
+      source: '/',
+      has: [{ type: 'host', value: 'neargrowads\\.com' }],
+      destination: 'https://www.neargrowads.com/',
+      statusCode: 308,
+    },
+    {
       source: '/:path*',
       has: [{ type: 'host', value: 'neargrowads\\.com' }],
       destination: 'https://www.neargrowads.com/:path*',
       statusCode: 308,
     },
-    { source: '/google-ads-delhi', destination: '/services/google-ads', statusCode: 301 },
-    { source: '/catalogue/gmb-audit', destination: '/gmb-audit', statusCode: 301 },
-    { source: '/catalogue/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
-    { source: '/catalogue/https-www-neargrowads-com-gmb-audit', destination: '/gmb-audit', statusCode: 301 },
-    { source: '/catalogue/https-www-neargrowads-com-gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
-    { source: '/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
   ]);
+  const apexRootRedirectIndex = config.redirects.findIndex((redirect) =>
+    redirect.source === '/' && redirect.has?.some((condition) => condition.type === 'host'),
+  );
+  const apexCatchallRedirectIndex = config.redirects.findIndex((redirect) =>
+    redirect.source === '/:path*' && redirect.has?.some((condition) => condition.type === 'host'),
+  );
+  assert.ok(apexRootRedirectIndex >= 0 && apexRootRedirectIndex < apexCatchallRedirectIndex);
   assert.equal(config.buildCommand, 'npm run build:vercel');
   assert.equal(config.functions['api/handler.ts']?.includeFiles, 'dist/{app-shell.html,server/**}');
   assert.ok(!config.redirects.some((redirect) =>

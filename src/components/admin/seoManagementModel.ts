@@ -44,17 +44,57 @@ export const CONFIGURED_SEO_REDIRECTS: ConfiguredSeoRedirect[] = [
     statusCode: 301,
   },
   {
+    source: '/local-seo',
+    destination: 'https://www.neargrowads.com/services/local-seo',
+    statusCode: 301,
+  },
+  {
+    source: '/digital-marketing-blog',
+    destination: 'https://www.neargrowads.com/blog',
+    statusCode: 301,
+  },
+  {
+    source: '/google-ads-delhi',
+    destination: 'https://www.neargrowads.com/services/google-ads',
+    statusCode: 301,
+  },
+  {
+    source: '/catalogue/gmb-audit',
+    destination: 'https://www.neargrowads.com/gmb-audit',
+    statusCode: 301,
+  },
+  {
+    source: '/catalogue/gmb-audit/',
+    destination: 'https://www.neargrowads.com/gmb-audit',
+    statusCode: 301,
+  },
+  {
+    source: '/catalogue/https-www-neargrowads-com-gmb-audit',
+    destination: 'https://www.neargrowads.com/gmb-audit',
+    statusCode: 301,
+  },
+  {
+    source: '/catalogue/https-www-neargrowads-com-gmb-audit/',
+    destination: 'https://www.neargrowads.com/gmb-audit',
+    statusCode: 301,
+  },
+  {
+    source: '/gmb-audit/',
+    destination: 'https://www.neargrowads.com/gmb-audit',
+    statusCode: 301,
+  },
+  {
+    source: '/',
+    destination: 'https://www.neargrowads.com/',
+    statusCode: 308,
+    host: 'neargrowads.com',
+  },
+  {
     source: '/:path*',
     destination: 'https://www.neargrowads.com/:path*',
     statusCode: 308,
     host: 'neargrowads.com',
   },
-  { source: '/google-ads-delhi', destination: '/services/google-ads', statusCode: 301 },
-  { source: '/catalogue/gmb-audit', destination: '/gmb-audit', statusCode: 301 },
-  { source: '/catalogue/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
-  { source: '/catalogue/https-www-neargrowads-com-gmb-audit', destination: '/gmb-audit', statusCode: 301 },
-  { source: '/catalogue/https-www-neargrowads-com-gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
-  { source: '/gmb-audit/', destination: '/gmb-audit', statusCode: 301 },
 ];
 
 export const PRIVATE_SEO_PATH_PREFIXES = ['/admin', '/api', '/partners/login', '/partners/register', '/partners/dashboard', '/partners/recovery'];
@@ -92,12 +132,14 @@ export function getRedirectConfigurationIssues(redirects: ConfiguredSeoRedirect[
     }
 
     let destinationPath: string;
+    let destinationHost: string;
     try {
       const destinationUrl = new URL(destination, 'https://www.neargrowads.com');
       if (destinationUrl.protocol !== 'https:' || destinationUrl.hostname !== 'www.neargrowads.com') {
         issues.push(`Redirect leaves the canonical HTTPS origin: ${destination}`);
       }
       destinationPath = destinationUrl.pathname;
+      destinationHost = destinationUrl.hostname;
       redirectDestinations.push({
         host: redirect.host ?? 'www.neargrowads.com',
         source,
@@ -115,7 +157,8 @@ export function getRedirectConfigurationIssues(redirects: ConfiguredSeoRedirect[
     if (isPrivateSeoPath(destinationPath)) {
       issues.push(`Redirect destination overlaps a private route: ${destination}`);
     }
-    if (!destination.includes(':path*') && destinationPath === source) {
+    if (!destination.includes(':path*') && destinationPath === source &&
+      (!redirect.host || redirect.host === destinationHost)) {
       issues.push(`Redirect is a self-loop: ${source}`);
     }
   }

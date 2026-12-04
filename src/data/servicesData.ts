@@ -29,9 +29,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'gbp',
     slug: 'google-business-profile',
     title: 'Google Business Profile Management',
-    seoTitle: 'Google Business Profile Management in India | NearGrow Ads',
+    seoTitle: 'Google Business Profile Management Services | NearGrow Ads',
     seoDescription:
-      'Manage eligible Google Business Profiles for businesses in India with accurate information, appropriate categories, review guidance, and clear reporting.',
+      'Manage eligible Google Business Profiles with accurate details, suitable categories, review-response guidance, and clear reporting for the locations your business serves.',
     shortDescription:
       'Manage eligible Google Business Profiles with accurate information, appropriate categories, review-response guidance, and clear reporting for the locations your business serves.',
     badge: 'Local Presence',
@@ -39,11 +39,11 @@ export const SERVICES: ServiceItem[] = [
     heroKicker: 'Google Search & Maps Visibility',
     heroHeadline: 'Google Business Profile Management for Eligible Locations',
     heroSubheadline:
-      'Keep profile details useful and consistent with your real business operations. Work can include an audit, approved information updates, category review, review-response guidance, and reporting for eligible locations you are authorized to manage in India.',
+      'Keep profile details useful and consistent with your real business operations. Work can include an audit, approved information updates, category review, review-response guidance, and reporting for eligible locations you are authorized to manage.',
     targetAudience: [
       'Consumer brands and retailers with one or more eligible business locations',
       'Healthcare, hospitality, and professional service organizations',
-      'Multi-location companies coordinating profile accuracy across markets in India',
+      'Multi-location companies coordinating profile accuracy across the markets they serve',
       'Service-area businesses serving customers at their locations',
     ],
     problemStatement:
@@ -93,9 +93,9 @@ export const SERVICES: ServiceItem[] = [
           'We provide guidance for calm, accurate responses and appropriate resolution steps. We do not fabricate reviews, offer incentives for positive reviews, or promise removal of genuine feedback.',
       },
       {
-        question: 'Can you work in every city in India?',
+        question: 'Can you manage every location?',
         answer:
-          'We confirm the business’s eligible locations and service areas before agreeing on scope. We do not claim an office or local presence where none has been verified.',
+          'We confirm the business’s eligible locations, service areas, authorization, and available scope before agreeing on work. We do not claim an office or local presence where none has been verified.',
       },
     ],
     relatedServices: ['local-seo', 'website-development', 'google-ads'],
@@ -104,19 +104,19 @@ export const SERVICES: ServiceItem[] = [
     id: 'local-seo',
     slug: 'local-seo',
     title: 'Local SEO & Multi-Location SEO Services',
-    seoTitle: 'Local SEO & Multi-Location SEO in India | NearGrow Ads',
+    seoTitle: 'Local SEO & Multi-Location SEO Services | NearGrow Ads',
     seoDescription:
-      'Improve search visibility for businesses in India with technical SEO, useful local information, accurate listings, and non-duplicative site structure.',
+      'Improve search visibility in the markets your business serves with technical SEO, useful local information, accurate listings, and a non-duplicative site structure.',
     shortDescription:
       'Improve search visibility in the markets your business genuinely serves with technical SEO, useful local information, accurate listings, and non-duplicative site structure.',
     badge: 'Search Visibility',
     icon: 'Compass',
-    heroKicker: 'India-wide & Multi-Location SEO',
+    heroKicker: 'Local & Multi-Market SEO',
     heroHeadline: 'Local SEO for Businesses Serving Defined Markets',
     heroSubheadline:
       'We review the site, service areas, local information, and customer search intent before recommending technical, content, and listing work. Each location page should help a real customer and reflect confirmed operations.',
     targetAudience: [
-      'Businesses seeking visibility in the Indian markets and service areas they actually serve',
+      'Businesses seeking visibility in the markets and service areas they actually serve',
       'Multi-location brands coordinating useful, accurate location information',
       'B2B and ecommerce companies improving technical foundations and search content',
       'Organizations needing clear service-page structure and internal links',
@@ -170,9 +170,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'google-ads',
     slug: 'google-ads',
     title: 'Google Ads & Paid Advertising',
-    seoTitle: 'Google Ads Management in India | NearGrow Ads',
+    seoTitle: 'Google Ads Management Services | NearGrow Ads',
     seoDescription:
-      'Plan Google Ads campaigns for businesses in India with conversion tracking, search-term review, and landing-page recommendations. Budget and outcomes depend on scope and market.',
+      'Plan Google Ads campaigns with conversion measurement, search-term review, and landing-page recommendations. Budget and outcomes depend on the market and agreed scope.',
     shortDescription:
       'Plan and manage Google Ads campaigns with account structure, conversion tracking, search-term review, and landing-page recommendations. Budget and outcomes depend on the approved scope and market.',
     badge: 'Paid Acquisition',
@@ -240,9 +240,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'social-media',
     slug: 'social-media-marketing',
     title: 'Social Media Marketing',
-    seoTitle: 'Social Media Marketing Services in India | NearGrow Ads',
+    seoTitle: 'Social Media Marketing Services | NearGrow Ads',
     seoDescription:
-      'Plan social content for businesses in India across Facebook, Instagram, and LinkedIn with creative direction, short-form video support, and reporting.',
+      'Plan social content across Facebook, Instagram, and LinkedIn with creative direction, short-form video support, and reporting for the audiences you serve.',
     shortDescription:
       'Plan social content for Facebook, Instagram, and LinkedIn with an editorial calendar, creative direction, short-form video support, and reviewable reporting.',
     badge: 'Brand & Reach',
@@ -311,9 +311,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'web-dev',
     slug: 'website-development',
     title: 'Website Development',
-    seoTitle: 'Business Website Development in India | NearGrow Ads',
+    seoTitle: 'Business Website Development Services | NearGrow Ads',
     seoDescription:
-      'Plan responsive business websites for companies in India with clear service information, technical SEO foundations, enquiry forms, and agreed integrations.',
+      'Plan responsive business websites with clear service information, technical SEO foundations, enquiry forms, and agreed integrations for your customers.',
     shortDescription:
       'Plan and build responsive business websites with clear service information, technical SEO foundations, enquiry forms, and agreed integrations.',
     badge: 'Digital Foundation',
@@ -387,9 +387,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'seo-content',
     slug: 'seo-content-marketing',
     title: 'SEO & Content Marketing',
-    seoTitle: 'SEO & Content Marketing in India | NearGrow Ads',
+    seoTitle: 'SEO & Content Marketing Services | NearGrow Ads',
     seoDescription:
-      'Research search intent for businesses in India, improve page structure, prepare useful content briefs, and strengthen internal links without promising rankings.',
+      'Research search intent in the markets you serve, improve page structure, prepare useful content briefs, and strengthen internal links without promising rankings.',
     shortDescription:
       'Research search intent, improve page structure, prepare useful content briefs, and strengthen internal links. Track search visibility without promising specific rankings.',
     badge: 'Organic Authority',
@@ -458,9 +458,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'ai-automation',
     slug: 'ai-automation',
     title: 'AI Automation & Business Systems',
-    seoTitle: 'AI Automation & Business Systems in India | NearGrow Ads',
+    seoTitle: 'AI Automation Services for Businesses | NearGrow Ads',
     seoDescription:
-      'Plan practical automation for businesses in India, covering enquiry routing, repetitive administration, safeguards, ownership, and handover.',
+      'Plan practical workflow automation for businesses, covering enquiry routing, repetitive administration, safeguards, ownership, and handover.',
     shortDescription:
       'Plan practical business workflows for enquiry capture, routing, notifications, and repetitive administration, with agreed safeguards, ownership, and handover.',
     badge: 'Operations & Tech',
@@ -528,9 +528,9 @@ export const SERVICES: ServiceItem[] = [
     id: 'consultation',
     slug: 'marketing-consultation',
     title: 'Marketing Consultation & Growth Strategy',
-    seoTitle: 'Marketing Consultation in India | NearGrow Ads',
+    seoTitle: 'Digital Marketing Consultation | NearGrow Ads',
     seoDescription:
-      'Review your website, channels, measurement, and constraints in a marketing consultation for businesses in India, with practical next steps and no promised return.',
+      'Review your website, channels, measurement, and constraints in a marketing consultation, with practical next steps shaped around your goals and markets.',
     shortDescription:
       'Review your website, channels, measurement, and current constraints with a marketing consultation that prioritizes practical next steps without promising a return.',
     badge: 'Strategic Advisory',

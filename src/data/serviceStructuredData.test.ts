@@ -9,7 +9,7 @@ const serviceInput = {
   description: 'Build organic visibility across multiple markets.',
 };
 
-test('builds service and breadcrumb data using the canonical URL and organization identifier', () => {
+test('builds service and breadcrumb data without inventing a service area', () => {
   const schema = buildServiceStructuredData({ ...serviceInput, faqs: [] });
   const graph = schema['@graph'];
 
@@ -22,7 +22,6 @@ test('builds service and breadcrumb data using the canonical URL and organizatio
     description: serviceInput.description,
     url: serviceInput.canonicalUrl,
     provider: { '@id': `${serviceInput.origin}/#organization` },
-    areaServed: { '@type': 'Country', name: 'India' },
   });
   assert.deepEqual(graph[1], {
     '@type': 'BreadcrumbList',

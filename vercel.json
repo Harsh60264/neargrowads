@@ -68,6 +68,57 @@
       "statusCode": 301
     },
     {
+      "source": "/local-seo",
+      "destination": "https://www.neargrowads.com/services/local-seo",
+      "statusCode": 301
+    },
+    {
+      "source": "/digital-marketing-blog",
+      "destination": "https://www.neargrowads.com/blog",
+      "statusCode": 301
+    },
+    {
+      "source": "/google-ads-delhi",
+      "destination": "https://www.neargrowads.com/services/google-ads",
+      "statusCode": 301
+    },
+    {
+      "source": "/catalogue/gmb-audit",
+      "destination": "https://www.neargrowads.com/gmb-audit",
+      "statusCode": 301
+    },
+    {
+      "source": "/catalogue/gmb-audit/",
+      "destination": "https://www.neargrowads.com/gmb-audit",
+      "statusCode": 301
+    },
+    {
+      "source": "/catalogue/https-www-neargrowads-com-gmb-audit",
+      "destination": "https://www.neargrowads.com/gmb-audit",
+      "statusCode": 301
+    },
+    {
+      "source": "/catalogue/https-www-neargrowads-com-gmb-audit/",
+      "destination": "https://www.neargrowads.com/gmb-audit",
+      "statusCode": 301
+    },
+    {
+      "source": "/gmb-audit/",
+      "destination": "https://www.neargrowads.com/gmb-audit",
+      "statusCode": 301
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "neargrowads\\.com"
+        }
+      ],
+      "destination": "https://www.neargrowads.com/",
+      "statusCode": 308
+    },
+    {
       "source": "/:path*",
       "has": [
         {
@@ -77,36 +128,6 @@
       ],
       "destination": "https://www.neargrowads.com/:path*",
       "statusCode": 308
-    },
-    {
-      "source": "/google-ads-delhi",
-      "destination": "/services/google-ads",
-      "statusCode": 301
-    },
-    {
-      "source": "/catalogue/gmb-audit",
-      "destination": "/gmb-audit",
-      "statusCode": 301
-    },
-    {
-      "source": "/catalogue/gmb-audit/",
-      "destination": "/gmb-audit",
-      "statusCode": 301
-    },
-    {
-      "source": "/catalogue/https-www-neargrowads-com-gmb-audit",
-      "destination": "/gmb-audit",
-      "statusCode": 301
-    },
-    {
-      "source": "/catalogue/https-www-neargrowads-com-gmb-audit/",
-      "destination": "/gmb-audit",
-      "statusCode": 301
-    },
-    {
-      "source": "/gmb-audit/",
-      "destination": "/gmb-audit",
-      "statusCode": 301
     }
   ],
   "functions": {

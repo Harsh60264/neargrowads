@@ -48,6 +48,15 @@ test('SEO Management preserves light-theme styling and is attached to the admin 
 });
 
 test('redirect safety checks reject external targets, loops, duplicate sources, and private routes', () => {
+  assert.deepEqual(getRedirectConfigurationIssues([
+    {
+      source: '/',
+      destination: 'https://www.neargrowads.com/',
+      statusCode: 308,
+      host: 'neargrowads.com',
+    },
+  ]), []);
+
   const issues = getRedirectConfigurationIssues([
     { source: '/old', destination: 'https://attacker.example/path', statusCode: 301 },
     { source: '/old', destination: '/old', statusCode: 301 },
