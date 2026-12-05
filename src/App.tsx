@@ -27,6 +27,8 @@ import { ChatbotWidget } from './components/chat/ChatbotWidget';
 import { normalizeMascotSettings } from './data/mascotSizing';
 import { PageTransitionOverlay } from './components/brand/PageTransitionOverlay';
 import { SERVICES } from './data/servicesData';
+import type { WebsiteService } from './data/websiteServices';
+import type { WebsiteServiceCategory } from './data/servicePortfolio';
 import { BLOG_POSTS, type BlogPost } from './data/blogData';
 import { fetchBlogPosts } from './data/blogApi';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from './data/siteContent';
@@ -108,6 +110,8 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
 export default function App({ initialData }: { initialData?: PublicInitialRenderData } = {}) {
   const isCmsPreview = typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('ng-cms-preview') === '1';
+  const isServicePortfolioPreview = import.meta.env.DEV && typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('servicePreview') === '1';
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (initialData) return initialData.pathname;
     if (typeof window !== 'undefined') {
@@ -121,6 +125,12 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const focusAfterTransitionRef = useRef(false);
   const pendingNavigationHashRef = useRef('');
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>(initialData?.blogPosts ?? BLOG_POSTS);
+  const [websiteServices, setWebsiteServices] = useState<WebsiteService[] | undefined>(initialData?.websiteServices);
+  const [serviceCategories, setServiceCategories] = useState<WebsiteServiceCategory[] | undefined>(initialData?.serviceCategories);
+  const [serviceDirectoryLoading, setServiceDirectoryLoading] = useState(
+    initialData?.websiteServices === undefined || initialData.serviceCategories === undefined,
+  );
+  const [serviceDirectoryError, setServiceDirectoryError] = useState('');
   const [siteContent, setSiteContent] = useState<SiteContent>(initialData?.siteContent ?? DEFAULT_SITE_CONTENT);
   const [siteContentLoaded, setSiteContentLoaded] = useState(Boolean(initialData));
   const [theme, setTheme] = useState<PublicTheme>(initialData ? 'light' : getSessionTheme);
@@ -136,6 +146,41 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     setMarketingConsent(readMarketingAnalyticsConsent());
     setMarketingConsentReady(true);
   }, []);
+
+  useEffect(() => {
+    if (isCmsPreview || currentPath.startsWith('/admin') ||
+      (websiteServices !== undefined && serviceCategories !== undefined)) return;
+    const controller = new AbortController();
+    setServiceDirectoryLoading(true);
+    setServiceDirectoryError('');
+    const servicesUrl = isServicePortfolioPreview
+      ? '/api/services?preview=portfolio'
+      : '/api/services';
+    void fetch(servicesUrl, { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Published services unavailable (${response.status}).`);
+        return response.json() as Promise<{
+          services?: WebsiteService[];
+          categories?: WebsiteServiceCategory[];
+        }>;
+      })
+      .then((result) => {
+        if (!Array.isArray(result.services) || !Array.isArray(result.categories)) {
+          throw new Error('The public services API returned an invalid response.');
+        }
+        setWebsiteServices(result.services);
+        setServiceCategories(result.categories);
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === 'AbortError') return;
+        console.error('[NearGrow Ads] Published website services could not be loaded.', reason);
+        setServiceDirectoryError(reason instanceof Error ? reason.message : 'Published services are temporarily unavailable.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setServiceDirectoryLoading(false);
+      });
+    return () => controller.abort();
+  }, [currentPath, isCmsPreview, isServicePortfolioPreview, serviceCategories, websiteServices]);
 
   useLayoutEffect(() => {
     if (initialData) setTheme(getSessionTheme());
@@ -259,6 +304,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const staticService = normalizedPath.startsWith('/services/')
       ? SERVICES.find((service) => service.slug === normalizedPath.slice('/services/'.length))
       : undefined;
+    const managedService = normalizedPath.startsWith('/services/')
+      ? websiteServices?.find((service) => service.slug === normalizedPath.slice('/services/'.length))
+      : undefined;
     const article = normalizedPath.startsWith('/blog/')
       ? blogPosts.find((post) => post.slug === normalizedPath.slice('/blog/'.length))
       : undefined;
@@ -314,10 +362,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const seo = defaultSeo ?? {
       title: article
         ? article.metaTitle || article.title
-        : specialRouteSeo?.title || staticService?.seoTitle ||
+        : specialRouteSeo?.title || staticService?.seoTitle || managedService?.seoTitle ||
           `${staticService?.title || (normalizedPath.startsWith('/services/') ? 'Services' : 'Page Not Found')} | NearGrow Ads`,
       description: article?.metaDescription || article?.excerpt || specialRouteSeo?.description ||
-        staticService?.seoDescription || staticService?.shortDescription || (normalizedPath.startsWith('/services/')
+        staticService?.seoDescription || managedService?.seoDescription ||
+        staticService?.shortDescription || managedService?.shortDescription || (normalizedPath.startsWith('/services/')
           ? 'Explore NearGrow Ads services.'
           : 'The requested page is not available.'),
       ogImage: '',
@@ -379,7 +428,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       if (createdCanonical) canonicalElement.remove();
       else if (previousCanonical) canonicalElement.href = previousCanonical;
     };
-  }, [blogPosts, currentPath, isCmsPreview, siteContent.media, siteContent.seo, theme]);
+  }, [blogPosts, currentPath, isCmsPreview, siteContent.media, siteContent.seo, theme, websiteServices]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -485,6 +534,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       return;
     }
     if (isCmsPreview) destination.searchParams.set('ng-cms-preview', '1');
+    if (isServicePortfolioPreview) destination.searchParams.set('servicePreview', '1');
     const nextPath = destination.pathname || '/';
     const historyPath = `${nextPath}${destination.search}${destination.hash}`;
     const pathChanged = nextPath !== (window.location.pathname || '/');
@@ -497,7 +547,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     if (pathChanged && !destination.hash) window.scrollTo({ top: 0, behavior: 'smooth' });
     setTransitionId((current) => current + 1);
     setCurrentPath(nextPath);
-  }, [isCmsPreview]);
+  }, [isCmsPreview, isServicePortfolioPreview]);
 
   const updateMarketingConsent = useCallback((consent: Exclude<MarketingConsent, null>) => {
     saveMarketingAnalyticsConsent(consent);
@@ -591,10 +641,10 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
 
     // Exact routes
     if (currentPath === '/' || currentPath === '') {
-      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} initialCaseStudies={initialData?.caseStudies} initialServices={initialData?.websiteServices} />;
+      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} initialCaseStudies={initialData?.caseStudies} initialServices={websiteServices} />;
     }
     if (currentPath === '/services') {
-      return <ServicesIndexPage onNavigate={navigate} siteContent={siteContent} theme={theme} initialServices={initialData?.websiteServices} />;
+      return <ServicesIndexPage key={`${currentPath}-${transitionId}`} onNavigate={navigate} siteContent={siteContent} theme={theme} initialServices={websiteServices} categories={serviceCategories} directoryLoading={serviceDirectoryLoading} directoryError={serviceDirectoryError} previewMode={isServicePortfolioPreview} />;
     }
     if (currentPath === '/gmb-audit') {
       return <CataloguePage slug="gmb-audit" canonicalPath="/gmb-audit" onNavigate={navigate} siteContent={siteContent} initialCatalogue={initialData?.catalogue} />;
@@ -639,9 +689,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       const slug = currentPath.replace('/services/', '');
       const service = SERVICES.find((s) => s.slug === slug);
       if (service) {
-        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} initialPublishedServices={initialData?.websiteServices} initialCaseStudies={initialData?.caseStudies} />;
+        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} initialPublishedServices={websiteServices} initialCaseStudies={initialData?.caseStudies} />;
       }
-      return <ManagedWebsiteServiceDetailPage slug={slug} onNavigate={navigate} theme={theme} initialService={initialData?.websiteServices?.find((item) => item.slug === slug)} initialServices={initialData?.websiteServices} />;
+      return <ManagedWebsiteServiceDetailPage slug={slug} onNavigate={navigate} theme={theme} siteContent={siteContent} initialService={websiteServices?.find((item) => item.slug === slug)} initialServices={websiteServices} previewDrafts={isServicePortfolioPreview} />;
     }
 
     // Dynamic blog detail route: /blog/[slug]
@@ -736,6 +786,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 siteContent={siteContent}
                 theme={theme}
                 onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+                services={websiteServices}
+                serviceCategories={serviceCategories}
+                serviceDirectoryLoading={serviceDirectoryLoading}
+                serviceDirectoryError={serviceDirectoryError}
+                previewDrafts={isServicePortfolioPreview}
               />
             )}
             <MarketingAnalyticsConsent

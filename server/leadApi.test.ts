@@ -191,6 +191,45 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
   }
 });
 
+test('lead API validates custom quotation contact details and keeps project timeline in the existing lead record', async () => {
+  const server = await startLocalServer('test');
+  try {
+    const submissionId = randomUUID();
+    const payload = {
+      ...validLead(submissionId),
+      requestType: 'custom-quotation',
+      projectTimeline: '1-3-months',
+      serviceCategory: 'Software Engineering & Development',
+    };
+    const submit = (body: Record<string, unknown>) => fetch(`${server.baseUrl}/api/leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    const firstResponse = await submit(payload);
+    assert.equal(firstResponse.status, 201);
+
+    const idempotentRetry = await submit(payload);
+    assert.equal(idempotentRetry.status, 200);
+    assert.equal((await idempotentRetry.json() as { duplicate?: boolean }).duplicate, true);
+
+    const changedTimelineRetry = await submit({ ...payload, projectTimeline: 'within-1-month' });
+    assert.equal(changedTimelineRetry.status, 409);
+
+    const changedCategoryRetry = await submit({ ...payload, serviceCategory: 'Cybersecurity & Data Protection' });
+    assert.equal(changedCategoryRetry.status, 409);
+
+    const missingPhone = await submit({ ...payload, submissionId: randomUUID(), phone: '' });
+    assert.equal(missingPhone.status, 400);
+
+    const invalidTimeline = await submit({ ...payload, submissionId: randomUUID(), projectTimeline: 'guaranteed-next-week' });
+    assert.equal(invalidTimeline.status, 400);
+  } finally {
+    await server.stop();
+  }
+});
+
 test('lead API normalizes source and campaign attribution before idempotent persistence', async () => {
   const server = await startLocalServer('test');
   try {

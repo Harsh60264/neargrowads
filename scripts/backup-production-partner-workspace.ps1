@@ -9,11 +9,16 @@ param(
   [string]$InitDbPath = 'C:\Program Files\PostgreSQL\18\bin\initdb.exe',
   [string]$CreateDbPath = 'C:\Program Files\PostgreSQL\18\bin\createdb.exe',
   [string]$PsqlPath = 'C:\Program Files\PostgreSQL\18\bin\psql.exe',
-  [string]$PasswordFilePath = ''
+  [string]$PasswordFilePath = '',
+  [switch]$EncryptArchive
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+if ($EncryptArchive) {
+  Import-Module (Join-Path $PSScriptRoot 'productionEncryptedBackup.psm1') -Force
+}
 
 $expectedProjectRef = 'axbjzmdokfoftzfgwiql'
 $databaseHost = 'aws-0-ap-northeast-2.pooler.supabase.com'
@@ -223,7 +228,8 @@ ORDER BY table_name;
 
 $timestamp = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
 $backupDirectory = Join-Path $BackupRoot "partner-workspace-$timestamp"
-$archivePath = Join-Path $backupDirectory "production-$expectedProjectRef-$timestamp.dump"
+$archiveExtension = if ($EncryptArchive) { 'ngdb' } else { 'dump' }
+$archivePath = Join-Path $backupDirectory "production-$expectedProjectRef-$timestamp.$archiveExtension"
 $tocPath = Join-Path $backupDirectory 'archive-toc.txt'
 $evidencePath = Join-Path $backupDirectory 'backup-evidence.json'
 $clusterPath = Join-Path $backupDirectory 'restore-drill'
@@ -252,14 +258,23 @@ try {
       '--username', $databaseUser,
       '--dbname', $databaseName,
       '--format=custom',
-      '--compress=6',
-      '--file', $archivePath
+      '--compress=6'
     )
+    if (-not $EncryptArchive) {
+      $dumpArguments += @('--file', $archivePath)
+    }
     $dumpArguments += if ([string]::IsNullOrWhiteSpace($PasswordFilePath)) { '--password' } else { '--no-password' }
-    & $PgDumpPath @dumpArguments
-    $dumpExitCode = $LASTEXITCODE
-    if ($dumpExitCode -ne 0) {
-      throw "Production pg_dump failed with exit code $dumpExitCode. The partial archive will not be accepted as evidence."
+    if ($EncryptArchive) {
+      Invoke-ProductionBackupCommandToEncryptedArchive `
+        -ExecutablePath $PgDumpPath `
+        -Arguments $dumpArguments `
+        -EncryptedArchivePath $archivePath
+    } else {
+      & $PgDumpPath @dumpArguments
+      $dumpExitCode = $LASTEXITCODE
+      if ($dumpExitCode -ne 0) {
+        throw "Production pg_dump failed with exit code $dumpExitCode. The partial archive will not be accepted as evidence."
+      }
     }
   } finally {
     Exit-StagingPsqlEnvironment -SavedEnvironment $remoteEnvironment
@@ -273,10 +288,26 @@ try {
     throw 'Production pg_dump created an empty archive.'
   }
   $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+  $plaintextHash = $null
+  if ($EncryptArchive) {
+    $encryptedInput = [System.IO.File]::OpenRead($archivePath)
+    try {
+      $plaintextHash = Get-ProductionBackupPlaintextSha256 -InputStream $encryptedInput
+    } finally {
+      $encryptedInput.Dispose()
+    }
+  }
   $currentOperation = 'Archive table-of-contents integrity check'
-  [void](Invoke-CheckedNativeCommand -Executable $PgRestorePath -Arguments @(
-      '--list', '--file', $tocPath, $archivePath
-    ) -Operation 'Archive table-of-contents integrity check')
+  if ($EncryptArchive) {
+    [void](Invoke-ProductionBackupCommandWithDecryptedArchive `
+      -ExecutablePath $PgRestorePath `
+      -Arguments @('--list', '--file', $tocPath) `
+      -EncryptedArchivePath $archivePath)
+  } else {
+    [void](Invoke-CheckedNativeCommand -Executable $PgRestorePath -Arguments @(
+        '--list', '--file', $tocPath, $archivePath
+      ) -Operation 'Archive table-of-contents integrity check')
+  }
   if (-not (Test-Path -LiteralPath $tocPath -PathType Leaf)) {
     throw 'pg_restore --list returned success but produced no archive table of contents.'
   }
@@ -330,7 +361,7 @@ try {
   }
 
   $evidence = [ordered]@{
-    formatVersion = 1
+    formatVersion = if ($EncryptArchive) { 2 } else { 1 }
     projectRef = $expectedProjectRef
     database = $databaseName
     sourceHost = $databaseHost
@@ -338,6 +369,9 @@ try {
     archivePath = $archivePath
     archiveBytes = $archiveItem.Length
     sha256 = $archiveHash
+    encryptionAlgorithm = if ($EncryptArchive) { 'AES-256-GCM' } else { $null }
+    keyProtection = if ($EncryptArchive) { 'Windows DPAPI CurrentUser' } else { $null }
+    plaintextSha256 = $plaintextHash
     pgDumpVersion = (& $PgDumpPath --version 2>&1 | Out-String).Trim()
     pgRestoreVersion = (& $PgRestorePath --version 2>&1 | Out-String).Trim()
     archiveIntegrity = 'PG_RESTORE_LIST_PASS'
@@ -418,18 +452,27 @@ $roles$;
 '@)
   $evidence.restoreDrill.startedAtUtc = [DateTimeOffset]::UtcNow.ToString('o')
   $currentOperation = 'Full isolated database restore'
-  [void](Invoke-CheckedNativeCommand -Executable $PgRestorePath -Arguments @(
-      '--no-password',
-      '--host', '127.0.0.1',
-      '--port', [string]$port,
-      '--username', 'postgres',
-      '--dbname', 'partner_restore_drill',
-      '--no-owner',
-      '--no-acl',
-      '--disable-triggers',
-      '--exit-on-error',
-      $archivePath
-    ) -Operation 'Full isolated database restore')
+  $restoreArguments = @(
+    '--no-password',
+    '--host', '127.0.0.1',
+    '--port', [string]$port,
+    '--username', 'postgres',
+    '--dbname', 'partner_restore_drill',
+    '--no-owner',
+    '--no-acl',
+    '--disable-triggers',
+    '--exit-on-error'
+  )
+  if ($EncryptArchive) {
+    [void](Invoke-ProductionBackupCommandWithDecryptedArchive `
+      -ExecutablePath $PgRestorePath `
+      -Arguments $restoreArguments `
+      -EncryptedArchivePath $archivePath)
+  } else {
+    [void](Invoke-CheckedNativeCommand -Executable $PgRestorePath `
+      -Arguments ($restoreArguments + $archivePath) `
+      -Operation 'Full isolated database restore')
+  }
   $currentOperation = 'Restored Auth table verification'
   $evidence.restoreDrill.authTableRows = @(Get-AuthTableRowCounts -Port $port)
   $evidence.restoreDrill.status = 'PASS'
@@ -458,6 +501,12 @@ $roles$;
     $evidence.restoreDrill.error = ConvertTo-SafeNativeDiagnosticText -Text $_.Exception.Message
     $evidence.restoreDrill.diagnostic = $evidence.restoreDrill.error
     Write-BackupEvidence -Path $evidencePath -Evidence $evidence
+    Write-Output "Encrypted or plaintext backup retained for independent recovery verification: $archivePath"
+    Write-Output "Backup evidence manifest: $evidencePath"
+  } elseif ($EncryptArchive -and
+    -not [string]::IsNullOrWhiteSpace($archivePath) -and
+    (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+    Remove-Item -LiteralPath $archivePath -Force
   }
   throw
 } finally {

@@ -67,6 +67,12 @@ import ExcelJS from 'exceljs';
 import dotenv from 'dotenv';
 import { BLOG_CATEGORIES as defaultBlogCategories } from './src/data/blogCategories';
 import { SERVICES as staticServices } from './src/data/servicesData';
+import {
+  BUSINESS_TYPES,
+  defaultServiceCategoryId,
+  SERVICE_CATEGORIES,
+  type WebsiteServiceCategory,
+} from './src/data/servicePortfolio';
 import { GOOGLE_META_ADS_GUIDE } from './src/data/googleMetaAdsGuide';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
@@ -429,10 +435,24 @@ const validServiceSlug = (value: string): boolean =>
 interface WebsiteServiceContent {
   slug: string;
   title: string;
+  categoryId: string;
+  featured: boolean;
+  megaMenuVisible: boolean;
   badge: string;
   shortDescription: string;
   icon: string;
   deliverables: string[];
+  searchKeywords: string[];
+  businessTypes: string[];
+  seoTitle: string;
+  seoDescription: string;
+  introduction: string;
+  problemStatement: string;
+  scope: string[];
+  approach: string[];
+  engagementOptions: string[];
+  faqs: Array<{ question: string; answer: string }>;
+  relatedServices: string[];
   primaryCtaLabel: string;
   primaryCtaLink: string;
   secondaryCtaLabel: string;
@@ -455,8 +475,16 @@ interface ManagedWebsiteService extends WebsiteServiceContent {
   hasUnpublishedChanges: boolean;
 }
 
-const WEBSITE_SERVICE_ICONS = new Set(['MapPin', 'Compass', 'TrendingUp', 'Share2', 'Laptop', 'FileText', 'Cpu']);
+const WEBSITE_SERVICE_ICONS = new Set([
+  'MapPin', 'Compass', 'TrendingUp', 'Share2', 'Laptop', 'FileText', 'Cpu', 'Megaphone',
+  'Code2', 'Bot', 'ShieldCheck', 'Server', 'BriefcaseBusiness', 'Layers3', 'Search', 'Brush',
+  'Clapperboard', 'ShoppingCart', 'Mail', 'Star', 'Smartphone', 'Database', 'Workflow',
+  'Building2', 'Plug', 'Package', 'PanelsTopLeft', 'TestTube2', 'RefreshCw', 'KeyRound',
+  'HardDrive', 'ClipboardCheck', 'Headset', 'UsersRound', 'Settings', 'ChartNoAxesCombined',
+  'MapPinned', 'Truck', 'Store', 'ChartColumnIncreasing', 'Video', 'Layers', 'MessageSquare',
+]);
 const WEBSITE_SERVICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const WEBSITE_SERVICE_CATEGORY_BY_SLUG = new Map(SERVICE_CATEGORIES.map((category) => [category.slug, category]));
 
 function validateWebsiteServiceImageVariants(value: unknown): ThemeImageVariants | undefined {
   if (value === undefined) return undefined;
@@ -522,7 +550,43 @@ function validateWebsiteServiceContent(value: unknown): WebsiteServiceContent | 
   const title = stringField('title', 160, true);
   const badge = stringField('badge', 100, true);
   const shortDescription = stringField('shortDescription', 600, true);
+  const categoryId = item.categoryId === undefined
+    ? (slug ? defaultServiceCategoryId(slug) : undefined)
+    : stringField('categoryId', 100);
+  const featured = item.featured === undefined ? false : item.featured;
+  const megaMenuVisible = item.megaMenuVisible === undefined ? true : item.megaMenuVisible;
   const icon = stringField('icon', 40);
+  const optionalString = (key: string, max: number, fallback: string): string | undefined =>
+    item[key] === undefined ? fallback : stringField(key, max);
+  const stringList = (key: string, maxItems: number, fallback: string[] = []): string[] | undefined => {
+    if (item[key] === undefined) return fallback;
+    if (!Array.isArray(item[key]) || item[key].length > maxItems ||
+      item[key].some((entry) => typeof entry !== 'string' || !entry.trim() || entry.length > 500)) return undefined;
+    return item[key].map((entry: string) => entry.trim());
+  };
+  const faqs = (): Array<{ question: string; answer: string }> | undefined => {
+    if (item.faqs === undefined) return [];
+    if (!Array.isArray(item.faqs) || item.faqs.length > 30 ||
+      item.faqs.some((faq) => !faq || typeof faq !== 'object' ||
+        typeof faq.question !== 'string' || !faq.question.trim() || faq.question.length > 240 ||
+        typeof faq.answer !== 'string' || !faq.answer.trim() || faq.answer.length > 3000)) return undefined;
+    return item.faqs.map((faq: { question: string; answer: string }) => ({
+      question: faq.question.trim(),
+      answer: faq.answer.trim(),
+    }));
+  };
+  const searchKeywords = stringList('searchKeywords', 40);
+  const businessTypes = stringList('businessTypes', 20);
+  const scope = stringList('scope', 20);
+  const approach = stringList('approach', 20);
+  const engagementOptions = stringList('engagementOptions', 12);
+  const relatedServices = stringList('relatedServices', 20);
+  const serviceFaqs = faqs();
+  const allowedBusinessTypes = new Set<string>(BUSINESS_TYPES.map((type) => type.id));
+  const seoTitle = optionalString('seoTitle', 180, `${title ?? ''} | NearGrow Ads`);
+  const seoDescription = optionalString('seoDescription', 320, shortDescription ?? '');
+  const introduction = optionalString('introduction', 4000, shortDescription ?? '');
+  const problemStatement = optionalString('problemStatement', 4000, '');
   const primaryCtaLabel = stringField('primaryCtaLabel', 100, true);
   const primaryCtaLink = stringField('primaryCtaLink', 2048, true);
   const secondaryCtaLabel = stringField('secondaryCtaLabel', 100);
@@ -535,8 +599,15 @@ function validateWebsiteServiceContent(value: unknown): WebsiteServiceContent | 
   const backgroundPositionY = item.backgroundPositionY;
   const backgroundImageVariants = validateWebsiteServiceImageVariants(item.backgroundImageVariants);
   const displayOrder = item.displayOrder;
-  if (!slug || !validServiceSlug(slug) || !title || !badge || !shortDescription ||
+  if (!slug || !validServiceSlug(slug) || !title || !categoryId ||
+    !WEBSITE_SERVICE_CATEGORY_BY_SLUG.has(categoryId) || !badge || !shortDescription ||
+    typeof featured !== 'boolean' || typeof megaMenuVisible !== 'boolean' ||
     icon === undefined || (icon !== '' && !WEBSITE_SERVICE_ICONS.has(icon) && icon !== 'Sparkles') ||
+    searchKeywords === undefined || businessTypes === undefined || scope === undefined ||
+    businessTypes.some((type) => !allowedBusinessTypes.has(type)) ||
+    approach === undefined || engagementOptions === undefined || relatedServices === undefined ||
+    serviceFaqs === undefined || seoTitle === undefined || seoDescription === undefined ||
+    introduction === undefined || problemStatement === undefined ||
     !primaryCtaLabel || !primaryCtaLink ||
     !primaryCtaLink.startsWith('/') || secondaryCtaLabel === undefined || secondaryCtaLink === undefined ||
     Boolean(secondaryCtaLabel) !== Boolean(secondaryCtaLink) ||
@@ -564,10 +635,24 @@ function validateWebsiteServiceContent(value: unknown): WebsiteServiceContent | 
   return {
     slug,
     title,
+    categoryId,
+    featured,
+    megaMenuVisible,
     badge,
     shortDescription,
     icon,
     deliverables: item.deliverables.map((entry: string) => entry.trim()),
+    searchKeywords,
+    businessTypes,
+    seoTitle,
+    seoDescription,
+    introduction,
+    problemStatement,
+    scope,
+    approach,
+    engagementOptions,
+    faqs: serviceFaqs,
+    relatedServices,
     primaryCtaLabel,
     primaryCtaLink,
     secondaryCtaLabel,
@@ -799,11 +884,59 @@ async function readWebsiteServices(adminView: boolean): Promise<ManagedWebsiteSe
   const rows = await servicePackageResponse<Record<string, unknown>[]>(
     await supabaseAdminRequest(`rest/v1/website_services?${params.toString()}`),
   );
-  return rows.map(websiteServiceFromRow).sort((left, right) => {
-    const leftOrder = adminView ? left.displayOrder : left.publishedContent?.displayOrder ?? left.displayOrder;
-    const rightOrder = adminView ? right.displayOrder : right.publishedContent?.displayOrder ?? right.displayOrder;
-    return leftOrder - rightOrder || left.id.localeCompare(right.id);
+  const services = rows.map(websiteServiceFromRow);
+  if (adminView) {
+    return services.sort((left, right) =>
+      left.displayOrder - right.displayOrder || left.id.localeCompare(right.id),
+    );
+  }
+  return services
+    .filter((service) => service.status === 'published')
+    .map((service) => {
+      if (!service.publishedContent) {
+        throw new ServicePackageStorageError(500, 'published_website_service_missing_snapshot');
+      }
+      return {
+        id: service.id,
+        ...service.publishedContent,
+        status: 'published' as const,
+        ...(service.publishedAt ? { publishedAt: service.publishedAt } : {}),
+        hasUnpublishedChanges: false,
+      };
+    })
+    .sort((left, right) => left.displayOrder - right.displayOrder || left.id.localeCompare(right.id));
+}
+
+function websiteServiceCategoryFromRow(row: Record<string, unknown>): WebsiteServiceCategory {
+  const slug = typeof row.slug === 'string' ? row.slug : '';
+  const category = WEBSITE_SERVICE_CATEGORY_BY_SLUG.get(slug);
+  const displayOrder = Number(row.display_order);
+  if (!category || typeof row.title !== 'string' || row.title.trim() !== category.title ||
+    typeof row.icon !== 'string' || row.icon !== category.icon ||
+    !Number.isSafeInteger(displayOrder) || displayOrder < 0 ||
+    typeof row.show_in_mega_menu !== 'boolean' || typeof row.active !== 'boolean') {
+    throw new ServicePackageStorageError(500, 'invalid_website_service_category');
+  }
+  return {
+    slug,
+    title: row.title,
+    icon: row.icon,
+    displayOrder,
+    showInMegaMenu: row.show_in_mega_menu,
+    active: row.active,
+  };
+}
+
+async function readWebsiteServiceCategories(adminView = false): Promise<WebsiteServiceCategory[]> {
+  const params = new URLSearchParams({
+    select: 'slug,title,icon,display_order,show_in_mega_menu,active',
+    order: 'display_order.asc,slug.asc',
   });
+  if (!adminView) params.set('active', 'eq.true');
+  const rows = await servicePackageResponse<Record<string, unknown>[]>(
+    await supabaseAdminRequest(`rest/v1/website_service_categories?${params.toString()}`),
+  );
+  return rows.map(websiteServiceCategoryFromRow);
 }
 
 async function readWebsiteServiceById(id: string): Promise<ManagedWebsiteService | undefined> {
@@ -5173,6 +5306,15 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
     if (req.method === 'PUT' && req.body?.status === 'published') return { section: 'caseStudies', action: 'publish' };
     return { section: 'caseStudies', action: req.method === 'GET' ? 'view' : 'edit' };
   }
+  if (pathName === '/website-service-categories' && req.method === 'GET') {
+    return { section: 'servicesManagement', action: 'view' };
+  }
+  if (pathName === '/website-service-categories/order' && req.method === 'PUT') {
+    return { section: 'servicesManagement', action: 'edit' };
+  }
+  if (/^\/website-service-categories\/[^/]+$/.test(pathName) && req.method === 'PUT') {
+    return { section: 'servicesManagement', action: 'edit' };
+  }
   if (pathName === '/services' && req.method === 'GET') return { section: 'servicesManagement', action: 'view' };
   if (pathName === '/services' && req.method === 'POST') return { section: 'servicesManagement', action: 'create' };
   if (pathName === '/services/upload') return { section: 'servicesManagement', action: 'edit' };
@@ -6292,8 +6434,8 @@ async function resolvePublicPageMetadata(
       const staticService = staticServices.find((item) => item.slug === serviceMatch[1]);
       return {
         found: true,
-        title: staticService?.seoTitle || `${service.title} | NearGrow Ads`,
-        description: staticService?.seoDescription || service.shortDescription,
+        title: staticService?.seoTitle || service.seoTitle || `${service.title} | NearGrow Ads`,
+        description: staticService?.seoDescription || service.seoDescription || service.shortDescription,
         image: '',
         noindex: false,
       };
@@ -6343,7 +6485,10 @@ async function loadPublicInitialRenderData(
     initialData.blogPosts = (await readBlogPosts()).filter((post) => post.status === 'published');
   }
   if (normalized === '/' || normalized === '/services' || normalized.startsWith('/services/')) {
-    const managedServices = await readWebsiteServices(false);
+    const [managedServices, serviceCategories] = await Promise.all([
+      readWebsiteServices(false),
+      readWebsiteServiceCategories(),
+    ]);
     initialData.websiteServices = managedServices
       .filter((service) => service.status === 'published' && service.publishedContent)
       .map((service) => ({
@@ -6351,6 +6496,7 @@ async function loadPublicInitialRenderData(
         id: service.id,
         status: 'published' as const,
       }));
+    initialData.serviceCategories = serviceCategories;
   }
   if (normalized === '/' || normalized === '/work' ||
     (normalized.startsWith('/services/') && staticServices.some((service) =>
@@ -6448,8 +6594,8 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
         origin,
         canonicalUrl,
         name: staticService?.title || publishedService.title,
-        description: staticService?.seoDescription || publishedService.shortDescription,
-        faqs: staticService?.faqs ?? [],
+        description: staticService?.seoDescription || publishedService.seoDescription || publishedService.shortDescription,
+        faqs: staticService?.faqs ?? publishedService.faqs ?? [],
       });
       rendered = rendered.replace(
         '</head>',
@@ -6529,10 +6675,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     throw new Error(`Invalid PORT value "${process.env.PORT}". Choose a port between 1 and 65535.`);
   }
 
+  const listenHost = process.env.NG_LOCAL_SERVICES_PREVIEW === '1' ? '127.0.0.1' : '0.0.0.0';
   const port = serverless ? undefined : process.env.PORT
     ? requestedPort
-    : await findAvailablePort(requestedPort!, '0.0.0.0');
-  if (!serverless && process.env.PORT && !(await isPortAvailable(port!, '0.0.0.0'))) {
+    : await findAvailablePort(requestedPort!, listenHost);
+  if (!serverless && process.env.PORT && !(await isPortAvailable(port!, listenHost))) {
     throw new Error(`Port ${port} is already in use. Stop the process using it or choose another PORT.`);
   }
   const hmrPort = serverless ? DEFAULT_HMR_PORT : await findAvailablePort(DEFAULT_HMR_PORT);
@@ -13795,13 +13942,37 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
   app.get('/api/services', async (_req: Request, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
+    const remoteAddress = _req.socket.remoteAddress ?? '';
+    const isLoopbackRequest = remoteAddress === '127.0.0.1' || remoteAddress === '::1' ||
+      remoteAddress === '::ffff:127.0.0.1';
+    if (!serverless && process.env.NODE_ENV === 'development' &&
+      process.env.NG_LOCAL_SERVICES_PREVIEW === '1' && isLoopbackRequest &&
+      _req.query.preview === 'portfolio') {
+      try {
+        const { readLocalServicesPortfolioPreview } = await import('./server/servicesPortfolioPreview');
+        res.setHeader('X-NearGrow-Preview', 'local-unpublished-services');
+        res.json(await readLocalServicesPortfolioPreview());
+      } catch (error) {
+        console.error('[NearGrow Ads] Local services portfolio preview could not be loaded.', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+        res.status(500).json({ message: 'The local services portfolio preview could not be loaded.' });
+      }
+      return;
+    }
     try {
-      const services = await readWebsiteServices(false);
-      res.json({ services: services.map((service) => ({
-        id: service.id,
-        ...service.publishedContent,
-        status: 'published' as const,
-      })) });
+      const [services, categories] = await Promise.all([
+        readWebsiteServices(false),
+        readWebsiteServiceCategories(),
+      ]);
+      res.json({
+        services: services.map((service) => ({
+          id: service.id,
+          ...service.publishedContent,
+          status: 'published' as const,
+        })),
+        categories,
+      });
     } catch (error) {
       console.error('[NearGrow Ads] Public website services query failed.', {
         ...(error instanceof ServicePackageStorageError && error.code ? { code: error.code } : {}),
@@ -15772,6 +15943,99 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.get('/api/admin/website-service-categories', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ categories: await readWebsiteServiceCategories(true) });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin service categories query failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Website service categories could not be loaded. Confirm the Services Management migration is applied.' });
+    }
+  });
+
+  app.put('/api/admin/website-service-categories/order', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    const slugs = req.body?.slugs;
+    if (!Array.isArray(slugs) || slugs.length !== SERVICE_CATEGORIES.length ||
+      slugs.some((slug: unknown) => typeof slug !== 'string' || !WEBSITE_SERVICE_CATEGORY_BY_SLUG.has(slug)) ||
+      new Set(slugs).size !== SERVICE_CATEGORIES.length) {
+      res.status(400).json({ message: 'Provide each website service category exactly once to reorder them.' });
+      return;
+    }
+    try {
+      const categories = await servicePackageResponse<Record<string, unknown>[]>(
+        await supabaseAdminRequest('rest/v1/rpc/reorder_website_service_categories', {
+          method: 'POST',
+          body: JSON.stringify({ p_slugs: slugs }),
+        }),
+      );
+      const saved = categories.map(websiteServiceCategoryFromRow);
+      const actor = currentAdmin(res);
+      if (actor) await writeAdminAudit(
+        actor.id,
+        'website_service_categories.reordered',
+        'servicesManagement',
+        undefined,
+        { categorySlugs: saved.map((category) => category.slug) },
+      );
+      res.json({ categories: saved });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin website service category reorder failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Website service category order could not be saved.' });
+    }
+  });
+
+  app.put('/api/admin/website-service-categories/:slug', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    const category = WEBSITE_SERVICE_CATEGORY_BY_SLUG.get(req.params.slug);
+    const { displayOrder, showInMegaMenu } = req.body ?? {};
+    if (!category || !Number.isInteger(displayOrder) || displayOrder < 0 ||
+      displayOrder >= SERVICE_CATEGORIES.length || typeof showInMegaMenu !== 'boolean') {
+      res.status(400).json({ message: 'Choose a valid service category order and Mega Menu visibility.' });
+      return;
+    }
+    try {
+      const rows = await servicePackageResponse<Record<string, unknown>[]>(
+        await supabaseAdminRequest(
+          `rest/v1/website_service_categories?slug=eq.${encodeURIComponent(category.slug)}`,
+          {
+            method: 'PATCH',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify({
+              display_order: displayOrder,
+              show_in_mega_menu: showInMegaMenu,
+              updated_at: new Date().toISOString(),
+            }),
+          },
+        ),
+      );
+      if (!rows[0]) {
+        res.status(404).json({ message: 'This website service category could not be found.' });
+        return;
+      }
+      const saved = websiteServiceCategoryFromRow(rows[0]);
+      const actor = currentAdmin(res);
+      if (actor) await writeAdminAudit(
+        actor.id,
+        'website_service_category.updated',
+        'servicesManagement',
+        undefined,
+        { categorySlug: saved.slug, displayOrder: saved.displayOrder, showInMegaMenu: saved.showInMegaMenu },
+      );
+      res.json({ category: saved });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin service category update failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'The service category settings could not be saved.' });
+    }
+  });
+
   app.post('/api/admin/services', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     const content = validateWebsiteServiceContent(req.body);
@@ -16783,6 +17047,9 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         firstLandingPage: rawFirstLandingPage,
         referrerDomain: rawReferrerDomain,
         location: rawLocation,
+        serviceCategory,
+        requestType,
+        projectTimeline,
         _hpTrap,
       } = req.body;
 
@@ -16829,6 +17096,17 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         res.status(400).json({ success: false, message: 'A valid email address is required.' });
         return;
       }
+      if (requestType !== undefined && requestType !== 'custom-quotation') {
+        res.status(400).json({ success: false, message: 'The enquiry type is invalid.' });
+        return;
+      }
+      const normalizedProjectTimeline = projectTimeline === undefined ? 'flexible' : projectTimeline;
+      if (requestType === 'custom-quotation' &&
+        (typeof phone !== 'string' || !/^[+0-9().\s-]{7,25}$/.test(phone.trim()) ||
+          !['flexible', 'within-1-month', '1-3-months', '3-6-months', 'over-6-months'].includes(String(normalizedProjectTimeline)))) {
+        res.status(400).json({ success: false, message: 'A valid phone number and project timeline are required for a custom quotation.' });
+        return;
+      }
       if (isChatbotSubmission && email && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
         res.status(400).json({ success: false, message: 'A valid email address is required when one is provided.' });
         return;
@@ -16844,6 +17122,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         res.status(400).json({ success: false, message: 'Service of interest is required.' });
         return;
       }
+      if (serviceCategory !== undefined &&
+        (typeof serviceCategory !== 'string' || !serviceCategory.trim() || serviceCategory.trim().length > 120)) {
+        res.status(400).json({ success: false, message: 'The service category is invalid.' });
+        return;
+      }
       if (!message || typeof message !== 'string' || message.trim().length < 10) {
         res.status(400).json({ success: false, message: 'Please provide a message of at least 10 characters.' });
         return;
@@ -16854,6 +17137,13 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         return;
       }
 
+      const requestDetails = [
+        typeof serviceCategory === 'string' ? `Service category: ${serviceCategory.trim().replace(/[\r\n]+/g, ' ')}` : '',
+        requestType === 'custom-quotation' ? `Project timeline: ${normalizedProjectTimeline}` : '',
+      ].filter(Boolean);
+      const storedMessage = requestDetails.length
+        ? `${message.trim()}\n\n${requestDetails.join('\n')}`
+        : message.trim();
       const storage = leadStorageMode();
       const leadId = String(submissionId);
       const newLead: StoredLead = {
@@ -16865,7 +17155,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         websiteUrl: websiteUrl ? String(websiteUrl).trim().slice(0, 200) : undefined,
         serviceInterest: String(serviceInterest).slice(0, 80),
         budgetRange: budgetRange ? String(budgetRange).slice(0, 50) : undefined,
-        message: message.trim().slice(0, 2000),
+        message: storedMessage.slice(0, 2000),
         preferredContactMethod: preferredContactMethod ? String(preferredContactMethod).slice(0, 20) : 'whatsapp',
         consentStatus: true,
         notificationStatus: 'pending',
@@ -17092,7 +17382,8 @@ export async function createVercelApplication(): Promise<express.Express> {
 async function startServer() {
   const { app, port } = await createApplication();
   if (port === undefined) throw new Error('The local server did not resolve a listening port.');
-  app.listen(port, '0.0.0.0', () => {
+  const host = process.env.NG_LOCAL_SERVICES_PREVIEW === '1' ? '127.0.0.1' : '0.0.0.0';
+  app.listen(port, host, () => {
     console.log(`[NearGrow Ads] Full-stack application running at http://localhost:${port}`);
   });
 }

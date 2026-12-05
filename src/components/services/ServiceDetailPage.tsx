@@ -6,6 +6,7 @@ import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { followPublicDestination, isSafePublicDestination } from '../../data/publicLinks';
 import { ConsultationForm } from '../forms/ConsultationForm';
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
+import { BUSINESS_TYPES, SERVICE_CATEGORIES, serviceCategoryId } from '../../data/servicePortfolio';
 import {
   ArrowLeft,
   ChevronRight,
@@ -22,16 +23,20 @@ interface ManagedWebsiteServiceDetailPageProps {
   slug: string;
   onNavigate: (path: string) => void;
   theme: 'light' | 'dark';
+  siteContent?: SiteContent;
   initialService?: WebsiteService;
   initialServices?: WebsiteService[];
+  previewDrafts?: boolean;
 }
 
 export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDetailPageProps> = ({
   slug,
   onNavigate,
   theme,
+  siteContent = DEFAULT_SITE_CONTENT,
   initialService,
   initialServices,
+  previewDrafts = false,
 }) => {
   const [service, setService] = useState<WebsiteService | null>(initialService ?? null);
   const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>(
@@ -43,7 +48,8 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
     const controller = new AbortController();
     if (initialServices === undefined) setLoadState('loading');
     setError('');
-    void fetch('/api/services', { signal: controller.signal, cache: 'no-store' })
+    const servicesUrl = previewDrafts ? '/api/services?preview=portfolio' : '/api/services';
+    void fetch(servicesUrl, { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Published services unavailable (${response.status}).`);
         return response.json() as Promise<{ services?: WebsiteService[] }>;
@@ -51,7 +57,8 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
       .then((result) => {
         if (!Array.isArray(result.services)) throw new Error('The services API returned an invalid response.');
         const matchedService = result.services.find((candidate) =>
-          candidate.status === 'published' && candidate.slug === slug,
+          (candidate.status === 'published' || (previewDrafts && candidate.status === 'draft')) &&
+          candidate.slug === slug,
         );
         setService(matchedService || null);
         setLoadState('loaded');
@@ -65,7 +72,7 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
         }
       });
     return () => controller.abort();
-  }, [initialServices, slug]);
+  }, [initialServices, previewDrafts, slug]);
 
   if (loadState === 'loading') {
     return <div className="grid min-h-[60vh] place-items-center bg-[#F7F9F6] text-sm text-[#626A63]" role="status">Loading service details…</div>;
@@ -92,8 +99,31 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
   const secondaryCtaDestination = service.secondaryCtaLink && isSafePublicDestination(service.secondaryCtaLink)
     ? service.secondaryCtaLink
     : '';
+  const categoryId = serviceCategoryId(service);
+  const category = SERVICE_CATEGORIES.find((item) => item.slug === categoryId);
+  const relatedServices = (service.relatedServices?.length
+    ? initialServices?.filter((item) => service.relatedServices?.includes(item.slug))
+    : initialServices?.filter((item) => item.slug !== service.slug && serviceCategoryId(item) === categoryId)
+  )?.filter((item) => item.status === 'published' || (previewDrafts && item.status === 'draft')).slice(0, 3) ?? [];
+  const formServiceOptions = (initialServices ?? [service]).filter((item) =>
+    item.status === 'published' || (previewDrafts && item.status === 'draft'),
+  ).map((item) => ({
+    slug: item.slug,
+    title: item.title,
+    category: SERVICE_CATEGORIES.find((entry) => entry.slug === serviceCategoryId(item))?.title ?? '',
+  }));
+  const businessTypeLabels = (service.businessTypes ?? [])
+    .flatMap((typeId) => {
+      const label = BUSINESS_TYPES.find((type) => type.id === typeId)?.label;
+      return label ? [label] : [];
+    });
   return (
     <div className="service-detail-page w-full bg-white">
+      {previewDrafts && service.status === 'draft' && (
+        <div className="border-b border-amber-400/30 bg-amber-950/60 px-4 py-2 text-center text-xs font-semibold tracking-wide text-amber-100" role="status">
+          LOCAL OWNER REVIEW · UNPUBLISHED DRAFT · CHANGES ARE NOT SAVED OR PUBLIC
+        </div>
+      )}
       <div className="border-b border-[#E5E9E4] bg-[#F7F9F6] py-3">
         <nav aria-label="Breadcrumb" className="mx-auto flex max-w-7xl items-center gap-2 px-4 text-xs text-[#626A63] sm:px-6 lg:px-8">
           <a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/'); }} className="hover:text-[#171A17]">Home</a>
@@ -120,9 +150,9 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
         )}
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#3EA259]">{service.badge}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#3EA259]">{category?.title ?? service.badge}</p>
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-[#171A17] [text-wrap:balance] sm:text-4xl md:text-5xl">{service.title}</h1>
-            <p className="text-base leading-relaxed text-[#626A63] sm:text-lg">{service.shortDescription}</p>
+            <p className="text-base leading-relaxed text-[#626A63] sm:text-lg">{service.introduction || service.shortDescription}</p>
             {(service.primaryCtaLabel || service.secondaryCtaLabel) && (
               <div className="flex flex-wrap gap-3 pt-2">
                 {service.primaryCtaLabel && primaryCtaDestination && (
@@ -151,6 +181,70 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+      )}
+      {service.problemStatement && (
+        <section className="border-b border-[#E5E9E4] bg-white py-14 sm:py-16">
+          <div className="mx-auto grid max-w-7xl gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_2fr] lg:px-8">
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#171A17]">Business problems addressed</h2>
+            <p className="text-sm leading-7 text-[#626A63]">{service.problemStatement}</p>
+          </div>
+        </section>
+      )}
+      {service.scope && service.scope.length > 0 && (
+        <section className="border-b border-[#E5E9E4] bg-[#F7F9F6] py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#171A17]">Service scope</h2>
+            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+              {service.scope.map((item, index) => <li key={`${index}-${item}`} className="flex items-start gap-3 rounded-xl border border-[#E5E9E4] bg-white p-4 text-sm leading-6 text-[#626A63]"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#3EA259]" />{item}</li>)}
+            </ul>
+          </div>
+        </section>
+      )}
+      {service.approach && service.approach.length > 0 && (
+        <section className="border-b border-[#E5E9E4] bg-white py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#171A17]">Implementation approach</h2>
+            <ol className="mt-6 grid gap-3 md:grid-cols-3">
+              {service.approach.map((item, index) => <li key={`${index}-${item}`} className="rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] p-5"><span className="text-xs font-bold text-[#3EA259]">STEP {index + 1}</span><p className="mt-2 text-sm leading-6 text-[#626A63]">{item}</p></li>)}
+            </ol>
+          </div>
+        </section>
+      )}
+      {(businessTypeLabels.length > 0 || (service.engagementOptions?.length ?? 0) > 0) && (
+        <section className="border-b border-[#E5E9E4] bg-[#F7F9F6] py-14 sm:py-16">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 md:grid-cols-2 lg:px-8">
+            {businessTypeLabels.length > 0 && <div><h2 className="text-xl font-bold text-[#171A17]">Applicable business types</h2><ul className="mt-4 space-y-2">{businessTypeLabels.map((label) => <li key={label} className="flex items-start gap-2 text-sm text-[#626A63]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#3EA259]" />{label}</li>)}</ul></div>}
+            {(service.engagementOptions?.length ?? 0) > 0 && <div><h2 className="text-xl font-bold text-[#171A17]">Engagement options</h2><ul className="mt-4 space-y-2">{service.engagementOptions?.map((option) => <li key={option} className="flex items-start gap-2 text-sm text-[#626A63]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#3EA259]" />{option}</li>)}</ul></div>}
+          </div>
+        </section>
+      )}
+      {service.faqs && service.faqs.length > 0 && (
+        <section className="border-b border-[#E5E9E4] bg-white py-14 sm:py-16">
+          <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-center text-2xl font-extrabold text-[#171A17]">Frequently asked questions</h2>
+            <div className="mt-6 space-y-3">{service.faqs.map((faq, index) => <details key={`${index}-${faq.question}`} className="group rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] p-4"><summary className="cursor-pointer list-none pr-6 text-sm font-semibold text-[#171A17] marker:hidden">{faq.question}</summary><p className="mt-3 text-sm leading-6 text-[#626A63]">{faq.answer}</p></details>)}</div>
+          </div>
+        </section>
+      )}
+      <section id="service-consultation-form" className="border-b border-[#E5E9E4] bg-[#F7F9F6] py-14 sm:py-16">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-6 text-center"><h2 className="text-2xl font-extrabold text-[#171A17]">Request a custom quotation</h2><p className="mt-2 text-sm leading-6 text-[#626A63]">Share your requirements and our team will follow up to discuss scope and next steps.</p></div>
+          <ConsultationForm
+            defaultServiceSlug={service.slug}
+            serviceOptions={formServiceOptions}
+            quotationMode
+            submitLabel="Request custom quotation"
+            siteContent={siteContent}
+          />
+        </div>
+      </section>
+      {relatedServices.length > 0 && (
+        <section className="bg-white py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl font-extrabold text-[#171A17]">Related services</h2>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{relatedServices.map((item) => <a key={item.slug} href={`/services/${item.slug}`} onClick={(event) => { event.preventDefault(); onNavigate(`/services/${item.slug}`); }} className="rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] p-5 transition hover:border-[#3EA259]"><span className="text-xs font-semibold text-[#3EA259]">{item.badge}</span><h3 className="mt-2 font-bold text-[#171A17]">{item.title}</h3><p className="mt-2 text-sm leading-6 text-[#626A63]">{item.shortDescription}</p></a>)}</div>
           </div>
         </section>
       )}

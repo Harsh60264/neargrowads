@@ -1,7 +1,23 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { NearGrowLogo } from '../brand/NearGrowLogo';
-import { ChevronDown, Menu, X, ArrowUpRight, MessageSquare, Moon, Sun } from 'lucide-react';
-import { SERVICES } from '../../data/servicesData';
+import {
+  ArrowUpRight,
+  Bot,
+  BriefcaseBusiness,
+  ChevronDown,
+  Code2,
+  Layers3,
+  Megaphone,
+  Menu,
+  MessageSquare,
+  Moon,
+  Server,
+  ShieldCheck,
+  Sun,
+  X,
+} from 'lucide-react';
+import type { WebsiteService } from '../../data/websiteServices';
+import { orderedServiceCategories, serviceCategoryId, type WebsiteServiceCategory } from '../../data/servicePortfolio';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { publicText } from '../../data/publicCopy';
 import { getCtaDestination, isSafePublicDestination } from '../../data/publicLinks';
@@ -12,7 +28,22 @@ interface HeaderProps {
   siteContent?: SiteContent;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  services?: WebsiteService[];
+  serviceCategories?: WebsiteServiceCategory[];
+  serviceDirectoryLoading?: boolean;
+  serviceDirectoryError?: string;
+  previewDrafts?: boolean;
 }
+
+const categoryIcons = {
+  Megaphone,
+  Code2,
+  Bot,
+  ShieldCheck,
+  Server,
+  BriefcaseBusiness,
+  Layers3,
+} as const;
 
 export const Header: React.FC<HeaderProps> = ({
   currentPath,
@@ -20,6 +51,11 @@ export const Header: React.FC<HeaderProps> = ({
   siteContent = DEFAULT_SITE_CONTENT,
   theme,
   onToggleTheme,
+  services = [],
+  serviceCategories,
+  serviceDirectoryLoading = false,
+  serviceDirectoryError = '',
+  previewDrafts = false,
 }) => {
   const text = (key: string) => publicText(siteContent.copy, key);
   const navItem = (id: SiteContent['navigation'][number]['id']) =>
@@ -41,8 +77,27 @@ export const Header: React.FC<HeaderProps> = ({
   const [servicesOpen, setServicesOpen] = useState(false);
   const [partnersOpen, setPartnersOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [expandedMobileServiceCategories, setExpandedMobileServiceCategories] = useState<Set<string>>(new Set());
   const dropdownRef = useRef<HTMLDivElement>(null);
   const partnersDropdownRef = useRef<HTMLDivElement>(null);
+  const servicesTriggerRef = useRef<HTMLButtonElement>(null);
+  const servicesCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visibleCategories = useMemo(
+    () => orderedServiceCategories(serviceCategories).filter((category) => category.showInMegaMenu),
+    [serviceCategories],
+  );
+  const clearServicesCloseTimer = () => {
+    if (servicesCloseTimerRef.current) clearTimeout(servicesCloseTimerRef.current);
+    servicesCloseTimerRef.current = null;
+  };
+  const openServicesMenu = () => {
+    clearServicesCloseTimer();
+    setServicesOpen(true);
+  };
+  const scheduleServicesMenuClose = () => {
+    clearServicesCloseTimer();
+    servicesCloseTimerRef.current = setTimeout(() => setServicesOpen(false), 180);
+  };
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -62,20 +117,26 @@ export const Header: React.FC<HeaderProps> = ({
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMobileMenuOpen(false);
+        const servicesWasOpen = servicesOpen;
         setServicesOpen(false);
         setPartnersOpen(false);
+        if (servicesWasOpen) servicesTriggerRef.current?.focus();
       }
     };
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, []);
+  }, [servicesOpen]);
+
+  useEffect(() => () => clearServicesCloseTimer(), []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setServicesOpen(false);
     setPartnersOpen(false);
   }, [currentPath]);
 
   const handleLinkClick = (path: string) => {
+    clearServicesCloseTimer();
     setServicesOpen(false);
     setPartnersOpen(false);
     setMobileMenuOpen(false);
@@ -103,7 +164,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 shrink-0 bg-white/95 backdrop-blur-md border-b border-[#E5E9E4] transition-colors">
+    <header className="sticky top-0 z-50 shrink-0 bg-white/95 backdrop-blur-md border-b border-[#E5E9E4] transition-colors">
       <div className="mx-auto flex h-[72px] min-h-[72px] max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:gap-8 lg:px-8">
         {/* Zone 1: Brand Wordmark (Single text element / logo mark, no tags) */}
         <div className="flex items-center shrink-0">
@@ -132,57 +193,109 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
 
           {/* Services with accessible dropdown */}
-          <div className="relative" ref={dropdownRef} style={{ order: navOrder('services') }}>
-            <a
-              href={publicHref(navItem('services').destination)}
-              onClick={(event) => handleNavigationAnchor(event, navItem('services').destination)}
-              onMouseEnter={() => setServicesOpen(true)}
-              aria-current={navIsActive('services') ? 'page' : undefined}
-              className={`flex items-center gap-1.5 whitespace-nowrap transition-colors hover:text-[#70bf56] ${
-                navIsActive('services') ? 'text-[#171A17]' : ''
-              }`}
-              aria-expanded={servicesOpen}
-            >
-              <span>{navItem('services').label}</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  servicesOpen ? 'rotate-180 text-[#3EA259]' : ''
+          <div
+            className="relative"
+            ref={dropdownRef}
+            style={{ order: navOrder('services') }}
+            onMouseEnter={openServicesMenu}
+            onMouseLeave={scheduleServicesMenuClose}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) scheduleServicesMenuClose();
+            }}
+          >
+            <div className="flex items-center gap-1">
+              <a
+                href={publicHref(navItem('services').destination)}
+                onClick={(event) => handleNavigationAnchor(event, navItem('services').destination)}
+                aria-current={navIsActive('services') ? 'page' : undefined}
+                className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
+                  navIsActive('services') ? 'text-[#171A17]' : ''
                 }`}
-              />
-            </a>
-
-            {/* Dropdown Menu */}
+              >
+                {navItem('services').label}
+              </a>
+              <button
+                ref={servicesTriggerRef}
+                type="button"
+                aria-label="Toggle Services menu"
+                aria-controls="services-mega-menu"
+                aria-expanded={servicesOpen}
+                aria-haspopup="true"
+                onFocus={openServicesMenu}
+                onClick={() => servicesOpen ? setServicesOpen(false) : openServicesMenu()}
+                className="grid h-8 w-7 place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3EA259]"
+              >
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${servicesOpen ? 'rotate-180 text-[#3EA259]' : ''}`} aria-hidden="true" />
+              </button>
+            </div>
             {servicesOpen && (
               <div
-                onMouseLeave={() => setServicesOpen(false)}
-                className="absolute top-full -left-12 mt-2 w-96 bg-white border border-[#E5E9E4] rounded-2xl shadow-xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                id="services-mega-menu"
+                role="region"
+                aria-label="Services menu"
+                className={`services-mega-menu fixed left-1/2 top-[72px] z-[60] w-[calc(100vw_-_2rem)] max-w-[1600px] -translate-x-1/2 rounded-b-2xl border px-3 py-4 shadow-xl animate-in fade-in slide-in-from-top-1 duration-150 sm:px-5 lg:px-6 ${
+                  theme === 'dark'
+                    ? 'border-[#253B2D] bg-[#101915] text-[#ECF3EE]'
+                    : 'border-[#E5E9E4] bg-white text-[#171A17]'
+                }`}
               >
-                <div className="px-3 py-2 border-b border-[#E5E9E4] flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#171A17]">{text('header.servicesDropdown')}</span>
-                  <button
-                    onClick={() => handlePublicDestination(navItem('services').destination)}
-                    className="text-xs text-[#3EA259] hover:underline flex items-center gap-1 font-medium"
-                  >
-                    {text('header.viewAllServices')} <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                </div>
-                <div className="py-1 grid grid-cols-1 gap-1 max-h-[380px] overflow-y-auto">
-                  {SERVICES.map((s) => (
-                    <button
-                      key={s.slug}
-                      onClick={() => handleLinkClick(`/services/${s.slug}`)}
-                      className="w-full text-left p-2.5 rounded-xl hover:bg-[#F7F9F6] transition-colors flex items-start gap-3 group"
-                    >
-                      <div className="w-2 h-2 rounded-full bg-[#3EA259] mt-1.5 group-hover:scale-125 transition-transform" />
-                      <div>
-                        <div className="text-xs font-semibold text-[#171A17] group-hover:text-[#3EA259] transition-colors">
-                          {s.title}
-                        </div>
-                        <div className="text-[11px] text-[#626A63] line-clamp-1 mt-0.5">{s.shortDescription}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                {serviceDirectoryError ? (
+                  <p className="rounded-xl border border-rose-300/30 bg-rose-50/70 p-4 text-sm text-rose-700" role="alert">{serviceDirectoryError}</p>
+                ) : serviceDirectoryLoading ? (
+                  <p className="p-5 text-sm text-[#626A63]" role="status">Loading published services…</p>
+                ) : visibleCategories.length === 0 ? (
+                  <p className="p-5 text-sm text-[#626A63]">No service categories are currently available.</p>
+                ) : (
+                  <div className="grid max-h-[min(70vh,620px)] grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2 lg:grid-cols-4 xl:max-h-none xl:grid-cols-7 xl:gap-0 xl:overflow-visible">
+                    {visibleCategories.map((category, index) => {
+                      const Icon = categoryIcons[category.icon as keyof typeof categoryIcons];
+                      const categoryServices = services
+                        .filter((service) => (service.status === 'published' || (previewDrafts && service.status === 'draft')) && service.megaMenuVisible !== false && serviceCategoryId(service) === category.slug)
+                        .sort((left, right) => Number(right.featured === true) - Number(left.featured === true) || left.displayOrder - right.displayOrder || left.title.localeCompare(right.title))
+                        .slice(0, 8);
+                      return (
+                        <section
+                          key={category.slug}
+                          className={`flex min-w-0 flex-col px-3 py-1.5 xl:px-4 ${index > 0 ? `xl:border-l ${theme === 'dark' ? 'xl:border-[#253B2D]' : 'xl:border-[#E5E9E4]'}` : ''}`}
+                        >
+                          <div className="mb-2 flex min-w-0 flex-col items-start gap-2">
+                            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${theme === 'dark' ? 'bg-[#19291F] text-[#8BD477]' : 'bg-[#E8F6EB] text-[#168044]'}`}>
+                              {Icon && <Icon className="h-5 w-5" aria-hidden="true" />}
+                            </span>
+                            <h3 className={`text-[13px] font-bold leading-[1.25] ${theme === 'dark' ? 'text-[#A1E48D]' : 'text-[#216F3D]'}`}>{category.title}</h3>
+                          </div>
+                          <ul className="mb-2 space-y-0.5">
+                            {categoryServices.map((service) => (
+                              <li key={service.slug}>
+                                <a
+                                  href={`/services/${encodeURIComponent(service.slug)}`}
+                                  onClick={(event) => handleNavigationAnchor(event, `/services/${encodeURIComponent(service.slug)}`)}
+                                  className={`block min-h-7 rounded-sm px-0.5 py-1 text-[12px] leading-[1.35] transition-colors ${
+                                    theme === 'dark'
+                                      ? 'text-[#B8C7BC] hover:bg-[#19291F] hover:text-[#A1E48D]'
+                                      : 'text-[#526056] hover:bg-[#F1F7F1] hover:text-[#216F3D]'
+                                  }`}
+                                >
+                                  {service.title}{previewDrafts && service.status === 'draft' && <span className={`ml-1 text-[9px] font-semibold uppercase ${theme === 'dark' ? 'text-amber-300' : 'text-amber-700'}`}>Draft</span>}
+                                </a>
+                              </li>
+                            ))}
+                            {categoryServices.length === 0 && <li className="px-1.5 py-1 text-xs text-[#819087]">No published services yet</li>}
+                          </ul>
+                          <button
+                            type="button"
+                            onClick={() => handlePublicDestination(
+                              `${navItem('services').destination}?category=${encodeURIComponent(category.slug)}#services-search`,
+                            )}
+                            className={`service-mega-explore mt-auto inline-flex min-h-8 items-center gap-1 px-0.5 text-[12px] font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3EA259] ${theme === 'dark' ? 'text-[#8BD477]' : 'text-[#168044]'}`}
+                          >
+                            Explore Services <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </section>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -420,20 +533,86 @@ export const Header: React.FC<HeaderProps> = ({
             Partner Login
           </a>
 
-          <div>
-            <div className="text-xs font-semibold text-[#171A17] uppercase tracking-wider mb-2">{text('header.servicesDropdown')}</div>
-            <div className="space-y-1">
-              {SERVICES.slice(0, 4).map((s) => (
-                <a
-                  href={`/services/${s.slug}`}
-                  key={s.slug}
-                  onClick={(event) => handleNavigationAnchor(event, `/services/${s.slug}`)}
-                  className="min-h-11 w-full text-left py-1.5 px-2 text-xs text-[#626A63] hover:text-[#3EA259] hover:bg-[#F7F9F6] rounded flex items-center justify-between"
-                >
-                  <span>{s.title}</span>
-                  <ArrowUpRight className="w-3 h-3 text-[#CBD5E1]" />
-                </a>
-              ))}
+          <div className={`border-t pt-3 ${theme === 'dark' ? 'border-[#253B2D]' : 'border-[#E5E9E4]'}`}>
+            <div className={`mb-2 text-xs font-semibold uppercase tracking-wider ${theme === 'dark' ? 'text-[#ECF3EE]' : 'text-[#171A17]'}`}>
+              {text('header.servicesDropdown')}
+            </div>
+            <div className="space-y-2">
+              {visibleCategories.map((category) => {
+                const Icon = categoryIcons[category.icon as keyof typeof categoryIcons];
+                const categoryServices = services
+                  .filter((service) =>
+                    (service.status === 'published' || (previewDrafts && service.status === 'draft')) &&
+                    serviceCategoryId(service) === category.slug,
+                  )
+                  .sort((left, right) =>
+                    Number(right.featured === true) - Number(left.featured === true) ||
+                    left.displayOrder - right.displayOrder ||
+                    left.title.localeCompare(right.title),
+                  );
+                const expanded = expandedMobileServiceCategories.has(category.slug);
+                const panelId = `mobile-navigation-services-${category.slug}`;
+                return (
+                  <section
+                    key={category.slug}
+                    className={`overflow-hidden rounded-xl border ${theme === 'dark' ? 'border-[#253B2D] bg-[#101915]' : 'border-[#DCE3DA] bg-white'}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setExpandedMobileServiceCategories((current) => {
+                        const next = new Set(current);
+                        if (next.has(category.slug)) next.delete(category.slug);
+                        else next.add(category.slug);
+                        return next;
+                      })}
+                      aria-expanded={expanded}
+                      aria-controls={panelId}
+                      className={`flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left ${theme === 'dark' ? (expanded ? 'bg-[#70BE55]/[0.08]' : 'bg-[#101915]') : (expanded ? 'bg-[#E8F6EB]' : 'bg-white')}`}
+                    >
+                      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${theme === 'dark' ? 'bg-[#19291F] text-[#8BD477]' : 'bg-[#E1F2E5] text-[#168044]'}`}>
+                        {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
+                      </span>
+                      <span className={`min-w-0 flex-1 text-[13px] font-semibold leading-4 ${theme === 'dark' ? 'text-[#ECF3EE]' : 'text-[#17221B]'}`}>
+                        {category.title}
+                      </span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${theme === 'dark' ? (expanded ? 'rotate-180 text-[#8BD477]' : 'text-[#8BD477]') : (expanded ? 'rotate-180 text-[#168044]' : 'text-[#526056]')}`} aria-hidden="true" />
+                    </button>
+                    <div
+                      id={panelId}
+                      aria-hidden={!expanded}
+                      inert={!expanded}
+                      className="grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none"
+                      style={{ gridTemplateRows: expanded ? '1fr' : '0fr' }}
+                    >
+                      <ul className={`min-h-0 overflow-hidden divide-y ${theme === 'dark' ? 'divide-white/[0.08]' : 'divide-[#E5E9E4]'}`}>
+                        {categoryServices.map((service) => (
+                          <li key={service.slug}>
+                            <a
+                              href={`/services/${encodeURIComponent(service.slug)}`}
+                              onClick={(event) => handleNavigationAnchor(event, `/services/${encodeURIComponent(service.slug)}`)}
+                              className={`flex min-h-11 items-center gap-2 px-3 py-2 text-[12px] leading-4 ${theme === 'dark' ? 'text-[#DCE8DD] hover:bg-[#19291F]' : 'text-[#526056] hover:bg-[#F7F9F6]'}`}
+                            >
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3EA259]" aria-hidden="true" />
+                              <span className="min-w-0 flex-1">
+                                {service.title}
+                                {previewDrafts && service.status === 'draft' && (
+                                  <span className={`ml-1 text-[9px] font-semibold uppercase ${theme === 'dark' ? 'text-amber-300' : 'text-amber-700'}`}>Draft</span>
+                                )}
+                              </span>
+                              <ArrowUpRight className="h-3 w-3 shrink-0 text-[#3EA259]" aria-hidden="true" />
+                            </a>
+                          </li>
+                        ))}
+                        {categoryServices.length === 0 && (
+                          <li className={`px-3 py-3 text-xs ${theme === 'dark' ? 'text-[#A9B8AD]' : 'text-[#626A63]'}`}>
+                            No published services yet
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           </div>
 

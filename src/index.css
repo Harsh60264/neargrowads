@@ -10026,3 +10026,311 @@ html[data-theme='light'] .admin-portal .admin-security-monitoring .smc-button--r
     margin-inline: -0.15rem;
   }
 }
+
+.services-filter-form {
+  align-items: stretch;
+}
+
+#services-search {
+  scroll-margin-top: 88px;
+}
+
+.services-search-field input,
+.services-filter-select select {
+  min-height: 48px;
+  border-radius: 10px;
+}
+
+.services-category-filters > button {
+  white-space: nowrap;
+}
+
+.services-card-grid {
+  align-items: stretch;
+}
+
+.service-index-card {
+  border-radius: 16px;
+  box-shadow: 0 5px 16px rgba(20, 54, 33, 0.07);
+}
+
+.service-index-card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 82px;
+  height: 54px;
+  border-bottom-left-radius: 72px;
+  background: linear-gradient(135deg, transparent 20%, rgba(116, 210, 132, 0.25));
+  content: "";
+  pointer-events: none;
+}
+
+.service-index-card:hover {
+  box-shadow: 0 9px 22px rgba(20, 54, 33, 0.11);
+}
+
+@media (max-width: 1023px) {
+  .services-content-section {
+    padding-top: 1.25rem;
+  }
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card {
+  border-color: #D8E9DB !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 5px 16px rgba(20, 54, 33, 0.07) !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card > div {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card:hover {
+  background: #FFFFFF !important;
+  box-shadow: 0 9px 22px rgba(20, 54, 33, 0.11) !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card .service-index-card-icon-chip {
+  border: 0 !important;
+  background: #E8F6EB !important;
+  color: #168044 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card h3 {
+  color: #17221B !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card h4 {
+  color: #218548 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card p,
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card li span {
+  color: #526056 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card li svg {
+  color: #218548 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card .service-index-card-quote {
+  border-color: #2A9A57 !important;
+  background: #FFFFFF !important;
+  color: #167241 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card .service-index-card-explore {
+  border-color: #08723B !important;
+  background: #08723B !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-card-grid article.service-index-card .service-index-card-explore:hover {
+  background: #065F32 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-category-filters > button:not([aria-pressed='true']) {
+  border-color: #D5E5D8;
+  background: #F0F7F1;
+  color: #405347;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-category-filters > button[aria-pressed='true'] {
+  border-color: #168044;
+  background: #168044;
+  color: #FFFFFF;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-mobile-category-trigger > span:first-child {
+  color: #FFFFFF !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .service-consultation-banner {
+  border-color: #1C6A40 !important;
+  background: #0B3526 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .service-consultation-banner h2 {
+  color: #FFFFFF !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .service-consultation-banner p {
+  color: #E1EDE5 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .service-consultation-cta {
+  border: 0 !important;
+  background: #FFFFFF !important;
+  color: #0B5B34 !important;
+}
+
+.services-index-page .services-search-submit {
+  background-color: #08723B !important;
+  color: #FFFFFF !important;
+}
+
+.services-index-page .services-search-submit > svg {
+  color: currentColor !important;
+}
+
+.services-index-page .services-search-submit:not(:disabled):hover {
+  background-color: #065F32 !important;
+}
+
+.services-index-page .services-search-submit:not(:disabled):active {
+  background-color: #054C29 !important;
+}
+
+.services-index-page .services-search-submit:focus-visible,
+.services-index-page .services-hero-cta:focus-visible,
+.services-index-page .services-category-filters > button:focus-visible,
+.services-index-page .service-index-card-quote:focus-visible,
+.services-index-page .service-index-card-explore:focus-visible,
+.services-index-page .service-consultation-cta:focus-visible {
+  outline: 2px solid #70BE55 !important;
+  outline-offset: 3px;
+}
+
+.services-index-page .services-search-submit:disabled,
+.services-index-page .services-hero-cta:disabled,
+.services-index-page .service-index-card-quote:disabled,
+.services-index-page .service-index-card-explore:disabled,
+.services-index-page .service-consultation-cta:disabled {
+  border-color: #64736A !important;
+  background-color: #64736A !important;
+  color: #FFFFFF !important;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.services-index-page .services-hero-cta {
+  background-color: #70BE55 !important;
+  color: #07110A !important;
+}
+
+.services-index-page .services-hero-cta:not(:disabled):hover {
+  background-color: #8BD477 !important;
+}
+
+.services-index-page .services-hero-cta:not(:disabled):active {
+  background-color: #5CA846 !important;
+}
+
+.services-index-page .services-category-filters > button[aria-pressed='true'] {
+  border-color: #168044 !important;
+  background-color: #168044 !important;
+  color: #FFFFFF !important;
+}
+
+.services-index-page .services-category-filters > button[aria-pressed='true']:not(:disabled):hover {
+  border-color: #116B39 !important;
+  background-color: #116B39 !important;
+}
+
+.services-index-page .services-category-filters > button[aria-pressed='true']:not(:disabled):active {
+  border-color: #0B542C !important;
+  background-color: #0B542C !important;
+}
+
+.services-index-page .service-index-card-quote {
+  border-color: #2A9A57 !important;
+  background-color: #FFFFFF !important;
+  color: #167241 !important;
+}
+
+.services-index-page .service-index-card-quote:not(:disabled):hover {
+  background-color: #EBF7EE !important;
+}
+
+.services-index-page .service-index-card-quote:not(:disabled):active {
+  background-color: #D8EEDC !important;
+}
+
+.services-index-page .service-index-card-explore {
+  border-color: #08723B !important;
+  background-color: #08723B !important;
+  color: #FFFFFF !important;
+}
+
+.services-index-page .service-index-card-explore > svg {
+  color: currentColor !important;
+}
+
+.services-index-page .service-index-card-explore:not(:disabled):hover {
+  border-color: #065F32 !important;
+  background-color: #065F32 !important;
+}
+
+.services-index-page .service-index-card-explore:not(:disabled):active {
+  border-color: #054C29 !important;
+  background-color: #054C29 !important;
+}
+
+.services-index-page .service-consultation-cta {
+  border: 0 !important;
+  background-color: #FFFFFF !important;
+  color: #0B5B34 !important;
+}
+
+.services-index-page .service-consultation-cta > svg {
+  color: currentColor !important;
+}
+
+.services-index-page .service-consultation-cta:not(:disabled):hover {
+  background-color: #E9F7EC !important;
+}
+
+.services-index-page .service-consultation-cta:not(:disabled):active {
+  background-color: #D8EEDC !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-index-card-quote {
+  border-color: #70BE55 !important;
+  background-color: rgba(112, 190, 85, 0.1) !important;
+  color: #A1E48D !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-index-card-quote:not(:disabled):hover {
+  background-color: rgba(112, 190, 85, 0.2) !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-index-card-quote:not(:disabled):active {
+  background-color: rgba(112, 190, 85, 0.3) !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-consultation-cta {
+  background-color: #8BD477 !important;
+  color: #07110A !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-consultation-cta:not(:disabled):hover {
+  background-color: #A1E48D !important;
+}
+
+html[data-theme='dark'] .services-index-page .service-consultation-cta:not(:disabled):active {
+  background-color: #70BE55 !important;
+}
+
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-search-submit,
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .services-category-filters > button[aria-pressed='true'],
+html[data-theme='light'] [data-public-theme='light'] .services-index-page .service-index-card-explore {
+  color: #FFFFFF !important;
+}
+
+.services-mega-menu .service-mega-explore {
+  color: #168044 !important;
+}
+
+.services-mega-menu .service-mega-explore:hover {
+  color: #0B5B34 !important;
+}
+
+html[data-theme='dark'] .services-mega-menu .service-mega-explore {
+  color: #8BD477 !important;
+}
+
+html[data-theme='dark'] .services-mega-menu .service-mega-explore:hover {
+  color: #A1E48D !important;
+}

@@ -12,6 +12,8 @@ const messages: ConsultationFormValidationMessages = {
   businessRequired: 'business-required',
   emailRequired: 'email-required',
   emailInvalid: 'email-invalid',
+  phoneRequired: 'phone-required',
+  phoneInvalid: 'phone-invalid',
   serviceRequired: 'service-required',
   messageRequired: 'message-required',
   messageLength: 'message-too-short',
@@ -56,4 +58,17 @@ test('accepts valid consultation values and checks name/message boundaries', () 
 test('rejects malformed email addresses after trimming surrounding whitespace', () => {
   assert.equal(validateConsultationForm({ ...validValues, email: 'avery@example.com ' }, messages).email, undefined);
   assert.equal(validateConsultationForm({ ...validValues, email: 'not-an-email' }, messages).email, 'email-invalid');
+});
+
+test('requires a valid phone number only for custom quotation requests', () => {
+  assert.equal(validateConsultationForm({
+    ...validValues,
+    phoneRequired: true,
+  }, messages).phone, 'phone-required');
+  assert.equal(validateConsultationForm({
+    ...validValues,
+    phone: '123',
+    phoneRequired: true,
+  }, messages).phone, 'phone-invalid');
+  assert.equal(validateConsultationForm(validValues, messages).phone, undefined);
 });

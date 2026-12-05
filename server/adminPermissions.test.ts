@@ -76,3 +76,31 @@ test('SEO analytics endpoints are explicitly primary-owner-gated without allowin
   assert.match(server, /app\.post\('\/api\/admin\/seo-analytics\/check-urls'/);
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/lead-counts'/);
 });
+
+test('website-service category controls use a separate route namespace and Services Management permissions', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const component = readFileSync(
+    new URL('../src/components/admin/AdminServicesManagement.tsx', import.meta.url),
+    'utf8',
+  );
+  const permissionMapStart = server.indexOf('function requiredAdminPermission(');
+  const permissionMapEnd = server.indexOf('async function writeAdminAudit(', permissionMapStart);
+  const permissionMap = server.slice(permissionMapStart, permissionMapEnd);
+  const serviceRouteStart = server.indexOf("app.get('/api/admin/services'");
+  const serviceRouteEnd = server.indexOf("app.post('/api/admin/services'", serviceRouteStart);
+  const serviceRoutes = server.slice(serviceRouteStart, serviceRouteEnd);
+
+  assert.ok(serviceRouteStart >= 0);
+  assert.ok(serviceRouteEnd > serviceRouteStart);
+  assert.match(serviceRoutes, /app\.get\('\/api\/admin\/website-service-categories'/);
+  assert.match(serviceRoutes, /app\.put\('\/api\/admin\/website-service-categories\/order'/);
+  assert.match(serviceRoutes, /app\.put\('\/api\/admin\/website-service-categories\/:slug'/);
+  assert.doesNotMatch(serviceRoutes, /app\.(?:get|put)\('\/api\/admin\/service-categories/);
+  assert.match(server, /app\.get\('\/api\/admin\/service-categories'/);
+  assert.match(permissionMap, /pathName === '\/service-categories'[\s\S]*?section: 'serviceStore'/);
+  assert.match(permissionMap, /pathName === '\/website-service-categories' && req\.method === 'GET'\)[\s\S]*?section: 'servicesManagement', action: 'view'/);
+  assert.match(permissionMap, /pathName === '\/website-service-categories\/order' && req\.method === 'PUT'\)[\s\S]*?section: 'servicesManagement', action: 'edit'/);
+  assert.match(permissionMap, /\/website-service-categories\\\/\[\^\/\]\+\$\/\.test\(pathName\) && req\.method === 'PUT'[\s\S]*?section: 'servicesManagement', action: 'edit'/);
+  assert.match(component, /\/api\/admin\/website-service-categories/);
+  assert.doesNotMatch(component, /\/api\/admin\/service-categories/);
+});

@@ -3,6 +3,7 @@ import type { CaseStudy } from '../data/caseStudiesData';
 import type { SiteContent } from '../data/siteContent';
 import type { ServiceCatalogueCategory, ServicePackage } from '../data/serviceCatalogue';
 import type { WebsiteService } from '../data/websiteServices';
+import type { WebsiteServiceCategory } from '../data/servicePortfolio';
 
 export interface PublicCatalogueData {
   packages: ServicePackage[];
@@ -15,6 +16,7 @@ export interface PublicInitialRenderData {
   siteContent: SiteContent;
   blogPosts?: ManagedBlogPost[];
   websiteServices?: WebsiteService[];
+  serviceCategories?: WebsiteServiceCategory[];
   caseStudies?: CaseStudy[];
   catalogue?: PublicCatalogueData;
 }

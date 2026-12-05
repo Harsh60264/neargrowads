@@ -33,7 +33,16 @@ export interface LeadSubmissionPayload {
   firstLandingPage?: string;
   referrerDomain?: string;
   location?: CustomerLocation;
+  serviceCategory?: string;
+  requestType?: 'custom-quotation';
+  projectTimeline?: string;
   _hpTrap?: string; // honeypot
+}
+
+interface ConsultationServiceOption {
+  slug: string;
+  title: string;
+  category?: string;
 }
 
 interface ConsultationFormProps {
@@ -43,6 +52,8 @@ interface ConsultationFormProps {
   compact?: boolean;
   submitLabel?: string;
   siteContent?: SiteContent;
+  serviceOptions?: ConsultationServiceOption[];
+  quotationMode?: boolean;
 }
 
 export const ConsultationForm: React.FC<ConsultationFormProps> = ({
@@ -52,6 +63,8 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
   compact = false,
   submitLabel,
   siteContent,
+  serviceOptions,
+  quotationMode = false,
 }) => {
   const text = (key: string) => publicText(siteContent?.copy, key);
   const formRef = useRef<HTMLFormElement>(null);
@@ -75,6 +88,7 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [location, setLocation] = useState<CustomerLocation>();
+  const [projectTimeline, setProjectTimeline] = useState('flexible');
 
   // Capture UTM parameters and current path
   const [tracking, setTracking] = useState<{
@@ -101,12 +115,17 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
       businessRequired: text('form.error.businessRequired'),
       emailRequired: text('form.error.emailRequired'),
       emailInvalid: text('form.error.emailInvalid'),
+      phoneRequired: 'Enter a phone number so our team can follow up about your quotation.',
+      phoneInvalid: 'Enter a valid phone number.',
       serviceRequired: text('form.error.serviceRequired'),
       messageRequired: text('form.error.messageRequired'),
       messageLength: text('form.error.messageLength'),
       consent: text('form.error.consent'),
     };
-    const newErrors = validateConsultationForm(formData, validationMessages);
+    const newErrors = validateConsultationForm(
+      { ...formData, phoneRequired: quotationMode },
+      validationMessages,
+    );
 
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) {
@@ -132,9 +151,12 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
 
     const currentSubmissionId = submissionId.current ?? window.crypto.randomUUID();
     submissionId.current = currentSubmissionId;
+    const selectedServiceCategory = serviceOptions?.find((option) => option.slug === formData.serviceInterest)?.category;
     const payload: LeadSubmissionPayload = {
       submissionId: currentSubmissionId,
       ...formData,
+      ...(selectedServiceCategory ? { serviceCategory: selectedServiceCategory } : {}),
+      ...(quotationMode ? { requestType: 'custom-quotation' as const, projectTimeline } : {}),
       location,
       ...tracking,
       email: formData.email.trim().toLowerCase(),
@@ -298,7 +320,9 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
 
           <div>
             <label htmlFor="consultation-phone" className="block text-xs font-semibold uppercase tracking-wider text-[#171A17] mb-1.5">
-              {text('form.phone')} <span className="text-[#626A63] text-[10px] normal-case">{text('form.phoneOptional')}</span>
+              {text('form.phone')} {quotationMode
+                ? <span className="text-red-500">*</span>
+                : <span className="text-[#626A63] text-[10px] normal-case">{text('form.phoneOptional')}</span>}
             </label>
             <input
               type="tel"
@@ -306,10 +330,13 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
               autoComplete="tel"
               inputMode="tel"
               value={formData.phone}
+              aria-invalid={Boolean(errors.phone)}
+              aria-describedby={errors.phone ? 'consultation-phone-error' : undefined}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
               placeholder={text('form.phonePlaceholder')}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E9E4] text-sm text-[#171A17] bg-[#F7F9F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3EA259]/30 focus:border-[#3EA259] transition-all"
+              className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-[#171A17] bg-[#F7F9F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3EA259]/30 focus:border-[#3EA259] transition-all ${errors.phone ? 'border-red-400 bg-red-50/30' : 'border-[#E5E9E4]'}`}
             />
+            {errors.phone && <p id="consultation-phone-error" className="text-xs text-red-500 mt-1">{errors.phone}</p>}
           </div>
         </div>
 
@@ -325,9 +352,9 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
               onChange={(e) => setFormData({ ...formData, serviceInterest: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E9E4] text-sm text-[#171A17] bg-[#F7F9F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3EA259]/30 focus:border-[#3EA259] transition-all"
             >
-              {SERVICES.map((s) => (
+              {(serviceOptions ?? SERVICES).map((s) => (
                 <option key={s.slug} value={s.slug}>
-                  {s.title}
+                  {s.title}{'category' in s && s.category ? ` · ${s.category}` : ''}
                 </option>
               ))}
               <option value="general-consultation">{text('form.generalService')}</option>
@@ -395,6 +422,24 @@ export const ConsultationForm: React.FC<ConsultationFormProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {quotationMode && (
+          <label htmlFor="consultation-timeline" className="block text-xs font-semibold uppercase tracking-wider text-[#171A17]">
+            Project timeline <span className="text-[#626A63] text-[10px] normal-case">Optional</span>
+            <select
+              id="consultation-timeline"
+              value={projectTimeline}
+              onChange={(event) => setProjectTimeline(event.target.value)}
+              className="mt-1.5 min-h-11 w-full rounded-lg border border-[#E5E9E4] bg-[#F7F9F6] px-3.5 py-2.5 text-sm font-normal normal-case text-[#171A17] focus:border-[#3EA259] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3EA259]/30"
+            >
+              <option value="flexible">Flexible / to discuss</option>
+              <option value="within-1-month">Within 1 month</option>
+              <option value="1-3-months">1–3 months</option>
+              <option value="3-6-months">3–6 months</option>
+              <option value="over-6-months">More than 6 months</option>
+            </select>
+          </label>
         )}
 
         {/* Message */}

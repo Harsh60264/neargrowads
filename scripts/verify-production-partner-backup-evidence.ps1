@@ -15,6 +15,7 @@ $expectedDatabase = 'postgres'
 $expectedArchiveIntegrity = 'PG_RESTORE_LIST_PASS'
 $expectedRestoreTarget = 'disposable PostgreSQL 18 cluster bound only to 127.0.0.1'
 $expectedSupabaseRestoreTarget = 'disposable Supabase PostgreSQL 17 container with disabled networking and a read-only archive mount'
+$expectedEncryptedSupabaseRestoreTarget = 'disposable Supabase PostgreSQL 17 container with disabled networking and an authenticated encrypted-archive stream'
 $expectedSupabaseImage = 'docker.io/supabase/postgres@sha256:df59ef0172dec80053ea186542ba12c8719bb5ca38abbecffd6b7cd6b4075994'
 $requiredDataEntries = @(
   'auth.users',
@@ -40,15 +41,28 @@ if ($LASTEXITCODE -ne 0 -or $restoreVersion -notmatch '^pg_restore \(PostgreSQL\
 }
 
 $evidence = Get-Content -LiteralPath $EvidencePath -Raw | ConvertFrom-Json -DateKind String
-if ($evidence.formatVersion -ne 1 -or
+$encryptedArchive = $evidence.formatVersion -eq 2
+if ($evidence.formatVersion -notin @(1, 2) -or
   $evidence.projectRef -cne $expectedProjectRef -or
   $evidence.sourceHost -cne $expectedSourceHost -or
   $evidence.database -cne $expectedDatabase) {
   throw 'Backup evidence does not identify the pinned Production project and database.'
 }
 if ($evidence.archiveIntegrity -cne $expectedArchiveIntegrity -or
-  $evidence.restoreDrill.target -notin @($expectedRestoreTarget, $expectedSupabaseRestoreTarget)) {
+  $evidence.restoreDrill.target -notin @(
+    $expectedRestoreTarget,
+    $expectedSupabaseRestoreTarget,
+    $expectedEncryptedSupabaseRestoreTarget
+  )) {
   throw 'Backup evidence does not contain the expected archive-integrity and isolated-target records.'
+}
+if ($encryptedArchive -and
+  ($evidence.encryptionAlgorithm -cne 'AES-256-GCM' -or
+    $evidence.keyProtection -cne 'Windows DPAPI CurrentUser')) {
+  throw 'Encrypted backup evidence does not attest the approved AES-256-GCM and DPAPI key-protection format.'
+}
+if (-not $encryptedArchive -and $evidence.formatVersion -ne 1) {
+  throw 'The plaintext archive evidence format is unsupported.'
 }
 if ($ArchiveOnly) {
   if ($evidence.restoreDrill.status -cne 'FAIL') {
@@ -82,9 +96,9 @@ $archivePath = [System.IO.Path]::GetFullPath([string]$evidence.archivePath)
 $archiveItem = Get-Item -LiteralPath $archivePath -ErrorAction Stop
 if ($archiveItem.PSIsContainer -or
   ($archiveItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -or
-  $archiveItem.Extension -cne '.dump' -or
+  $archiveItem.Extension -cne $(if ($encryptedArchive) { '.ngdb' } else { '.dump' }) -or
   $archiveItem.Length -le 0) {
-  throw 'The evidence archive must be a non-empty PostgreSQL custom-format .dump file.'
+  throw 'The evidence archive must be a non-empty custom-format dump or authenticated .ngdb archive.'
 }
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $repoRootPrefix = $repoRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
@@ -98,7 +112,22 @@ $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
 if ($actualHash -cne [string]$evidence.sha256) {
   throw 'Backup evidence SHA-256 does not match the archive.'
 }
-if ($evidence.restoreDrill.target -ceq $expectedSupabaseRestoreTarget) {
+if ($encryptedArchive) {
+  Import-Module (Join-Path $PSScriptRoot 'productionEncryptedBackup.psm1') -Force
+  $encryptedInput = [System.IO.File]::OpenRead($archivePath)
+  try {
+    $actualPlaintextHash = Get-ProductionBackupPlaintextSha256 -InputStream $encryptedInput
+  } finally {
+    $encryptedInput.Dispose()
+  }
+  if ($actualPlaintextHash -cne [string]$evidence.plaintextSha256) {
+    throw 'The authenticated plaintext SHA-256 does not match the backup evidence.'
+  }
+}
+if ($evidence.restoreDrill.target -in @(
+    $expectedSupabaseRestoreTarget,
+    $expectedEncryptedSupabaseRestoreTarget
+  )) {
   $supabaseRecoveryProperty = $evidence.restoreDrill.PSObject.Properties['supabaseRecovery']
   $supabaseRecovery = if ($null -ne $supabaseRecoveryProperty) {
     $supabaseRecoveryProperty.Value
@@ -142,11 +171,24 @@ if ($evidence.restoreDrill.target -ceq $expectedSupabaseRestoreTarget) {
   } else {
     ''
   }
+  $archiveDeliveryValid = $false
+  $databaseStorageValid = -not $encryptedArchive
+  if ($null -ne $supabaseRecovery) {
+    if ($encryptedArchive) {
+      $archiveDeliveryValid = $supabaseRecovery.archiveMountedReadOnly -eq $false -and
+        $supabaseRecovery.archiveDelivery -ceq 'DPAPI-authenticated decryption streamed directly to pg_restore stdin'
+      $databaseStorageValid = $supabaseRecovery.databaseStorage -ceq 'tmpfs' -and
+        $supabaseRecovery.databaseStorageSize -ceq '2g'
+    } else {
+      $archiveDeliveryValid = $supabaseRecovery.archiveMountedReadOnly -eq $true
+    }
+  }
   if ($null -eq $supabaseRecovery -or
     $supabaseRecovery.image -cne $expectedSupabaseImage -or
     $imageDigest -cne 'sha256:df59ef0172dec80053ea186542ba12c8719bb5ca38abbecffd6b7cd6b4075994' -or
     $supabaseRecovery.networkMode -cne 'none' -or
-    $supabaseRecovery.archiveMountedReadOnly -ne $true -or
+    -not $archiveDeliveryValid -or
+    -not $databaseStorageValid -or
     $supabaseRecovery.archiveSha256 -cne $actualHash -or
     [int]$supabaseRecovery.serverVersionNumber -ne 170012 -or
     $supabaseRecovery.supabaseVaultExtensionVersion -cne '0.3.2' -or
@@ -160,7 +202,7 @@ if ($evidence.restoreDrill.target -ceq $expectedSupabaseRestoreTarget) {
 
 $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $allowedSids = @($currentSid, 'S-1-5-18', 'S-1-5-32-544')
- $archiveDirectory = [System.IO.Path]::GetDirectoryName($archivePath)
+$archiveDirectory = [System.IO.Path]::GetDirectoryName($archivePath)
 $directoryItem = Get-Item -LiteralPath $archiveDirectory -ErrorAction Stop
 if (($directoryItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
   throw 'Backup archive directory must not be a reparse point.'
@@ -210,13 +252,27 @@ foreach ($limitation in $requiredCoverageLimitations) {
 
 $temporaryTocPath = Join-Path ([System.IO.Path]::GetDirectoryName($archivePath)) ("verify-toc-" + [guid]::NewGuid().ToString('N') + '.txt')
 try {
-  $diagnostics = @(& $PgRestorePath '--list' '--file' $temporaryTocPath $archivePath 2>&1)
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temporaryTocPath -PathType Leaf)) {
-    throw 'Independent pg_restore --list validation of the backup archive failed.'
-  }
-  $decodeDiagnostics = @(& $PgRestorePath '--file' 'NUL' $archivePath 2>&1)
-  if ($LASTEXITCODE -ne 0) {
-    throw 'Full archive payload decoding failed; no backup evidence was accepted.'
+  if ($encryptedArchive) {
+    [void](Invoke-ProductionBackupCommandWithDecryptedArchive `
+      -ExecutablePath $PgRestorePath `
+      -Arguments @('--list', '--file', $temporaryTocPath) `
+      -EncryptedArchivePath $archivePath)
+    if (-not (Test-Path -LiteralPath $temporaryTocPath -PathType Leaf)) {
+      throw 'Independent pg_restore --list validation of the encrypted backup archive failed.'
+    }
+    [void](Invoke-ProductionBackupCommandWithDecryptedArchive `
+      -ExecutablePath $PgRestorePath `
+      -Arguments @('--file', 'NUL') `
+      -EncryptedArchivePath $archivePath)
+  } else {
+    $diagnostics = @(& $PgRestorePath '--list' '--file' $temporaryTocPath $archivePath 2>&1)
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temporaryTocPath -PathType Leaf)) {
+      throw 'Independent pg_restore --list validation of the backup archive failed.'
+    }
+    $decodeDiagnostics = @(& $PgRestorePath '--file' 'NUL' $archivePath 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+      throw 'Full archive payload decoding failed; no backup evidence was accepted.'
+    }
   }
   $tocLines = @(Get-Content -LiteralPath $temporaryTocPath)
   $tocSchemas = @(
@@ -312,7 +368,10 @@ if ($ArchiveOnly) {
     Write-Output "Restore failure diagnostic: $($diagnosticProperty.Value)"
   }
 } else {
-  if ($evidence.restoreDrill.target -ceq $expectedSupabaseRestoreTarget) {
+  if ($evidence.restoreDrill.target -in @(
+      $expectedSupabaseRestoreTarget,
+      $expectedEncryptedSupabaseRestoreTarget
+    )) {
     Write-Output "Isolated full restore drill: PASS in the pinned Supabase PostgreSQL 17 container ($($restoreCompletedAt.ToUniversalTime().ToString('o')))"
   } else {
     Write-Output "Isolated full restore drill: PASS ($($restoreCompletedAt.ToUniversalTime().ToString('o')))"
