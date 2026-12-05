@@ -363,7 +363,6 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => setPartnersOpen((open) => !open)}
-              onMouseEnter={() => setPartnersOpen(true)}
               aria-expanded={partnersOpen}
               aria-controls="partners-navigation-menu"
               aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
