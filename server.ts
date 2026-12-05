@@ -13965,14 +13965,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         readWebsiteServices(false),
         readWebsiteServiceCategories(),
       ]);
-      res.json({
-        services: services.map((service) => ({
-          id: service.id,
-          ...service.publishedContent,
-          status: 'published' as const,
-        })),
-        categories,
-      });
+      res.json({ services, categories });
     } catch (error) {
       console.error('[NearGrow Ads] Public website services query failed.', {
         ...(error instanceof ServicePackageStorageError && error.code ? { code: error.code } : {}),
