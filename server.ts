@@ -6490,10 +6490,8 @@ async function loadPublicInitialRenderData(
       readWebsiteServiceCategories(),
     ]);
     initialData.websiteServices = managedServices
-      .filter((service) => service.status === 'published' && service.publishedContent)
       .map((service) => ({
-        ...service.publishedContent!,
-        id: service.id,
+        ...service,
         status: 'published' as const,
       }));
     initialData.serviceCategories = serviceCategories;
