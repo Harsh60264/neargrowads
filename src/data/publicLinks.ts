@@ -3,6 +3,7 @@ import type { SiteContent } from './siteContent';
 const allowedInternalRoutes = new Set([
   '/', '/services', '/catalogue', '/work', '/about', '/blog', '/contact',
   '/get-started', '/gmb-audit', '/privacy-policy', '/terms-and-conditions',
+  '/partners/localdrop', '/partners/login',
 ]);
 
 export function isSafePublicDestination(value: string): boolean {

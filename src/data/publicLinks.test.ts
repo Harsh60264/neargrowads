@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isSafePublicDestination } from './publicLinks';
+import { followPublicDestination, isSafePublicDestination } from './publicLinks';
 
 test('allows the public GMB Audit route as an internal CMS destination', () => {
   assert.equal(isSafePublicDestination('/gmb-audit'), true);
   assert.equal(isSafePublicDestination('/gmb-audit?email=private@example.com'), true);
+});
+
+test('allows public Wildcard Service and Partner Login destinations without allowing protected partner routes', () => {
+  assert.equal(isSafePublicDestination('/partners/localdrop'), true);
+  assert.equal(isSafePublicDestination('/partners/localdrop?tab=business#partner-interest'), true);
+  assert.equal(isSafePublicDestination('/partners/login'), true);
+  assert.equal(isSafePublicDestination('/partners/dashboard'), false);
+  assert.equal(isSafePublicDestination('/partners/register'), false);
+});
+
+test('routes allowed partner destinations through the client navigation callback', () => {
+  const destinations: string[] = [];
+  const onNavigate = (path: string) => destinations.push(path);
+
+  followPublicDestination('/partners/localdrop?tab=business#partner-interest', onNavigate);
+  followPublicDestination('/partners/login', onNavigate);
+  followPublicDestination('/partners/dashboard', onNavigate);
+
+  assert.deepEqual(destinations, [
+    '/partners/localdrop?tab=business#partner-interest',
+    '/partners/login',
+  ]);
 });
