@@ -5,6 +5,12 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock, User } from '
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { publicText } from '../../data/publicCopy';
+import {
+  blogHasBeenUpdatedSincePublication,
+  filterBlogPostsByCategory,
+  selectFeaturedBlogPost,
+  sortBlogPostsByPublicationDate,
+} from '../../data/blogPublishing';
 
 interface BlogIndexPageProps {
   onNavigate: (path: string) => void;
@@ -23,13 +29,17 @@ function publishedLabel(value: string): string {
 }
 
 function ArticleMeta({ post, compact = false }: { post: BlogPost; compact?: boolean }) {
+  const updatedDate = post.updatedAt && blogHasBeenUpdatedSincePublication(post.publishedDate, post.updatedAt)
+    ? publishedLabel(post.updatedAt)
+    : '';
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 text-xs ${compact ? 'text-white/55' : 'text-white/60'}`}>
-      <span className="font-semibold text-[#8FE1A0]">      {post.category}</span>
+      <span className="font-semibold text-[#8FE1A0]">{post.category}</span>
       <span aria-hidden="true" className="text-white/25">/</span>
       <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{post.readTime}</span>
       <span aria-hidden="true" className="text-white/25">/</span>
-      <span>{publishedLabel(post.publishedDate)}</span>
+      <span>Published {publishedLabel(post.publishedDate)}</span>
+      {updatedDate && <span>Updated {updatedDate}</span>}
     </div>
   );
 }
@@ -38,20 +48,31 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
   const text = (key: string) => publicText(siteContent.copy, key);
   const [activeCategory, setActiveCategory] = useState('All insights');
   const [currentPage, setCurrentPage] = useState(1);
-  const [featured, ...remaining] = posts;
-  const categories = useMemo(() => ['All insights', ...new Set(posts.map((post) => post.category.trim()).filter(Boolean))], [posts]);
-  const filteredPosts = useMemo(
-    () => activeCategory === 'All insights' ? remaining : remaining.filter((post) => post.category === activeCategory),
-    [activeCategory, remaining],
+  const publishedPosts = useMemo(
+    () => sortBlogPostsByPublicationDate(posts.filter((post) => post.status !== 'draft')),
+    [posts],
   );
-  const featuredMatches = !featured || activeCategory === 'All insights' || featured.category === activeCategory;
-  const visibleArticleCount = filteredPosts.length + (featured && featuredMatches ? 1 : 0);
+  const { post: featured, manuallyFeatured } = useMemo(
+    () => selectFeaturedBlogPost(publishedPosts),
+    [publishedPosts],
+  );
+  const categories = useMemo(
+    () => ['All insights', ...new Set(publishedPosts.map((post) => post.category.trim()).filter(Boolean))],
+    [publishedPosts],
+  );
+  const filteredPosts = useMemo(
+    () => activeCategory === 'All insights'
+      ? publishedPosts.filter((post) => post.slug !== featured?.slug)
+      : filterBlogPostsByCategory(publishedPosts, activeCategory),
+    [activeCategory, featured?.slug, publishedPosts],
+  );
+  const visibleArticleCount = filteredPosts.length + (activeCategory === 'All insights' && featured ? 1 : 0);
   const categoryCounts = useMemo(
     () => new Map<string, number>(categories.map((category) => [
       category,
-      category === 'All insights' ? posts.length : posts.filter((post) => post.category === category).length,
+      category === 'All insights' ? publishedPosts.length : filterBlogPostsByCategory(publishedPosts, category).length,
     ])),
-    [categories, posts],
+    [categories, publishedPosts],
   );
   const pageCount = Math.ceil(filteredPosts.length / ARTICLES_PER_PAGE);
   const pagePosts = useMemo(
@@ -110,11 +131,11 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
 
       <section className="py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {featured && featuredMatches && (
+          {featured && activeCategory === 'All insights' && (
             <article className="group relative isolate mb-8 grid min-h-[380px] overflow-hidden rounded-3xl border border-white/10 bg-[#101A2A] shadow-[0_24px_80px_rgba(0,0,0,0.24)] transition-colors hover:border-[#67D8B7]/40 lg:mb-10 lg:min-h-[440px] lg:grid-cols-[1.02fr_0.98fr]">
               <div className="relative order-2 flex flex-col justify-center p-6 sm:p-8 lg:order-1 lg:p-12 xl:p-14">
                 <span className="mb-5 inline-flex w-fit items-center rounded-full border border-[#F5A623]/25 bg-[#F5A623]/[0.08] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F5C46E]">
-                  {text('blog.featured.label')}
+                  {manuallyFeatured ? text('blog.featured.label') : 'Latest article'}
                 </span>
                 <ArticleMeta post={featured} />
                 <h2 className="mt-5 text-2xl font-bold leading-tight tracking-tight text-white [text-wrap:balance] transition-colors group-hover:text-[#D9F8EA] sm:text-3xl lg:text-4xl">
@@ -141,9 +162,9 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                   </button>
                 </div>
               </div>
-              <button type="button" onClick={() => openArticle(featured.slug)} aria-label={`Read ${featured.title}`} className="relative order-1 min-h-56 overflow-hidden bg-[#0C1820] text-left lg:order-2 lg:min-h-full">
+              <button type="button" onClick={() => openArticle(featured.slug)} aria-label={`Read ${featured.title}`} className="relative order-1 flex min-h-56 items-center justify-center overflow-hidden bg-[#0C1820] text-left lg:order-2 lg:min-h-full">
                 {resolveBlogImage(featured.featuredImage, featured.featuredImageAltText ?? '', featured.featuredImageVariants, theme).image.url ? (
-                  <img src={resolveBlogImage(featured.featuredImage, featured.featuredImageAltText ?? '', featured.featuredImageVariants, theme).image.url} alt={resolveBlogImage(featured.featuredImage, featured.featuredImageAltText ?? '', featured.featuredImageVariants, theme).image.altText ?? ''} fetchPriority="high" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.035]" />
+                  <img src={resolveBlogImage(featured.featuredImage, featured.featuredImageAltText ?? '', featured.featuredImageVariants, theme).image.url} alt={resolveBlogImage(featured.featuredImage, featured.featuredImageAltText ?? '', featured.featuredImageVariants, theme).image.altText ?? ''} fetchPriority="high" className="absolute inset-0 h-full w-full object-contain" />
                 ) : (
                   <div aria-hidden="true" className="blog-fallback-featured absolute inset-0 bg-[radial-gradient(ellipse_at_68%_38%,rgba(103,216,183,0.2),transparent_36%),radial-gradient(ellipse_at_25%_80%,rgba(245,166,35,0.12),transparent_38%),linear-gradient(135deg,#0D1B28,#07111B)]">
                     <div className="absolute inset-8 rounded-2xl border border-white/10 sm:inset-12">
@@ -154,7 +175,6 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                     </div>
                   </div>
                 )}
-                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#07111B]/45 via-transparent to-transparent" />
                 <span className="absolute bottom-5 right-5 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-[#07111B]/55 text-white backdrop-blur-sm transition-transform group-hover:translate-x-1 group-hover:-translate-y-1">
                   <ArrowUpRight className="h-5 w-5" />
                 </span>
@@ -174,9 +194,11 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
 
           {filteredPosts.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
-              {pagePosts.map((post, index) => (
-                <div key={post.slug} className={index === 0 ? 'md:col-span-2 md:w-[84%] md:justify-self-center' : ''}>
+              {pagePosts.map((post) => {
+                const image = resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image;
+                return (
                   <article
+                    key={post.slug}
                     role="link"
                     tabIndex={0}
                     onClick={() => openArticle(post.slug)}
@@ -188,10 +210,12 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                     }}
                     className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0D1724] transition duration-300 hover:-translate-y-1 hover:border-[#67D8B7]/40 hover:shadow-[0_16px_48px_rgba(0,0,0,0.24),0_0_24px_rgba(103,216,183,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
                   >
-                    {resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.url ? (
-                      <img src={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.url} alt={resolveBlogImage(post.featuredImage, post.featuredImageAltText ?? '', post.featuredImageVariants, theme).image.altText ?? ''} loading="lazy" className={`w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] ${index === 0 ? 'aspect-[16/7]' : 'aspect-[16/8]'}`} />
+                    {image.url ? (
+                      <div className="blog-index-image-frame aspect-[16/8] overflow-hidden bg-[#0C1820]">
+                        <img src={image.url} alt={image.altText ?? ''} loading="lazy" className="h-full w-full object-contain" />
+                      </div>
                     ) : (
-                      <div aria-hidden="true" className={`blog-fallback-thumbnail relative overflow-hidden bg-[radial-gradient(ellipse_at_70%_35%,rgba(0,138,85,0.22),transparent_42%),linear-gradient(135deg,#122335,#09121E)] ${index === 0 ? 'aspect-[16/7]' : 'aspect-[16/8]'}`}>
+                      <div aria-hidden="true" className="blog-index-image-frame blog-fallback-thumbnail relative aspect-[16/8] overflow-hidden bg-[radial-gradient(ellipse_at_70%_35%,rgba(0,138,85,0.22),transparent_42%),linear-gradient(135deg,#122335,#09121E)]">
                         <div className="absolute -bottom-16 right-8 h-48 w-48 rounded-full border border-[#67D8B7]/15" />
                         <div className="absolute -bottom-10 right-14 h-32 w-32 rounded-full border border-[#67D8B7]/20" />
                         <span className="absolute bottom-4 left-5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">{post.category}</span>
@@ -226,10 +250,10 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
                       </div>
                     </div>
                   </article>
-                </div>
-              ))}
+                );
+              })}
             </div>
-          ) : !featuredMatches || !featured ? (
+          ) : !(activeCategory === 'All insights' && featured) ? (
             <div className="blog-empty-state rounded-2xl border border-white/10 bg-[#0D1724] px-6 py-14 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-[#67D8B7]" />
               <h3 className="mt-4 text-lg font-bold text-white">More articles are on the way.</h3>

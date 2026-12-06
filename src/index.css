@@ -1803,6 +1803,22 @@ html[data-theme='dark'] .ng-reveal.ng-revealed {
   gap: 2rem;
 }
 
+.ng-mentor-carousel[data-mentor-layout='single'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='2'],
+.ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='3'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 480px) {
+  .ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='2'],
+  .ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .ng-mentor-stack-stage.is-stack {
   position: relative;
   min-width: 0;
@@ -1821,6 +1837,9 @@ html[data-theme='dark'] .ng-reveal.ng-revealed {
 
 .ng-mentor-details-content {
   padding: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.ng-mentor-details-content.is-animated {
   animation: ng-mentor-details-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -1942,6 +1961,23 @@ html[data-theme='dark'] .ng-reveal.ng-revealed {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
     align-items: center;
     gap: clamp(1.5rem, 3vw, 3rem);
+  }
+
+  .ng-mentor-feature[data-mentor-layout='single'] {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .ng-mentor-carousel[data-mentor-layout='single'] {
+    max-width: 440px;
+    margin-inline: auto;
+  }
+
+  .ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ng-mentor-carousel[data-mentor-layout='static'][data-mentor-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .ng-mentor-details-content {
@@ -2070,7 +2106,7 @@ html[data-theme='dark'] .ng-reveal.ng-revealed {
 }
 
 @media (min-width: 768px) and (prefers-reduced-motion: reduce) {
-  .ng-mentor-details-content {
+  .ng-mentor-details-content.is-animated {
     animation: none;
   }
 
@@ -6883,6 +6919,10 @@ html[data-theme='light'] [data-public-theme='light'] .blog-index-page article.gr
 html[data-theme='light'] [data-public-theme='light'] .blog-index-page article.group:hover {
   border-color: rgba(35, 115, 75, 0.45) !important;
   box-shadow: 0 16px 40px rgba(18, 61, 43, 0.1);
+}
+
+html[data-theme='light'] [data-public-theme='light'] .blog-index-page .blog-index-image-frame:not(.blog-fallback-thumbnail) {
+  background-color: var(--brand-bg-soft) !important;
 }
 
 html[data-theme='light'] [data-public-theme='light'] .blog-index-page article.group:focus-visible {

@@ -5,7 +5,7 @@ import { normalizeTeamUrl } from '../../data/teamLinks';
 import { getTeamPhotoImageStyle, normalizeTeamPhotoSettings } from '../../data/teamPhotoAdjustments';
 import { resolveMentorSectionContent } from '../../data/teamMentorContent';
 import { canAdvanceMentor, MENTOR_AUTOPLAY_DWELL_MS, shouldRunMentorAutoplay } from './mentorCarouselTiming';
-import { cycleMentorIds, getMentorStackLayer, MAX_VISIBLE_MENTOR_STACK_LAYERS, promoteMentor } from './mentorStackLayout';
+import { cycleMentorIds, getMentorLayoutMode, getMentorStackLayer, MAX_VISIBLE_MENTOR_STACK_LAYERS, promoteMentor } from './mentorStackLayout';
 
 /* ---------- small primitives ---------- */
 
@@ -261,7 +261,8 @@ export function LeadershipTeamSection() {
 
   const mentors = members.filter((m) => m.group === 'mentor');
   const mentorSignature = mentors.map((member) => member.id).join('|');
-  const isMentorStack = !isMobile && !reducedMotion && mentors.length > 1;
+  const mentorLayoutMode = getMentorLayoutMode(mentors.length, isMobile, reducedMotion);
+  const isMentorStack = mentorLayoutMode === 'stack';
   const mentorById = new Map(mentors.map((member) => [member.id, member]));
   const orderedMentors = mentorOrder.map((id) => mentorById.get(id)).filter((member): member is TeamMember => Boolean(member));
   mentors.forEach((member) => {
@@ -493,6 +494,14 @@ export function LeadershipTeamSection() {
   useEffect(() => {
     const nextOrder = mentors.map((member) => member.id);
     setMentorOrder(nextOrder);
+    mentorOrderRef.current = nextOrder;
+    mentorTransitioningRef.current = false;
+    setFlickingMentorId(null);
+    setSelectedMentorId((selectedId) => nextOrder.includes(selectedId) ? selectedId : nextOrder[0] || '');
+    if (mentorAutoplayTimerRef.current) {
+      window.clearInterval(mentorAutoplayTimerRef.current);
+      mentorAutoplayTimerRef.current = undefined;
+    }
   }, [mentorSignature]);
 
   useEffect(() => {
@@ -576,6 +585,7 @@ export function LeadershipTeamSection() {
     if (!isMentorStack) {
       setMentorOrder(mentors.map((member) => member.id));
       mentorOrderRef.current = mentors.map((member) => member.id);
+      mentorTransitioningRef.current = false;
       setFlickingMentorId(null);
     }
   }, [isMentorStack, mentorSignature]);
@@ -616,7 +626,7 @@ export function LeadershipTeamSection() {
         mentorAutoplayTimerRef.current = undefined;
       }
     };
-  }, [documentVisible, isMentorStack, mentorCarouselVisible, reducedMotion, mentors.length]);
+  }, [documentVisible, isMentorStack, mentorCarouselVisible, reducedMotion, mentorSignature, mentors.length]);
 
   if (!mentors.length && !core.length) return null;
 
@@ -635,14 +645,16 @@ export function LeadershipTeamSection() {
           </p>
         </header>
 
-        {mentors.length > 0 && (
+        {mentorLayoutMode !== 'hidden' && (
           <div className="mb-16">
             <SubHeading eyebrow="Strategic Mentors" title="Experienced voices behind our strategy" />
-            <div className="ng-mentor-feature">
+            <div className="ng-mentor-feature" data-mentor-layout={mentorLayoutMode}>
               <div className={`ng-mentor-stack-stage${isMentorStack ? ' is-stack' : ''}`}>
                 <ul
                   ref={mentorCarouselRef}
                   className={`ng-mentor-carousel grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-4${isMentorStack ? ' is-stack' : ''}`}
+                  data-mentor-layout={mentorLayoutMode}
+                  data-mentor-count={mentors.length}
                   aria-label="Strategic mentors"
                   aria-describedby={isMentorStack ? 'ng-mentor-keyboard-hint' : undefined}
                   onKeyDown={handleMentorKeyDown}
@@ -654,12 +666,13 @@ export function LeadershipTeamSection() {
                       data-mentor-id={m.id}
                       data-stack-position={isMentorStack ? getMentorStackLayer(index) : undefined}
                       aria-current={(isMentorStack ? index === 0 : m.id === activeMentor?.id) ? 'true' : undefined}
-                      aria-label={`Select ${m.name}`}
+                      aria-label={mentors.length > 1 ? `Select ${m.name}` : undefined}
                       aria-hidden={isMentorStack && index >= MAX_VISIBLE_MENTOR_STACK_LAYERS ? true : undefined}
-                      aria-keyshortcuts={isMentorStack ? 'ArrowLeft ArrowRight Enter Space' : 'Enter Space'}
-                      tabIndex={isMentorStack ? (index < MAX_VISIBLE_MENTOR_STACK_LAYERS ? 0 : -1) : 0}
+                      aria-keyshortcuts={mentors.length < 2 ? undefined : isMentorStack ? 'ArrowLeft ArrowRight Enter Space' : 'Enter Space'}
+                      tabIndex={isMentorStack ? (index < MAX_VISIBLE_MENTOR_STACK_LAYERS ? 0 : -1) : mentors.length > 1 ? 0 : undefined}
                       style={isMentorStack ? { zIndex: displayMentors.length - index + 10 } : undefined}
                       onClick={(event) => {
+                        if (mentors.length < 2) return;
                         if (event.target instanceof Element && event.target.closest('a, button')) return;
                         activateMentor(m.id);
                       }}
@@ -677,7 +690,7 @@ export function LeadershipTeamSection() {
               </div>
               {activeMentor && (
                 <aside className="ng-mentor-details" aria-labelledby="ng-mentor-details-title">
-                  <div key={activeMentor.id} className="ng-mentor-details-content">
+                  <div key={isMentorStack ? activeMentor.id : 'static-mentor-details'} className={`ng-mentor-details-content${isMentorStack ? ' is-animated' : ''}`}>
                     <span className="ng-mentor-details-eyebrow">Mentor profile</span>
                     <span className="ng-mentor-details-tag">{activeMentor.tag || 'Strategic Mentor'}</span>
                     <h3 id="ng-mentor-details-title" aria-live="polite" aria-atomic="true">{activeMentor.name}</h3>

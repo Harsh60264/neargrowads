@@ -74,6 +74,11 @@ import {
   type WebsiteServiceCategory,
 } from './src/data/servicePortfolio';
 import { GOOGLE_META_ADS_GUIDE } from './src/data/googleMetaAdsGuide';
+import {
+  preserveBlogPublicationDate,
+  reconcileFeaturedBlogPosts,
+  sortBlogPostsByPublicationDate,
+} from './src/data/blogPublishing';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
@@ -357,6 +362,7 @@ interface ManagedBlogPost {
     imageVariants?: ThemeImageVariants;
   }[];
   status: 'draft' | 'published';
+  isFeatured?: boolean;
   featuredImage?: string;
   featuredImageAltText?: string;
   featuredImageVariants?: ThemeImageVariants;
@@ -2285,6 +2291,7 @@ function validateBlogPost(value: unknown): ManagedBlogPost | undefined {
     typeof post.category !== 'string' || !post.category.trim() || post.category.length > 80 ||
     !Array.isArray(post.contentSections) || post.contentSections.length < 1 || post.contentSections.length > 30 ||
     (post.status !== 'draft' && post.status !== 'published')) return undefined;
+  if (post.isFeatured !== undefined && typeof post.isFeatured !== 'boolean') return undefined;
   const sections = post.contentSections.filter((section) => section && typeof section.heading === 'string' && Array.isArray(section.paragraphs) && section.paragraphs.every((paragraph) => typeof paragraph === 'string') &&
     (section.id === undefined || (typeof section.id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(section.id))));
   if (sections.length !== post.contentSections.length || sections.some((section) => !section.heading.trim() || section.paragraphs.length < 1 || section.paragraphs.some((paragraph) => !paragraph.trim()))) return undefined;
@@ -2332,6 +2339,7 @@ function validateBlogPost(value: unknown): ManagedBlogPost | undefined {
   if (new Set(imageIds).size !== imageIds.length) return undefined;
   return {
     ...post,
+    isFeatured: post.status === 'published' && post.isFeatured === true,
     id: post.id || randomUUID(),
     title: post.title.trim(), excerpt: post.excerpt.trim(), category: post.category.trim(),
     readTime: typeof post.readTime === 'string' ? post.readTime.slice(0, 30) : '5 min read',
@@ -5290,6 +5298,9 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
     return { section: 'blogs', action: req.method === 'GET' ? 'view' : 'create' };
   }
   if (pathName === '/blogs/upload') return { section: 'blogs', action: 'edit' };
+  if (/^\/blogs\/[^/]+\/featured$/.test(pathName)) {
+    return { section: 'blogs', action: 'edit' };
+  }
   if (/^\/blogs\/[^/]+$/.test(pathName)) {
     if (req.method === 'PUT' && req.body?.status === 'published') return { section: 'blogs', action: 'publish' };
     return { section: 'blogs', action: req.method === 'DELETE' ? 'delete' : 'edit' };
@@ -6488,7 +6499,9 @@ async function loadPublicInitialRenderData(
   };
 
   if (normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/')) {
-    initialData.blogPosts = (await readBlogPosts()).filter((post) => post.status === 'published');
+    initialData.blogPosts = sortBlogPostsByPublicationDate(
+      (await readBlogPosts()).filter((post) => post.status === 'published'),
+    );
   }
   if (normalized === '/' || normalized === '/services' || normalized.startsWith('/services/')) {
     const [managedServices, serviceCategories] = await Promise.all([
@@ -7207,8 +7220,10 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         next();
         return;
       }
+      const featureBlog = /^\/blogs\/[^/]+\/featured$/.test(req.path) && req.method === 'PUT';
       const publishingBlog = (req.path === '/blogs' && req.method === 'POST' && req.body?.status === 'published') ||
-        (/^\/blogs\/[^/]+$/.test(req.path) && req.method === 'PUT' && req.body?.status === 'published');
+        (/^\/blogs\/[^/]+$/.test(req.path) && req.method === 'PUT' && req.body?.status === 'published') ||
+        featureBlog;
       let publishingServicePackage =
         req.path === '/service-packages' && req.method === 'POST' && req.body?.status === 'published';
       if (/^\/service-packages\/[^/]+$/.test(req.path) && req.method === 'PUT' && req.body?.status === 'published') {
@@ -13829,8 +13844,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       const posts = await readBlogPosts();
       res.setHeader('Cache-Control', 'no-store');
       res.json({
-        posts: posts
-          .filter((post) => post.status === 'published')
+        posts: sortBlogPostsByPublicationDate(posts.filter((post) => post.status === 'published'))
           .map((post) => ({ ...post, id: post.id || stableBlogId(post.slug) })),
       });
     } catch (error) {
@@ -14604,6 +14618,44 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.put('/api/admin/blogs/:slug/featured', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    if (typeof req.body?.isFeatured !== 'boolean') {
+      res.status(400).json({ message: 'Choose whether the published article should be featured.' });
+      return;
+    }
+    try {
+      await withBlogMutation(async () => {
+        const posts = await readBlogPosts();
+        const existing = posts.find((post) => post.slug === req.params.slug);
+        if (!existing) {
+          res.status(404).json({ message: 'This article could not be found.' });
+          return;
+        }
+        if (req.body.isFeatured && existing.status !== 'published') {
+          res.status(409).json({ message: 'Only published articles can be featured.' });
+          return;
+        }
+        const expectedRevision = req.get('If-Match');
+        if (!expectedRevision || expectedRevision !== contentRevision(posts)) {
+          res.status(expectedRevision ? 409 : 428).json({ message: 'Blog content changed or the revision is missing. Reload the list before saving.' });
+          return;
+        }
+        const next = posts.map((post) => post.slug === existing.slug
+          ? { ...post, isFeatured: req.body.isFeatured }
+          : post);
+        const reconciled = reconcileFeaturedBlogPosts(posts, next, existing.slug);
+        await writeBlogPosts(reconciled);
+        const revision = contentRevision(reconciled);
+        res.setHeader('ETag', revision);
+        res.json({ post: reconciled.find((post) => post.slug === existing.slug), revision });
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin blog featured-state update error:', error);
+      res.status(503).json({ message: 'The featured article could not be updated.' });
+    }
+  });
+
   app.get('/api/admin/blogs/analytics', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     try {
@@ -14828,11 +14880,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           res.status(409).json({ message: 'That article ID is already in use.' });
           return;
         }
-        const next = [savedPost, ...posts];
+        const next = reconcileFeaturedBlogPosts(posts, [savedPost, ...posts], savedPost.slug);
         await writeBlogPosts(next);
         const revision = contentRevision(next);
         res.setHeader('ETag', revision);
-        res.status(201).json({ post: savedPost, revision });
+        res.status(201).json({ post: next.find((item) => item.slug === savedPost.slug), revision });
       });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog create error:', err);
@@ -14863,12 +14915,17 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
           res.status(expectedRevision ? 409 : 428).json({ message: 'Blog content changed or the revision is missing. Reload the list before saving.' });
           return;
         }
+        const savedPost = {
+          ...post,
+          publishedDate: preserveBlogPublicationDate(posts[index].publishedDate, req.body?.publishedDate),
+        };
         const next = [...posts];
-        next[index] = post;
-        await writeBlogPosts(next);
-        const revision = contentRevision(next);
+        next[index] = savedPost;
+        const reconciled = reconcileFeaturedBlogPosts(posts, next, savedPost.slug);
+        await writeBlogPosts(reconciled);
+        const revision = contentRevision(reconciled);
         res.setHeader('ETag', revision);
-        res.json({ post, revision });
+        res.json({ post: reconciled.find((item) => item.slug === savedPost.slug), revision });
       });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog update error:', err);
@@ -14885,7 +14942,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       await withBlogMutation(async () => {
         const posts = await readBlogPosts();
-        const next = posts.filter((post) => post.slug !== req.params.slug);
+        const next = reconcileFeaturedBlogPosts(
+          posts,
+          posts.filter((post) => post.slug !== req.params.slug),
+          req.params.slug,
+        );
         if (next.length === posts.length) {
           res.status(404).json({ message: 'This article could not be found.' });
           return;

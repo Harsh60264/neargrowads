@@ -33,7 +33,7 @@ export async function fetchTeam(): Promise<TeamMember[]> {
     const response = await fetch('/api/team', { cache: 'no-store' });
     if (response.ok) {
       const data = (await response.json()) as { members: TeamMember[] };
-      if (Array.isArray(data.members)) return sortTeam(data.members);
+      if (Array.isArray(data.members)) return sortTeam(data.members.filter((member) => member.visible));
     }
   } catch {
     // Keep rendering the bundled seed.

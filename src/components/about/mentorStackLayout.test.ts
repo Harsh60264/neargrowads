@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { cycleMentorIds, getMentorStackLayer, MAX_VISIBLE_MENTOR_STACK_LAYERS, promoteMentor } from './mentorStackLayout';
+import { cycleMentorIds, getMentorLayoutMode, getMentorStackLayer, MAX_VISIBLE_MENTOR_STACK_LAYERS, promoteMentor } from './mentorStackLayout';
 
 const sectionSource = readFileSync(new URL('./LeadershipTeamSection.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
@@ -45,6 +45,16 @@ test('cycles backward and does not change a single-mentor stack', () => {
   assert.deepEqual(cycleMentorIds(['a', 'b', 'c'], -1), ['c', 'a', 'b']);
   const onlyMentor = ['a'];
   assert.equal(cycleMentorIds(onlyMentor, 1), onlyMentor);
+});
+
+test('chooses the mentor layout from the visible profile count and motion preferences', () => {
+  assert.equal(getMentorLayoutMode(0, false, false), 'hidden');
+  assert.equal(getMentorLayoutMode(1, false, false), 'single');
+  assert.equal(getMentorLayoutMode(2, false, false), 'static');
+  assert.equal(getMentorLayoutMode(3, false, false), 'static');
+  assert.equal(getMentorLayoutMode(4, false, false), 'stack');
+  assert.equal(getMentorLayoutMode(4, true, false), 'static');
+  assert.equal(getMentorLayoutMode(4, false, true), 'static');
 });
 
 test('reserves normal-flow height for the stack before the Core Team section', () => {

@@ -26,6 +26,7 @@ export interface BlogPost {
   id?: string;
   slug: string;
   status?: 'draft' | 'published';
+  isFeatured?: boolean;
   featuredImage?: string;
   featuredImageAltText?: string;
   featuredImageVariants?: ThemeImageVariants;

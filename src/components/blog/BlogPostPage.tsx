@@ -8,6 +8,7 @@ import { NearGrowLogo } from '../brand/NearGrowLogo';
 import { getBlogImageAdjustmentStyle, normalizeBlogImageAdjustment } from '../../data/blogImageAdjustments';
 import { SERVICES } from '../../data/servicesData';
 import { getBlogViewEventId } from '../../data/blogAnalytics';
+import { blogHasBeenUpdatedSincePublication } from '../../data/blogPublishing';
 import { buildBlogArticleHeadings, displayBlogSectionHeading, excludeFaqsAlreadyInArticle, resolveRelatedServiceSlug, selectRelatedBlogPosts } from './blogPostPresentation';
 import './blogPostPage.css';
 
@@ -173,7 +174,8 @@ export const BlogPostPage = ({
     `/blog/${encodeURIComponent(post.slug)}`,
     `${canonicalOrigin.replace(/\/+$/, '')}/`,
   ).href;
-  const updatedAtDate = post.updatedAt && Number.isFinite(Date.parse(post.updatedAt))
+  const updatedAtDate = post.updatedAt && blogHasBeenUpdatedSincePublication(post.publishedDate, post.updatedAt) &&
+    Number.isFinite(Date.parse(post.updatedAt))
     ? new Date(post.updatedAt)
     : undefined;
   const updatedDate = updatedAtDate

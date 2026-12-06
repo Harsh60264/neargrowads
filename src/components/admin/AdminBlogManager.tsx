@@ -3,7 +3,7 @@ import { BLOG_POSTS, blogAuthorDisplayName, resolveBlogImage, type BlogPost } fr
 import { SERVICES } from '../../data/servicesData';
 import { BLOG_CATEGORIES } from '../../data/blogCategories';
 import type { BlogCategory } from '../../data/blogCategories';
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, Bold, CalendarDays, Check, CircleCheck, Clock3, Code2, Eye, FileText, Heading2, Heading3, Heading4, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, LoaderCircle, Paintbrush, PenLine, Plus, Quote, Redo2, Search, Send, Strikethrough, Table2, Tag, Trash2, Underline, Undo2, X } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, BarChart3, BookOpen, Bold, CalendarDays, Check, CircleCheck, Clock3, Code2, Eye, FileText, Heading2, Heading3, Heading4, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, LoaderCircle, Paintbrush, PenLine, Plus, Quote, Redo2, Search, Send, Star, Strikethrough, Table2, Tag, Trash2, Underline, Undo2, X } from 'lucide-react';
 import { blogImageMarker, blogTextToEditorHtml, normalizeBlogTextColor, renderBlogInlineImage, sanitizeBlogHtml } from '../../utils/blogRichText';
 import { ImageThemeTabs } from './ImageThemeTabs';
 import type { PublicImageTheme } from '../../data/themeImages';
@@ -22,6 +22,11 @@ import { AdminBlogSeoHealth } from './AdminBlogSeoHealth';
 import { uploadAdminMedia } from './uploadAdminMedia';
 import { formatBlogViewCount, validBlogViewCount, type BlogAnalyticsSummary, type BlogArticleAnalytics, type BlogArticleViewCount } from '../../data/blogAnalytics';
 import { DEFAULT_PUBLIC_WEBSITE_THEMES, publicWebsiteThemeCssVariables } from '../../data/publicWebsiteTheme';
+import {
+  publicationDateInputValue,
+  reconcileFeaturedBlogPosts,
+  sortBlogPostsByPublicationDate,
+} from '../../data/blogPublishing';
 
 interface BlogRecord extends BlogPost {
   status: 'draft' | 'published';
@@ -43,6 +48,7 @@ interface Props {
 const seedPosts = (): BlogRecord[] => BLOG_POSTS.map((post) => ({
   ...post,
   status: post.status || 'published',
+  isFeatured: (post.status || 'published') === 'published' && post.isFeatured === true,
   metaDescription: post.metaDescription || '',
   author: { ...post.author, imageUrl: post.author.imageUrl || '' },
   featuredImage: post.featuredImage || '',
@@ -57,6 +63,7 @@ const seedPosts = (): BlogRecord[] => BLOG_POSTS.map((post) => ({
 
 const normalizePost = (post: BlogRecord): BlogRecord => ({
   ...post,
+  isFeatured: post.status === 'published' && post.isFeatured === true,
   metaDescription: post.metaDescription || '',
   author: {
     name: typeof post.author?.name === 'string' ? post.author.name : '',
@@ -85,6 +92,7 @@ const emptyPost = (): BlogRecord => ({
   relatedServiceSlug: 'google-business-profile',
   metaDescription: '',
   status: 'draft',
+  isFeatured: false,
   featuredImage: '',
   metaTitle: '',
   focusKeywords: [],
@@ -166,6 +174,13 @@ function requestError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+function formatBlogDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value || 'date unavailable'
+    : new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+}
+
 export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, canEdit = true, canDelete = true, canPublish = true, canViewCategories = true }: Props) {
   const [posts, setPosts] = useState<BlogRecord[]>(seedPosts);
   const blogRevisionRef = useRef('');
@@ -174,6 +189,7 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
   const [originalSlug, setOriginalSlug] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [featureSavingSlug, setFeatureSavingSlug] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -431,21 +447,25 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
     };
   }, [selectedAnalyticsPost]);
 
-  const filteredPosts = useMemo(
-    () => posts.filter((item) =>
+  const filteredPosts = useMemo(() => {
+    const matches = posts.filter((item) =>
       (filter === 'all' || item.status === filter) &&
       (!query.trim() || [item.title, item.category, item.author.name, item.excerpt]
-        .some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))))
-      .sort((left, right) => {
-        const leftViews = analytics?.articles.find((item) => item.articleId === left.id)?.totalViews || 0;
-        const rightViews = analytics?.articles.find((item) => item.articleId === right.id)?.totalViews || 0;
-        if (sortOrder === 'mostViewed') return rightViews - leftViews || left.title.localeCompare(right.title);
-        if (sortOrder === 'leastViewed') return leftViews - rightViews || left.title.localeCompare(right.title);
-        if (sortOrder === 'recentlyPublished') return Date.parse(right.publishedDate) - Date.parse(left.publishedDate);
-        return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
-      }),
-    [posts, filter, query, sortOrder, analytics],
-  );
+        .some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))));
+    if (sortOrder === 'recentlyPublished') return sortBlogPostsByPublicationDate(matches);
+    return matches.sort((left, right) => {
+      const leftViews = analytics?.articles.find((item) => item.articleId === left.id)?.totalViews || 0;
+      const rightViews = analytics?.articles.find((item) => item.articleId === right.id)?.totalViews || 0;
+      if (sortOrder === 'mostViewed') return rightViews - leftViews || left.title.localeCompare(right.title);
+      if (sortOrder === 'leastViewed') return leftViews - rightViews || left.title.localeCompare(right.title);
+      const leftUpdated = Date.parse(left.updatedAt);
+      const rightUpdated = Date.parse(right.updatedAt);
+      const leftTimestamp = Number.isFinite(leftUpdated) ? leftUpdated : Number.NEGATIVE_INFINITY;
+      const rightTimestamp = Number.isFinite(rightUpdated) ? rightUpdated : Number.NEGATIVE_INFINITY;
+      if (leftTimestamp !== rightTimestamp) return rightTimestamp > leftTimestamp ? 1 : -1;
+      return left.slug.localeCompare(right.slug);
+    });
+  }, [posts, filter, query, sortOrder, analytics]);
 
   const analyticsByArticleId = useMemo(
     () => new Map(analytics?.articles.map((item) => [item.articleId, item]) || []),
@@ -507,6 +527,68 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
 
   const setField = <K extends keyof BlogRecord>(key: K, value: BlogRecord[K]) => {
     setPost((current) => ({ ...current, [key]: value, updatedAt: new Date().toISOString() }));
+  };
+
+  const toggleFeaturedPost = async (item: BlogRecord) => {
+    if (!canEdit || !canPublish || item.status !== 'published' || featureSavingSlug) return;
+    setFeatureSavingSlug(item.slug);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(`/api/admin/blogs/${encodeURIComponent(item.slug)}/featured`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'If-Match': blogRevisionRef.current },
+        body: JSON.stringify({ isFeatured: !item.isFeatured }),
+      });
+      if (!response.ok) throw new Error(await apiMessage(response));
+      const result = await apiData<{ post: BlogRecord; revision: string }>(response);
+      blogRevisionRef.current = result.revision;
+      setPosts((current) => reconcileFeaturedBlogPosts(
+        current,
+        current.map((candidate) => candidate.slug === item.slug ? result.post : candidate),
+        item.slug,
+      ));
+      setNotice(result.post.isFeatured ? 'Article featured on the blog.' : 'Article removed from the featured position.');
+    } catch (reason) {
+      setError(requestError(reason, 'Could not update the featured article.'));
+    } finally {
+      setFeatureSavingSlug('');
+    }
+  };
+
+  const toggleEditorFeaturedPost = async () => {
+    if (post.status !== 'published' || !canEdit || !canPublish || featureSavingSlug) return;
+    if (!originalSlug) {
+      setField('isFeatured', !post.isFeatured);
+      return;
+    }
+
+    setFeatureSavingSlug(originalSlug);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(`/api/admin/blogs/${encodeURIComponent(originalSlug)}/featured`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'If-Match': blogRevisionRef.current },
+        body: JSON.stringify({ isFeatured: !post.isFeatured }),
+      });
+      if (!response.ok) throw new Error(await apiMessage(response));
+      const result = await apiData<{ post: BlogRecord; revision: string }>(response);
+      blogRevisionRef.current = result.revision;
+      setPosts((current) => reconcileFeaturedBlogPosts(
+        current,
+        current.map((candidate) => candidate.slug === originalSlug ? result.post : candidate),
+        originalSlug,
+      ));
+      setPost((current) => ({ ...current, isFeatured: result.post.isFeatured }));
+      setNotice(result.post.isFeatured ? 'Article featured on the blog.' : 'Article removed from the featured position.');
+    } catch (reason) {
+      setError(requestError(reason, 'Could not update the featured article.'));
+    } finally {
+      setFeatureSavingSlug('');
+    }
   };
 
   const recordDraftHistory = () => {
@@ -976,7 +1058,10 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
       blogRevisionRef.current = result.revision;
       setPost(result.post);
       setOriginalSlug(result.post.slug);
-      setPosts((current) => [result.post, ...current.filter((item) => item.slug !== originalSlug && item.slug !== result.post.slug)]);
+      setPosts((current) => {
+        const next = [result.post, ...current.filter((item) => item.slug !== originalSlug && item.slug !== result.post.slug)];
+        return reconcileFeaturedBlogPosts(current, next, result.post.slug);
+      });
       setNotice(publish ? 'Article published successfully.' : 'Draft saved.');
       try {
         const scanResponse = await fetch('/api/admin/blogs/seo-health/scan', {
@@ -1490,13 +1575,45 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                         <option value="published">Published</option>
                       </select>
                     </label>
+                    <label className="mb-4 block">
+                      <span className={fieldLabel}>Publication date</span>
+                      <input
+                        type="date"
+                        value={publicationDateInputValue(post.publishedDate)}
+                        onChange={(event) => setField('publishedDate', event.target.value)}
+                        className={field}
+                        disabled={!canEdit}
+                      />
+                      <span className={`mt-1 block text-[10px] ${muted}`}>Published articles are ordered by this date. Editing other fields does not change it.</span>
+                    </label>
+                    <div className={`mb-4 rounded-xl border p-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#DFE6DF] bg-[#FAFBF9]'}`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className={`text-xs font-semibold ${text}`}>
+                          {post.isFeatured ? 'Manually featured' : 'Not manually featured'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={saving || featureSavingSlug !== '' || !canEdit || !canPublish || post.status !== 'published'}
+                          onClick={() => void toggleEditorFeaturedPost()}
+                          className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${post.isFeatured
+                            ? 'border-amber-400/40 bg-amber-400/10 text-amber-200 hover:bg-amber-400/15'
+                            : dark ? 'border-[#304135] text-[#A9B8AD] hover:border-[#67D8B7] hover:text-[#72D28B]' : 'border-[#DFE6DF] text-[#526056] hover:border-[#23734B] hover:text-[#23734B]'}`}
+                        >
+                          <Star className="h-3.5 w-3.5" />
+                          {post.isFeatured ? 'Remove from featured' : 'Feature article'}
+                        </button>
+                      </div>
+                      <p className={`mt-2 text-[10px] leading-5 ${muted}`}>
+                        Only published articles can be featured. If none are selected, the newest published article appears as “Latest article”.
+                      </p>
+                    </div>
                     <button type="submit" name="publish" value="true" disabled={saving || !canPublish || !(originalSlug ? canEdit : canCreate)} className="admin-blog-primary mb-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#3EA259] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#286D3B] disabled:opacity-60">
                       {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish live
                     </button>
                     <button type="submit" name="draft" value="true" disabled={saving || !(originalSlug ? canEdit : canCreate)} className={`admin-blog-secondary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold disabled:opacity-60 ${dark ? 'border-[#304135] bg-[#131D16] text-[#ECF3EE] hover:border-[#55A66A]' : 'border-[#DFE6DF] bg-white text-[#526056]'}`}>
                       <Check className="h-4 w-4" /> Save draft
                     </button>
-                    <p className={`mt-3 text-[10px] ${muted}`}>{originalSlug ? `Last modified ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(post.updatedAt))}` : 'Not saved to server yet'}</p>
+                    <p className={`mt-3 text-[10px] ${muted}`}>{originalSlug ? `Updated ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(post.updatedAt))}` : 'Not saved to server yet'}</p>
                   </section>
 
                   <section id="article-author" tabIndex={-1} className={panel}>
@@ -1773,15 +1890,17 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                       <article key={item.slug} className={`min-w-0 rounded-2xl border p-3 ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#E7ECE6] bg-[#FAFBF9]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
                           {image
-                            ? <img src={image} alt="" className="h-16 w-20 shrink-0 rounded-xl object-cover" />
+                            ? <img src={image} alt="" className={`h-16 w-20 shrink-0 rounded-xl object-contain ${dark ? 'bg-[#101913]' : 'bg-[#EFF5EF]'}`} />
                             : <span className={`grid h-16 w-20 shrink-0 place-items-center rounded-xl ${dark ? 'bg-[#202D24] text-[#83A889]' : 'bg-[#EFF5EF] text-[#6F9977]'}`}><BookOpen className="h-5 w-5" /></span>}
                           <div className="min-w-0 flex-1">
                             <h3 className={`break-words text-sm font-semibold ${text}`}>{item.title}</h3>
+                            {item.status === 'published' && item.isFeatured && <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-1 text-[10px] font-semibold text-amber-300"><Star className="h-3 w-3" /> Manually featured</span>}
                             <p className={`mt-1 break-words text-[11px] ${muted}`}>{item.category} · {blogAuthorDisplayName(item.author)}</p>
                             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span className={`admin-blog-status admin-blog-status-${item.status} rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'published' ? (dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700') : (dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-800')}`}>{item.status === 'published' ? 'Published' : 'Draft'}</span>
                               <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><Clock3 className="h-3 w-3" />{item.readTime}</span>
-                              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><CalendarDays className="h-3 w-3" />{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.updatedAt))}</span>
+                              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><CalendarDays className="h-3 w-3" />Published {formatBlogDate(item.publishedDate)}</span>
+                              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}><CalendarDays className="h-3 w-3" />Updated {formatBlogDate(item.updatedAt)}</span>
                             </div>
                           </div>
                         </div>
@@ -1796,6 +1915,7 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                           </button>
                         )}
                         <div className={`mt-3 flex flex-wrap gap-2 border-t pt-3 ${dark ? 'border-[#304135]' : 'border-[#E7ECE6]'}`}>
+                          {item.status === 'published' && canEdit && canPublish && <button type="button" disabled={featureSavingSlug !== ''} onClick={() => void toggleFeaturedPost(item)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${dark ? 'text-amber-200 hover:bg-amber-400/10' : 'text-[#7B5200] hover:bg-amber-50'}`}><Star className="h-4 w-4" />{item.isFeatured ? 'Remove from featured' : 'Feature article'}</button>}
                           {canEdit && <button type="button" onClick={() => onNavigate(`/admin/blog/${encodeURIComponent(item.slug)}`)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#526056] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><PenLine className="h-4 w-4" /> Edit</button>}
                           {item.status === 'published' && <a href={`/blog/${encodeURIComponent(item.slug)}?ng-cms-preview=1`} target="_blank" rel="noreferrer" className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#526056] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><Eye className="h-4 w-4" /> Preview</a>}
                           {canDelete && <button type="button" onClick={() => void removePost(item)} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"><Trash2 className="h-4 w-4" /> Delete</button>}
@@ -1805,10 +1925,10 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                   })}
                 </div>
                 <div className="hidden overflow-x-auto lg:block">
-                  <table className="w-full min-w-[1040px] text-left">
+                  <table className="w-full min-w-[1120px] text-left">
                     <thead className={`${dark ? 'bg-[#131D16]' : 'bg-[#FAFBF9]'} text-[10px] uppercase tracking-[0.12em] ${muted}`}>
                       <tr>
-                        <th className="px-5 py-4">Article</th><th className="px-4 py-4">Category</th><th className="px-4 py-4">Author name</th><th className="px-4 py-4">Views</th><th className="px-4 py-4">Status</th><th className="px-4 py-4">Last updated</th><th className="px-4 py-4 text-right">Actions</th>
+                        <th className="px-5 py-4">Article</th><th className="px-4 py-4">Category</th><th className="px-4 py-4">Author name</th><th className="px-4 py-4">Views</th><th className="px-4 py-4">Status</th><th className="px-4 py-4">Published / updated</th><th className="px-4 py-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${dark ? 'divide-[#304135]' : 'divide-[#EEF1ED]'}`}>
@@ -1817,10 +1937,11 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                           <td className="max-w-md px-5 py-4">
                             <div className="flex items-start gap-3">
                               {resolveBlogImage(item.featuredImage, item.featuredImageAltText ?? '', item.featuredImageVariants, imageTheme).image.url
-                                ? <img src={resolveBlogImage(item.featuredImage, item.featuredImageAltText ?? '', item.featuredImageVariants, imageTheme).image.url} alt="" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
+                                ? <img src={resolveBlogImage(item.featuredImage, item.featuredImageAltText ?? '', item.featuredImageVariants, imageTheme).image.url} alt="" className={`h-12 w-16 shrink-0 rounded-lg object-contain ${dark ? 'bg-[#101913]' : 'bg-[#EFF5EF]'}`} />
                                 : <span className={`grid h-12 w-16 shrink-0 place-items-center rounded-lg ${dark ? 'bg-[#202D24] text-[#83A889]' : 'bg-[#EFF5EF] text-[#6F9977]'}`}><BookOpen className="h-5 w-5" /></span>}
                               <div className="min-w-0">
                                 <p className={`truncate text-sm font-semibold ${text}`}>{item.title}</p>
+                                {item.status === 'published' && item.isFeatured && <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-1 text-[10px] font-semibold text-amber-300"><Star className="h-3 w-3" /> Manually featured</span>}
                                 <p className={`mt-1 line-clamp-2 text-[11px] ${muted}`}>{item.excerpt}</p>
                                 <span className={`mt-2 inline-flex items-center gap-1 text-[10px] ${muted}`}><Clock3 className="h-3 w-3" /> {item.readTime}</span>
                               </div>
@@ -1841,10 +1962,12 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                           </td>
                           <td className="px-4 py-4"><span className={`admin-blog-status admin-blog-status-${item.status} rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'published' ? (dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700') : (dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-800')}`}>{item.status === 'published' ? 'Published' : 'Draft'}</span></td>
                           <td className={`whitespace-nowrap px-4 py-4 text-xs ${muted}`}>
-                            <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.updatedAt))}</span>
+                            <span className="block">Published {formatBlogDate(item.publishedDate)}</span>
+                            <span className="mt-1 block">Updated {formatBlogDate(item.updatedAt)}</span>
                           </td>
                           <td className="px-4 py-4">
                             <div className="flex justify-end gap-1">
+                              {item.status === 'published' && canEdit && canPublish && <button type="button" disabled={featureSavingSlug !== ''} title={item.isFeatured ? 'Remove from featured' : 'Feature article'} onClick={() => void toggleFeaturedPost(item)} className={`inline-flex items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold disabled:opacity-50 ${dark ? 'text-amber-200 hover:bg-amber-400/10' : 'text-[#7B5200] hover:bg-amber-50'}`}><Star className="h-4 w-4" />{item.isFeatured ? 'Remove from featured' : 'Feature article'}</button>}
                               {canEdit && <button type="button" title="Edit article" onClick={() => onNavigate(`/admin/blog/${encodeURIComponent(item.slug)}`)} className={`rounded-lg p-2 ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#6F7C71] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><PenLine className="h-4 w-4" /></button>}
                               {item.status === 'published' && <a href={`/blog/${encodeURIComponent(item.slug)}?ng-cms-preview=1`} target="_blank" rel="noreferrer" title="Preview article" className={`rounded-lg p-2 ${dark ? 'text-[#A9B8AD] hover:bg-[#26372B] hover:text-[#72D28B]' : 'text-[#6F7C71] hover:bg-[#EEF5EF] hover:text-[#286D3B]'}`}><Eye className="h-4 w-4" /></a>}
                               {canDelete && <button type="button" title="Delete article" onClick={() => void removePost(item)} className="rounded-lg p-2 text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"><Trash2 className="h-4 w-4" /></button>}
