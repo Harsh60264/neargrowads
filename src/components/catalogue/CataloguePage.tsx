@@ -35,7 +35,6 @@ import {
   type ServiceCatalogueCategory,
   type ServicePackage,
 } from '../../data/serviceCatalogue';
-import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { OptionalLocationPicker } from '../forms/OptionalLocationPicker';
 import type { CustomerLocation } from '../../data/customerLocation';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
@@ -60,7 +59,7 @@ import {
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-type PackageFilter = 'all' | 'monthly' | 'one_time' | 'add_on';
+type PackageFilter = 'all' | 'monthly' | 'one_time' | 'per_session' | 'add_on';
 type PackageSort = 'featured' | 'price_asc' | 'price_desc' | 'alphabetical';
 
 interface CartEntry {
@@ -136,7 +135,8 @@ interface CashfreeReturnState {
 }
 
 const WHATSAPP_NUMBER = '919289810149';
-const PACKAGES_PER_PAGE = 3;
+const DESKTOP_PACKAGES_PER_PAGE = 12;
+const COMPACT_PACKAGES_PER_PAGE = 8;
 const cardStyle = { backgroundColor: 'var(--brand-surface)', borderColor: 'var(--brand-border)' };
 const badgeLabel: Record<ServiceCatalogueBadge, string> = {
   featured: 'Featured',
@@ -249,6 +249,7 @@ export function CataloguePage({
   const [filter, setFilter] = useState<PackageFilter>('all');
   const [sort, setSort] = useState<PackageSort>('featured');
   const [page, setPage] = useState(1);
+  const [packagesPerPage, setPackagesPerPage] = useState(DESKTOP_PACKAGES_PER_PAGE);
   const packageGridRef = useRef<HTMLDivElement>(null);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [compare, setCompare] = useState<string[]>([]);
@@ -279,6 +280,14 @@ export function CataloguePage({
   const [requestNote, setRequestNote] = useState('');
   const [toast, setToast] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  useEffect(() => {
+    const updatePageSize = () => {
+      setPackagesPerPage(window.innerWidth >= 1280 ? DESKTOP_PACKAGES_PER_PAGE : COMPACT_PACKAGES_PER_PAGE);
+    };
+    updatePageSize();
+    window.addEventListener('resize', updatePageSize);
+    return () => window.removeEventListener('resize', updatePageSize);
+  }, []);
   const directCheckout = catalogueCheckoutOption({
     razorpayAvailable: paymentAvailable,
     cashfreeAvailable,
@@ -509,6 +518,7 @@ export function CataloguePage({
       const matchesType = filter === 'all' ||
         (filter === 'monthly' && item.billingType === 'monthly') ||
         (filter === 'one_time' && item.billingType === 'one_time') ||
+        (filter === 'per_session' && item.billingType === 'per_session') ||
         (filter === 'add_on' && item.packageKind === 'add_on');
       return matchesTerm && matchesCategory && matchesType;
     });
@@ -522,11 +532,11 @@ export function CataloguePage({
     });
   }, [packages, categories, query, category, filter, sort]);
 
-  const pageCount = Math.ceil(filteredPackages.length / PACKAGES_PER_PAGE);
+  const pageCount = Math.ceil(filteredPackages.length / packagesPerPage);
   const validPage = Math.min(page, Math.max(1, pageCount));
   const visiblePackages = filteredPackages.slice(
-    (validPage - 1) * PACKAGES_PER_PAGE,
-    validPage * PACKAGES_PER_PAGE,
+    (validPage - 1) * packagesPerPage,
+    validPage * packagesPerPage,
   );
   const paginationPages: (number | 'ellipsis')[] = pageCount <= 5
     ? Array.from({ length: pageCount }, (_, index) => index + 1)
@@ -691,7 +701,13 @@ export function CataloguePage({
     query.trim() ? { label: `Search: ${query.trim()}`, clear: () => updateQuery('') } : undefined,
     category !== 'all' ? { label: categoryOptions.find((item) => item.id === category)?.label || 'Category', clear: () => updateCategory('all') } : undefined,
     filter !== 'all' ? {
-      label: filter === 'monthly' ? 'Monthly packages' : filter === 'one_time' ? 'One-time services' : 'Add-ons',
+      label: filter === 'monthly'
+        ? 'Monthly packages'
+        : filter === 'one_time'
+          ? 'One-time services'
+          : filter === 'per_session'
+            ? 'Per session'
+            : 'Add-ons',
       clear: () => updateFilter('all'),
     } : undefined,
     sort !== 'featured' ? {
@@ -732,7 +748,6 @@ export function CataloguePage({
       </section>}
       <section className="relative isolate overflow-hidden border-b px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24" style={{ borderColor: 'var(--brand-border)' }}>
         <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full bg-[#3EA259]/10 blur-3xl" />
-        <HeroOrbitBackground ambient />
         <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,.9fr)]">
           <div>
             <div className="inline-flex items-center rounded-full border border-[#3EA259]/30 bg-[#3EA259]/10 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.15em] text-[#70BE55]">
@@ -814,11 +829,35 @@ export function CataloguePage({
           <>
             <nav aria-label="Quick service categories" className="-mx-4 mb-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
               <div className="flex w-max min-w-full gap-2" role="group">
-                {categoryOptions.map(({ id, label }) => (
-                  <button key={id} type="button" onClick={() => updateCategory(id)} aria-pressed={category === id} className={`min-h-10 shrink-0 rounded-full border px-4 text-xs font-semibold transition motion-reduce:transition-none ${category === id ? 'border-[#3EA259] bg-[#3EA259]/10 text-[#70BE55]' : 'hover:border-[#3EA259] hover:text-[#70BE55]'}`} style={category === id ? undefined : { borderColor: 'var(--brand-border)' }}>
-                    {label}
-                  </button>
-                ))}
+                {categoryOptions.map(({ id, label }) => {
+                  const compactLabel =
+                    id === 'all' ? 'All Services'
+                      : label === 'Google Maps / GBP' ? 'Google Maps / GBP'
+                        : label === 'Digital Marketing & Advertising' ? 'Digital Marketing'
+                          : label === 'Software Engineering & Development' ? 'Software Development'
+                            : label === 'AI & Business Automation' ? 'AI & Automation'
+                              : label === 'Cybersecurity & Data Protection' ? 'Cybersecurity'
+                                : label === 'Managed IT Services & Support' ? 'Managed IT'
+                                  : label === 'Business Consulting & Digital Transformation' ? 'Business Consulting'
+                                    : label === 'Wildcard Service & Advertising Network' ? 'Wildcard Advertising'
+                                      : label;
+                  const CategoryIcon =
+                    id === 'all' ? PackageOpen
+                      : label === 'Google Maps / GBP' ? MapPin
+                        : label === 'Digital Marketing & Advertising' ? Megaphone
+                          : label === 'Software Engineering & Development' ? PenTool
+                            : label === 'AI & Business Automation' ? PackageOpen
+                              : label === 'Cybersecurity & Data Protection' ? CircleHelp
+                                : label === 'Managed IT Services & Support' ? Globe2
+                                  : label === 'Business Consulting & Digital Transformation' ? SlidersHorizontal
+                                    : Megaphone;
+                  return (
+                    <button key={id} type="button" onClick={() => updateCategory(id)} aria-pressed={category === id} className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition motion-reduce:transition-none ${category === id ? 'border-[#1F5A35] bg-[#1F5A35] text-white shadow-sm' : 'hover:border-[#3EA259] hover:text-[#70BE55]'}`} style={category === id ? undefined : { borderColor: 'var(--brand-border)', backgroundColor: 'var(--brand-surface)' }}>
+                      <CategoryIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {compactLabel}
+                    </button>
+                  );
+                })}
               </div>
             </nav>
             <div className="flex flex-wrap items-center gap-2">
@@ -841,6 +880,7 @@ export function CataloguePage({
                 ['all', 'All Billing Types'],
                 ['monthly', 'Monthly Packages'],
                 ['one_time', 'One-Time Services'],
+                ['per_session', 'Per Session'],
                 ['add_on', 'Add-ons'],
               ] as const).map(([value, label]) => (
                 <button key={value} type="button" onClick={() => updateFilter(value)} aria-pressed={filter === value} className={`min-h-9 rounded-full border px-3.5 text-xs font-semibold transition ${filter === value ? 'border-[#3EA259] bg-[#3EA259]/10 text-[#70BE55]' : 'hover:border-[#3EA259]'}`} style={filter === value ? undefined : { borderColor: 'var(--brand-border)' }}>{label}</button>
@@ -865,16 +905,13 @@ export function CataloguePage({
 
             {showSaved && savedPackages.length === 0 && <p className="mt-6 rounded-xl border p-4 text-sm text-[var(--brand-text-muted)]" style={cardStyle}>No saved services yet. Use the bookmark button on a package to save it for later.</p>}
 
-            {filteredPackages.some((item) => item.catalogueBadge) && (
-              <section className="mt-8">
-                <div className="mb-4"><p className="text-xs font-bold uppercase tracking-widest text-[#70BE55]">Selected services</p><h3 className="mt-1 text-xl font-bold">Featured Packages</h3></div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {filteredPackages.filter((item) => item.catalogueBadge).map((item) => <FeaturedCard key={item.id} item={item} onOpen={() => onNavigate(publicServicePackagePath(item))} />)}
-                </div>
-              </section>
+            {filteredPackages.length > 0 && (
+              <p className="mt-6 text-xs font-semibold text-[var(--brand-text-muted)]">
+                Showing {(validPage - 1) * packagesPerPage + 1}–{Math.min(validPage * packagesPerPage, filteredPackages.length)} of {filteredPackages.length} packages
+              </p>
             )}
 
-            <div ref={packageGridRef} id="catalogue-package-grid" className="mt-8 grid scroll-mt-24 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div ref={packageGridRef} id="catalogue-package-grid" className="mt-4 grid scroll-mt-24 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visiblePackages.map((item) => (
                 <PackageCard
                   key={item.id}
@@ -889,7 +926,6 @@ export function CataloguePage({
                   onEnquire={() => setEnquiryTarget({ packageItem: item, serviceInterest: item.category })}
                   onCompare={() => toggleCompare(item)}
                   onFavorite={() => toggleFavorite(item)}
-                  whatsappNumber={whatsappNumber}
                 />
               ))}
             </div>
@@ -988,7 +1024,7 @@ function PageState({ title, description, retry, action, actionLabel, busy = fals
   );
 }
 
-function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutAvailable, checkoutLabel, onEnquire, onCompare, onFavorite, whatsappNumber }: {
+function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutAvailable, checkoutLabel, onEnquire, onCompare, onFavorite }: {
   item: ServicePackage;
   favorite: boolean;
   compared: boolean;
@@ -1000,37 +1036,66 @@ function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutA
   onEnquire: () => void;
   onCompare: () => void;
   onFavorite: () => void;
-  whatsappNumber: string;
 }) {
+  const fallback = item.category.includes('Google Maps')
+    ? { Icon: MapPin, label: 'Google Maps / GBP' }
+    : item.category.includes('Digital Marketing')
+      ? { Icon: Megaphone, label: 'Digital Marketing' }
+      : item.category.includes('Software Engineering')
+        ? { Icon: PenTool, label: 'Software Development' }
+        : item.category.includes('AI &')
+          ? { Icon: PackageOpen, label: 'AI & Automation' }
+          : item.category.includes('Cybersecurity')
+            ? { Icon: CircleHelp, label: 'Cybersecurity' }
+            : item.category.includes('Managed IT')
+              ? { Icon: Globe2, label: 'Managed IT' }
+              : item.category.includes('Business Consulting')
+                ? { Icon: SlidersHorizontal, label: 'Business Consulting' }
+                : { Icon: Megaphone, label: 'Wildcard Advertising' };
+  const FallbackIcon = fallback.Icon;
+
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border transition duration-200 hover:-translate-y-1 hover:shadow-xl" style={cardStyle}>
-      <div className="relative aspect-[16/9] overflow-hidden bg-[#3EA259]/10">
-        {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center text-[#70BE55]"><PackageOpen className="h-12 w-12" /></div>}
+    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-[var(--brand-surface)] shadow-[0_8px_24px_rgba(24,60,36,.08)] transition duration-200 hover:-translate-y-1 hover:shadow-xl" style={cardStyle}>
+      <div className="relative aspect-[16/9] overflow-hidden border-b border-[var(--brand-border)] bg-[#EAF4EE]">
+        {item.imageUrl
+          ? <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+          : (
+          <div className="catalogue-fallback-art relative grid h-full place-items-center overflow-hidden">
+              <div className="absolute -bottom-10 -right-6 h-32 w-32 rounded-full border-[18px] border-[#70BE55]/15" />
+              <FallbackIcon className="h-14 w-14 drop-shadow-sm" aria-hidden="true" />
+              <span className="absolute bottom-3 right-3 text-[9px] font-black uppercase tracking-[0.16em] opacity-70">{fallback.label}</span>
+            </div>
+          )}
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
           {item.catalogueBadge && <span className="rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-bold text-[#171A17]">{badgeLabel[item.catalogueBadge]}</span>}
-          {item.packageKind === 'add_on' && <span className="rounded-full bg-[#14251A]/90 px-2.5 py-1 text-[10px] font-bold text-white">Add-on</span>}
-          {item.packageKind !== 'add_on' && <span className="rounded-full bg-[#14251A]/90 px-2.5 py-1 text-[10px] font-bold text-white">{billingTypeLabel[item.billingType]}</span>}
+          {item.packageKind === 'add_on'
+            ? <span className="rounded-full bg-[#14251A]/90 px-2.5 py-1 text-[10px] font-bold text-white">Add-on</span>
+            : <span className="rounded-full bg-[#14251A]/90 px-2.5 py-1 text-[10px] font-bold text-white">{item.category}</span>}
         </div>
         <button type="button" onClick={onFavorite} aria-label={favorite ? 'Remove saved service' : 'Save service for later'} aria-pressed={favorite} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"><Bookmark className={`h-4 w-4 ${favorite ? 'fill-current text-[#F3B94F]' : ''}`} /></button>
       </div>
-      <div className="flex flex-1 flex-col p-5">
-        <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#70BE55]">{item.category}</div>
-        <h3 className="mt-2 text-lg font-bold leading-snug">{item.title}</h3>
-        <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--brand-text-muted)]">{item.summary}</p>
-        <div className="mt-4">
+      <div className="flex flex-1 flex-col p-4 sm:p-4">
+        <h3 className="text-[17px] font-extrabold leading-[1.25] tracking-[-0.02em]">{item.title}</h3>
+        <p className="mt-1.5 line-clamp-2 min-h-[40px] text-xs leading-5 text-[var(--brand-text-muted)]">{item.summary}</p>
+        <div className="mt-3">
           {hasServiceDiscount(item) && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-[var(--brand-text-muted)] line-through">{formatServicePrice(item.priceInr)}</span><span className="rounded-full bg-[#3EA259]/15 px-2 py-0.5 text-[10px] font-bold text-[#70BE55]">Save {formatServicePrice(item.priceInr - finalServicePrice(item))}</span></div>}
           <div className="text-lg font-extrabold">{formatServicePrice(finalServicePrice(item))} <span className="text-xs font-medium text-[var(--brand-text-muted)]">/ {billingTypeLabel[item.billingType].toLowerCase()}</span></div>
         </div>
-        {item.deliverables.length > 0 && <ul className="mt-4 space-y-2 border-t pt-4 text-xs text-[var(--brand-text-muted)]" style={{ borderColor: 'var(--brand-border)' }}>{item.deliverables.slice(0, 4).map((detail) => <li key={detail} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70BE55]" />{detail}</li>)}</ul>}
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
-          <button type="button" onClick={onOpen} className="min-h-10 rounded-xl border px-3 text-xs font-bold transition hover:border-[#3EA259] hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>View Details</button>
-          <button type="button" onClick={onAdd} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#3EA259] px-3 text-xs font-bold text-white transition hover:bg-[#216F3D]"><ShoppingBag className="h-3.5 w-3.5" /> Add to Cart</button>
-          <button type="button" onClick={onBuy} disabled={!checkoutAvailable} title={checkoutLabel} className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#3EA259]/40 px-3 text-xs font-bold text-[#70BE55] transition hover:bg-[#3EA259]/10 disabled:cursor-not-allowed disabled:opacity-50">
-            {checkoutLabel}
-          </button>
-          <button type="button" onClick={onEnquire} className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#3EA259]/40 px-3 text-xs font-bold text-[#70BE55] transition hover:bg-[#3EA259]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70BE55]"><MessageCircle className="h-3.5 w-3.5" /> Enquire About This Package</button>
-          <button type="button" onClick={onCompare} aria-pressed={compared} className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold ${compared ? 'bg-[#3EA259]/10 text-[#70BE55]' : 'text-[var(--brand-text-muted)] hover:text-[#70BE55]'}`}><GitCompareArrows className="h-3.5 w-3.5" /> {compared ? 'Added to Compare' : 'Compare'}</button>
-          <WhatsAppLink number={whatsappNumber} message={`Hi NearGrow Ads, I would like to enquire about ${item.title}${item.packageCode ? ` (${item.packageCode})` : ''}. Listed price: ${priceLabel(item)}.`} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold text-[var(--brand-text-muted)] hover:text-[#70BE55]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</WhatsAppLink>
+        {item.deliverables.length > 0 && (
+          <ul className="mt-3 grid grid-cols-1 gap-x-3 gap-y-1.5 border-t pt-3 text-[11px] leading-4 text-[var(--brand-text-muted)] lg:grid-cols-2" style={{ borderColor: 'var(--brand-border)' }}>
+            {item.deliverables.slice(0, 4).map((detail) => <li key={detail} className="flex min-w-0 gap-1.5"><Check className="mt-0.5 h-3 w-3 shrink-0 text-[#70BE55]" /><span className="line-clamp-2">{detail}</span></li>)}
+          </ul>
+        )}
+        <div className="mt-auto pt-4">
+          <div className="grid grid-cols-3 gap-1.5">
+            <button type="button" onClick={onBuy} disabled={!checkoutAvailable} title={checkoutLabel} className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[#1F5A35] px-1.5 text-[11px] font-bold text-white transition hover:bg-[#287346] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70BE55]"><ShoppingBag className="h-3.5 w-3.5" /><span className="truncate">Buy Now</span></button>
+            <button type="button" onClick={onEnquire} className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-bold transition hover:border-[#3EA259] hover:text-[#70BE55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}><MessageCircle className="h-3.5 w-3.5" /><span className="truncate">Enquiry</span></button>
+            <button type="button" onClick={onAdd} className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-bold transition hover:border-[#3EA259] hover:text-[#70BE55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}><ShoppingCart className="h-3.5 w-3.5" /><span className="truncate">Add to Cart</span></button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--brand-border)' }}>
+            <button type="button" onClick={onCompare} aria-pressed={compared} className={`inline-flex min-h-9 items-center justify-center gap-1.5 px-2 text-[11px] font-semibold ${compared ? 'bg-[#3EA259]/10 text-[#70BE55]' : 'text-[var(--brand-text-muted)] hover:text-[#70BE55]'}`}><GitCompareArrows className="h-3.5 w-3.5" /> Compare</button>
+            <button type="button" onClick={onOpen} className="inline-flex min-h-9 items-center justify-center gap-1.5 border-l px-2 text-[11px] font-bold text-[var(--brand-text-muted)] transition hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>View Details <ArrowRight className="h-3.5 w-3.5" /></button>
+          </div>
         </div>
       </div>
     </article>

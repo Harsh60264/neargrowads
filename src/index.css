@@ -10179,6 +10179,34 @@ html[data-theme='light'] [data-public-theme='light'] .services-index-page .servi
   background-color: #065F32 !important;
 }
 
+.catalogue-page {
+  overflow-x: hidden;
+}
+
+.catalogue-fallback-art {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(112, 190, 85, .30), transparent 28%),
+    linear-gradient(135deg, #eff7f1, #dceadf);
+  color: #245a38;
+}
+
+html[data-theme='dark'] .catalogue-fallback-art {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(112, 190, 85, .16), transparent 28%),
+    linear-gradient(135deg, #18251d, #24382b);
+  color: #add79a;
+}
+
+@media (max-width: 360px) {
+  .catalogue-page #catalogue-package-grid article > div:last-child {
+    padding: .75rem;
+  }
+
+  .catalogue-page #catalogue-package-grid article button {
+    min-height: 44px;
+  }
+}
+
 .services-index-page .services-search-submit:not(:disabled):active {
   background-color: #054C29 !important;
 }
