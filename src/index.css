@@ -6870,6 +6870,10 @@ html[data-theme='light'] [data-public-theme='light'] .blog-post-page :focus-visi
   outline-offset: 2px;
 }
 
+html[data-theme='light'] [data-public-theme='light'] .blog-post-page .blog-article-ending :focus-visible {
+  outline-color: #FFFFFF !important;
+}
+
 html[data-theme='light'] [data-public-theme='light'] .blog-index-page article.group {
   border-color: var(--brand-border) !important;
   background-color: var(--brand-surface) !important;
@@ -7039,8 +7043,8 @@ html[data-theme='light'] [data-public-theme='light'] .blog-post-page figcaption 
   color: var(--brand-text-muted);
 }
 
-html[data-theme='light'] [data-public-theme='light'] .blog-post-page a:not([class*='bg-']),
-html[data-theme='light'] [data-public-theme='light'] .blog-post-page article a {
+html[data-theme='light'] [data-public-theme='light'] .blog-post-page a:not([class*='bg-']):not(.blog-article-cta__button):not(.blog-article-ending__link),
+html[data-theme='light'] [data-public-theme='light'] .blog-post-page article a:not(.blog-article-cta__button):not(.blog-article-ending__link) {
   color: var(--brand-green) !important;
 }
 

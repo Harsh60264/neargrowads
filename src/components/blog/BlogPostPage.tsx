@@ -702,7 +702,7 @@ export const BlogPostPage = ({
             {onOpenCookieSettings && (
               <button type="button" onClick={onOpenCookieSettings}>Cookie Settings</button>
             )}
-            <a href="/blog" onClick={(event) => { event.preventDefault(); onNavigate('/blog'); }}>Back to all articles</a>
+            <a href="/blog" className="blog-article-ending__link" onClick={(event) => { event.preventDefault(); onNavigate('/blog'); }}>Back to all articles</a>
           </footer>
         </article>
       </div>
