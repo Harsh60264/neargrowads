@@ -42,6 +42,12 @@ import { resolveCanonicalPageOrigin } from '../../data/siteCanonical';
 import { publicText } from '../../data/publicCopy';
 import { loadCashfreeCheckout } from '../../data/cashfreeSdk';
 import {
+  buildCatalogueItemListStructuredData,
+  buildCataloguePackageStructuredData,
+  cataloguePackageSeoDescription,
+  cataloguePackageSeoTitle,
+} from '../../data/catalogueSeo';
+import {
   cashfreeCustomerPaymentStatus,
   cashfreeAvailabilityMode,
   catalogueCheckoutOption,
@@ -437,56 +443,57 @@ export function CataloguePage({
       import.meta.env.VITE_SITE_URL || window.location.origin,
     );
     const canonicalUrl = new URL(canonicalPathname, `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
+    const seoTitle = item ? cataloguePackageSeoTitle(item) : siteContent.seo.catalogue.title;
+    const seoDescription = item ? cataloguePackageSeoDescription(item) : siteContent.seo.catalogue.description;
+    const socialImageUrl = item?.imageUrl
+      ? new URL(item.imageUrl, `${canonicalOrigin.replace(/\/+$/, '')}/`).href
+      : new URL('/neargrow-mark.jpg', `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
     const structuredData = item
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'Service',
-          name: item.title,
-          description: item.summary || item.description,
-          serviceType: item.category,
-          provider: { '@type': 'Organization', name: 'NearGrow Ads' },
-          url: canonicalUrl,
-          offers: {
-            '@type': 'Offer',
-            priceCurrency: 'INR',
-            price: finalServicePrice(item),
-            url: canonicalUrl,
-          },
-        }
-      : {
-          '@context': 'https://schema.org',
-          '@type': 'ItemList',
-          name: 'NearGrow Ads Service Catalogue',
-          itemListElement: packages.map((packageItem, index) => ({
-            '@type': 'ListItem',
-            position: index + 1,
-            url: new URL(publicServicePackagePath(packageItem), canonicalOrigin).href,
-            item: {
-              '@type': 'Service',
-              name: packageItem.title,
-              description: packageItem.summary || packageItem.description,
-              serviceType: packageItem.category,
-              offers: {
-                '@type': 'Offer',
-                priceCurrency: 'INR',
-                price: finalServicePrice(packageItem),
-              },
-            },
-          })),
-        };
+      ? buildCataloguePackageStructuredData(canonicalOrigin, canonicalUrl, item)
+      : buildCatalogueItemListStructuredData(canonicalOrigin, packages);
     const structuredDataScript = document.createElement('script');
     structuredDataScript.type = 'application/ld+json';
     structuredDataScript.dataset.catalogueStructuredData = 'true';
     structuredDataScript.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
     document.head.appendChild(structuredDataScript);
-    document.title = item ? `${item.title} | NearGrow Ads Catalogue` : siteContent.seo.catalogue.title;
-    description?.setAttribute('content', item?.summary || siteContent.seo.catalogue.description);
+    document.title = seoTitle;
+    description?.setAttribute('content', seoDescription);
     canonical?.setAttribute('href', canonicalUrl);
+    const socialMetaEntries = [
+      ['property', 'og:type', 'website'],
+      ['property', 'og:url', canonicalUrl],
+      ['property', 'og:title', seoTitle],
+      ['property', 'og:description', seoDescription],
+      ['property', 'og:site_name', 'NearGrow Ads'],
+      ['property', 'og:image', socialImageUrl],
+      ['name', 'twitter:card', 'summary_large_image'],
+      ['name', 'twitter:title', seoTitle],
+      ['name', 'twitter:description', seoDescription],
+      ['name', 'twitter:image', socialImageUrl],
+      ['name', 'robots', 'index, follow'],
+    ] as const;
+    const previousSocialMeta = socialMetaEntries.map(([attribute, name, content]) => {
+      let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${name}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute(attribute, name);
+        document.head.appendChild(element);
+      }
+      const previousContent = element?.getAttribute('content') ?? null;
+      if (element) element.setAttribute('content', content);
+      return { element, previousContent };
+    });
     return () => {
       structuredDataScript.remove();
       document.title = previousTitle;
       if (description && previousDescription !== undefined) description.content = previousDescription;
       if (canonical && previousCanonical) canonical.href = previousCanonical;
+      previousSocialMeta.forEach(({ element, previousContent }) => {
+        if (element) {
+          if (previousContent !== null) element.setAttribute('content', previousContent);
+          else element.remove();
+        }
+      });
     };
   }, [slug, canonicalPath, packages, siteContent.seo.catalogue]);
 
@@ -694,7 +701,7 @@ export function CataloguePage({
     if (loading) return <PageState title="Loading service details" description="Getting the latest published package information." busy />;
     if (error) return <PageState title="Service details unavailable" description={error} retry={() => window.location.reload()} />;
     if (!selectedPackage) return <PageState title="Package not found" description="This package may have been unpublished or removed." action={() => onNavigate('/catalogue')} actionLabel="Back to Catalogue" />;
-    return <ServiceDetail item={selectedPackage} onBack={() => onNavigate('/catalogue')} onAdd={() => addToCart(selectedPackage)} onBuy={() => startPackageCheckout(selectedPackage)} checkoutAvailable={directCheckout.available} checkoutLabel={directCheckout.label} checkoutProvider={directCheckout.provider} checkoutMode={cashfreeMode} onEnquire={() => setEnquiryTarget({ packageItem: selectedPackage, serviceInterest: selectedPackage.category })} onCompare={() => toggleCompare(selectedPackage)} compared={compare.includes(selectedPackage.id)} whatsappNumber={whatsappNumber} />;
+    return <ServiceDetail item={selectedPackage} relatedPackages={packages.filter((candidate) => candidate.id !== selectedPackage.id && candidate.categoryId === selectedPackage.categoryId).slice(0, 4)} onOpenRelated={(candidate) => onNavigate(publicServicePackagePath(candidate))} onBack={() => onNavigate('/catalogue')} onAdd={() => addToCart(selectedPackage)} onBuy={() => startPackageCheckout(selectedPackage)} checkoutAvailable={directCheckout.available} checkoutLabel={directCheckout.label} checkoutProvider={directCheckout.provider} checkoutMode={cashfreeMode} onEnquire={() => setEnquiryTarget({ packageItem: selectedPackage, serviceInterest: selectedPackage.category })} onCompare={() => toggleCompare(selectedPackage)} compared={compare.includes(selectedPackage.id)} whatsappNumber={whatsappNumber} />;
   };
 
   const activeChips = [
@@ -1058,7 +1065,7 @@ function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutA
     <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-[var(--brand-surface)] shadow-[0_8px_24px_rgba(24,60,36,.08)] transition duration-200 hover:-translate-y-1 hover:shadow-xl" style={cardStyle}>
       <div className="relative aspect-[16/9] overflow-hidden border-b border-[var(--brand-border)] bg-[#EAF4EE]">
         {item.imageUrl
-          ? <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+          ? <img src={item.imageUrl} alt={`${item.title} - ${item.category}`} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
           : (
           <div className="catalogue-fallback-art relative grid h-full place-items-center overflow-hidden">
               <div className="absolute -bottom-10 -right-6 h-32 w-32 rounded-full border-[18px] border-[#70BE55]/15" />
@@ -1113,7 +1120,7 @@ function FeaturedCard({ item, onOpen }: { item: ServicePackage; onOpen: () => vo
   );
 }
 
-function ServiceDetail({ item, onBack, onAdd, onBuy, checkoutAvailable, checkoutLabel, checkoutProvider, checkoutMode, onEnquire, onCompare, compared, whatsappNumber }: { item: ServicePackage; onBack: () => void; onAdd: () => void; onBuy: () => void; checkoutAvailable: boolean; checkoutLabel: string; checkoutProvider: 'razorpay' | 'cashfree' | undefined; checkoutMode: CashfreeCheckoutMode | null; onEnquire: () => void; onCompare: () => void; compared: boolean; whatsappNumber: string }) {
+function ServiceDetail({ item, relatedPackages, onOpenRelated, onBack, onAdd, onBuy, checkoutAvailable, checkoutLabel, checkoutProvider, checkoutMode, onEnquire, onCompare, compared, whatsappNumber }: { item: ServicePackage; relatedPackages: ServicePackage[]; onOpenRelated: (item: ServicePackage) => void; onBack: () => void; onAdd: () => void; onBuy: () => void; checkoutAvailable: boolean; checkoutLabel: string; checkoutProvider: 'razorpay' | 'cashfree' | undefined; checkoutMode: CashfreeCheckoutMode | null; onEnquire: () => void; onCompare: () => void; compared: boolean; whatsappNumber: string }) {
   const discounted = hasServiceDiscount(item);
   const finalPrice = finalServicePrice(item);
   const billingLabel = item.billingType === 'monthly' ? 'MONTHLY' : item.billingType === 'one_time' ? 'ONE-TIME' : 'PER SESSION';
@@ -1157,6 +1164,15 @@ function ServiceDetail({ item, onBack, onAdd, onBuy, checkoutAvailable, checkout
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70BE55]"><span>{faq.question}</span><span aria-hidden className="text-lg font-medium text-[#70BE55] transition-transform group-open:rotate-45">+</span></summary>
                 <p className="mt-3 pr-7 text-sm leading-6 text-[var(--brand-text-muted)]">{faq.answer}</p>
               </details>)}</div>
+            </section>}
+            {relatedPackages.length > 0 && <section className="rounded-2xl border p-5 sm:p-6" style={cardStyle}>
+              <h2 className="text-base font-bold">Related {item.category} packages</h2>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {relatedPackages.map((related) => <button key={related.id} type="button" onClick={() => onOpenRelated(related)} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 text-left text-xs font-semibold transition hover:border-[#3EA259] hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>
+                  <span className="min-w-0 truncate">{related.title}</span><ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>)}
+              </div>
+              <button type="button" onClick={onBack} className="mt-3 inline-flex min-h-10 items-center gap-2 text-xs font-bold text-[#70BE55]"><ArrowLeft className="h-3.5 w-3.5" /> Browse the full catalogue</button>
             </section>}
           </div>
 
@@ -1406,7 +1422,7 @@ function CartDialog({ cart, setCart, remove, totalFor, note, setNote, message, p
         {cart.length === 0 ? <div className="my-auto"><PageState title="Your cart is empty" description="Browse the catalogue and add packages to request an enquiry." action={onClose} actionLabel="Continue Browsing" /></div> : <>
           <div className="mt-6 space-y-3">
             {cart.map(({ item, quantity }) => <article key={item.id} className="flex gap-3 rounded-2xl border p-4" style={cardStyle}>
-              {item.imageUrl && <img src={item.imageUrl} alt="" className="h-14 w-14 rounded-xl object-cover" />}
+              {item.imageUrl && <img src={item.imageUrl} alt={`${item.title} - ${item.category}`} className="h-14 w-14 rounded-xl object-cover" />}
               <div className="min-w-0 flex-1"><h3 className="font-bold">{item.title}</h3><p className="mt-1 text-xs text-[var(--brand-text-muted)]">{priceLabel(item)}{quantity > 1 ? ` · quantity ${quantity}` : ''}</p></div>
               {item.quantitySupported && <div className="flex items-center gap-2"><button type="button" aria-label={`Decrease ${item.title} quantity`} onClick={() => setCart((current) => current.map((entry) => entry.item.id === item.id ? { ...entry, quantity: Math.max(1, entry.quantity - 1) } : entry))} className="grid h-8 w-8 place-items-center rounded-lg border">−</button><span className="text-sm">{quantity}</span><button type="button" aria-label={`Increase ${item.title} quantity`} onClick={() => setCart((current) => current.map((entry) => entry.item.id === item.id ? { ...entry, quantity: entry.quantity + 1 } : entry))} className="grid h-8 w-8 place-items-center rounded-lg border">+</button></div>}
               <button type="button" onClick={() => remove(item.id)} aria-label={`Remove ${item.title}`} className="self-start rounded-lg p-2 text-[var(--brand-text-muted)] hover:text-rose-500"><Trash2 className="h-4 w-4" /></button>

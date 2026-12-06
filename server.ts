@@ -160,6 +160,12 @@ import {
   GMB_AUDIT_PACKAGE_SLUG,
   type ServiceCatalogueCategory,
 } from './src/data/serviceCatalogue';
+import {
+  buildCatalogueItemListStructuredData,
+  buildCataloguePackageStructuredData,
+  cataloguePackageSeoDescription,
+  cataloguePackageSeoTitle,
+} from './src/data/catalogueSeo';
 import type { ThemeImageVariants } from './src/data/themeImages';
 import { isValidBlogImagePlacement } from './src/data/blogImagePlacement';
 import {
@@ -6457,7 +6463,7 @@ async function resolvePublicPageMetadata(
       ? findPublicServicePackage(packages, GMB_AUDIT_PACKAGE_SLUG)
       : packages.find((candidate) => candidate.slug === catalogueMatch?.[1]);
     return item
-      ? { found: true, title: `${item.title} | NearGrow Ads`, description: item.summary, image: item.imageUrl, noindex: false }
+      ? { found: true, title: cataloguePackageSeoTitle(item), description: cataloguePackageSeoDescription(item), image: item.imageUrl, noindex: false }
       : { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
   }
   return { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
@@ -6525,6 +6531,15 @@ function serializePublicRenderData(data: unknown): string {
     .replaceAll('&', '\\u0026')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
+}
+
+function normalizedCatalogueItem(pathname: string, packages: readonly ServicePackage[]): ServicePackage | undefined {
+  const normalized = pathname.replace(/\/+$/, '');
+  if (normalized === '/gmb-audit') {
+    return findPublicServicePackage(packages, GMB_AUDIT_PACKAGE_SLUG);
+  }
+  const match = normalized.match(/^\/catalogue\/([a-z0-9-]+)$/);
+  return match ? packages.find((item) => item.slug === match[1]) : undefined;
 }
 
 async function renderInitialPageHtml(pathname: string, html: string): Promise<{ found: boolean; html: string }> {
@@ -6598,6 +6613,23 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
       rendered = rendered.replace(
         '</head>',
         `<script type="application/ld+json">${serializePublicRenderData(serviceSchema)}</script></head>`,
+      );
+    }
+    const packageItem = normalizedCatalogueItem(
+      pathname,
+      initialData.catalogue?.packages ?? [],
+    );
+    if (packageItem) {
+      const packageSchema = buildCataloguePackageStructuredData(origin, canonicalUrl, packageItem);
+      rendered = rendered.replace(
+        '</head>',
+        `<script type="application/ld+json">${serializePublicRenderData(packageSchema)}</script></head>`,
+      );
+    } else if (pathname === '/catalogue' && initialData.catalogue) {
+      const itemListSchema = buildCatalogueItemListStructuredData(origin, initialData.catalogue.packages);
+      rendered = rendered.replace(
+        '</head>',
+        `<script type="application/ld+json">${serializePublicRenderData(itemListSchema)}</script></head>`,
       );
     }
     const distPath = path.resolve(__dirname, process.env.VERCEL === '1' ? '..' : '.', 'dist');

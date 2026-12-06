@@ -7,6 +7,7 @@ import type { CaseStudy } from '../../data/caseStudiesData';
 import type { WebsiteService } from '../../data/websiteServices';
 import { SERVICES } from '../../data/servicesData';
 import { publicServicePackagePath, type ServicePackage } from '../../data/serviceCatalogue';
+import { cataloguePackageSeoDescription, cataloguePackageSeoTitle } from '../../data/catalogueSeo';
 import {
   analyzeSitemapPages,
   CONFIGURED_SEO_REDIRECTS,
@@ -16,12 +17,13 @@ import {
 } from './seoManagementModel';
 import { AdminSeoSearchPerformance } from './AdminSeoSearchPerformance';
 
-type SeoTab = 'overview' | 'pages' | 'blogs' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
+type SeoTab = 'overview' | 'pages' | 'blogs' | 'catalogue' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
 
 const TABS: Array<{ id: SeoTab; label: string }> = [
   { id: 'overview', label: 'SEO Overview' },
   { id: 'pages', label: 'Page SEO' },
   { id: 'blogs', label: 'Blog SEO' },
+  { id: 'catalogue', label: 'Catalogue SEO' },
   { id: 'sitemap', label: 'Sitemap' },
   { id: 'redirects', label: 'Redirects' },
   { id: 'technical', label: 'Technical Issues' },
@@ -331,11 +333,11 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
       rows.push({
         name: item.title,
         path,
-        title: `${item.title} | NearGrow Ads`,
-        description: item.summary,
+        title: cataloguePackageSeoTitle(item),
+        description: cataloguePackageSeoDescription(item),
         canonical: `${baseOrigin}${path}`,
-        openGraphTitle: `${item.title} | NearGrow Ads`,
-        openGraphDescription: item.summary,
+        openGraphTitle: cataloguePackageSeoTitle(item),
+        openGraphDescription: cataloguePackageSeoDescription(item),
         socialImage: item.imageUrl || 'Default brand image',
         source: 'Published Catalogue CMS + application code',
         updatedAt: formatDate(item.updatedAt),
@@ -581,6 +583,7 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             {metric('Indexable pages', indexablePages ?? 'Not audited', indexablePages === null ? 'Run the controlled sitemap audit.' : 'HTTP 200 with no noindex directive in the checked sitemap set.')}
             {metric('Non-indexable sitemap URLs', nonIndexablePages ?? 'Not audited', 'Sitemap membership is not proof of Google indexing.')}
             {metric('Published services', inventory ? inventory.services.length : '—', 'Current response from the published services API.')}
+            {metric('Published catalogue packages', inventory ? inventory.packages.length : '—', 'Current published package inventory.')}
             {metric('Published blogs', inventory ? publishedBlogs.length : '—', 'Current authorized Blog Management records.')}
             {metric('Published case studies', inventory ? inventory.caseStudies.length : '—', 'Current published case-study API records.')}
             {metric('Pages missing SEO titles', pageMissingTitles ?? 'Not audited', pageMissingTitles === null ? 'Checked during the controlled sitemap audit.' : 'From page titles returned by the live page audit.')}
@@ -702,6 +705,67 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             );
           })}
           {!loading && !inventoryError && publishedBlogs.length === 0 && <p className={panel}>No published blog records were returned by the authorized CMS API.</p>}
+        </div>
+      )}
+
+      {activeTab === 'catalogue' && (
+        <div className="space-y-4">
+          <div className={`${panel} flex flex-wrap items-start justify-between gap-3`}>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold">Catalogue package SEO</h3>
+              <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">Titles and descriptions are generated from each published package record for consistent code-managed metadata. Package content and commercial fields remain editable in Catalogue Management.</p>
+            </div>
+            <button type="button" className={button} onClick={() => onNavigate('/admin/service-store')}>Open Catalogue Management <ArrowUpRight className="h-3.5 w-3.5" /></button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {metric('Published packages', inventory ? inventory.packages.length : '—', 'Only published inventory is indexed.')}
+            {metric('Generated SEO titles', inventory ? inventory.packages.filter((item) => cataloguePackageSeoTitle(item).trim().length > 0).length : '—', 'One unique title formula per package.')}
+            {metric('Generated descriptions', inventory ? inventory.packages.filter((item) => cataloguePackageSeoDescription(item).trim().length > 0).length : '—', 'Commercial, concise and package-specific.')}
+            {metric('Missing uploaded artwork', inventory ? inventory.packages.filter((item) => !item.imageUrl.trim()).length : '—', 'Uses a category-aware branded fallback without broken URLs.')}
+          </div>
+          {loading && <p className="text-xs text-[#A9B8AD]" role="status">Loading Catalogue package inventory…</p>}
+          {!loading && (inventory?.packages ?? []).map((item) => {
+            const path = publicServicePackagePath(item);
+            const sitemapIncluded = sitemapAudit?.pageResults.some((result) => result.url === `${window.location.origin}${path}`) ?? null;
+            const title = cataloguePackageSeoTitle(item);
+            const description = cataloguePackageSeoDescription(item);
+            return (
+              <article key={item.id} className={`${panel} min-w-0`}>
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-sm font-bold">{item.title}</h4>
+                    <a href={path} target="_blank" rel="noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 break-all text-[11px] text-[#89DDAA] hover:underline">
+                      https://www.neargrowads.com{path}<ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-[#405648] px-2 py-1 text-[10px] text-[#B8C7BC]">{item.status}</span>
+                </div>
+                <dl className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+                  {[
+                    ['SEO title', title],
+                    ['Meta description', description],
+                    ['Canonical URL', `https://www.neargrowads.com${path}`],
+                    ['Open Graph / Twitter', 'Package title, description and package/default brand image'],
+                    ['Image alt text', item.imageUrl ? `${item.title} - ${item.category}` : 'Category-aware branded fallback; no broken image URL'],
+                    ['Schema', 'Service, Offer, BreadcrumbList and applicable FAQPage'],
+                    ['Sitemap inclusion', sitemapIncluded === null ? 'Run the controlled sitemap audit' : sitemapIncluded ? 'Included' : 'Not found in audited sitemap'],
+                    ['Indexing readiness', 'HTTP 200 and index, follow metadata; Google indexing is not claimed'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#819087]">{label}</dt>
+                      <dd className="mt-1 break-words text-xs leading-5 text-[#D7E3D9]">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-4 rounded-xl border border-[#304135] bg-[#0F1711] p-3">
+                  <p className="text-[10px] font-semibold text-[#819087]">Illustrative search result preview — Google may select different text</p>
+                  <p className="mt-2 break-words text-sm text-[#9BC6FF]">{title}</p>
+                  <p className="mt-1 break-all text-[10px] text-[#A9B8AD]">https://www.neargrowads.com{path}</p>
+                  <p className="mt-1 break-words text-xs leading-5 text-[#C5CEC7]">{description}</p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
