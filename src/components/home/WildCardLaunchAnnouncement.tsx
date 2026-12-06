@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Bike, CalendarDays, ShoppingCart, X } from 'lucide-react';
+import { ArrowRight, Bike, ShoppingCart, X } from 'lucide-react';
 import './wildCardLaunchAnnouncement.css';
 
 const AUTO_SHOW_KEY = 'neargrow-wildcard-launch-seen';
@@ -16,15 +16,14 @@ export function WildCardLaunchAnnouncement({
   onNavigate,
   onModalOpenChange,
 }: WildCardLaunchAnnouncementProps) {
-  const [announcementVisible, setAnnouncementVisible] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const openedThisSessionRef = useRef(false);
-  const openButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const openModalRef = useRef<() => void>(() => undefined);
 
   const openModal = useCallback(() => {
+    if (openedThisSessionRef.current) return;
     openedThisSessionRef.current = true;
     try {
       window.sessionStorage.setItem(AUTO_SHOW_KEY, 'true');
@@ -123,26 +122,6 @@ export function WildCardLaunchAnnouncement({
 
   return (
     <>
-      {announcementVisible && (
-        <aside className="wildcard-launch-announcement" aria-label="NearGrow WildCard announcement">
-          <div className="wildcard-launch-announcement__content">
-            <span aria-hidden="true">📣</span>
-            <span>Introducing NearGrow WildCard — Trial Run 1 December 2026 |</span>
-            <button ref={openButtonRef} type="button" onClick={openModal}>
-              Explore Now <ArrowRight aria-hidden="true" size={14} />
-            </button>
-          </div>
-          <button
-            type="button"
-            className="wildcard-launch-announcement__close"
-            aria-label="Dismiss WildCard announcement bar"
-            onClick={() => setAnnouncementVisible(false)}
-          >
-            <X aria-hidden="true" size={18} />
-          </button>
-        </aside>
-      )}
-
       {isOpen && createPortal(
         <div
           className="wildcard-launch-backdrop"
@@ -197,11 +176,6 @@ export function WildCardLaunchAnnouncement({
                 <p id="wildcard-launch-description" className="wildcard-launch-dialog__description">
                   Connecting local businesses with a growing network of delivery partners.
                 </p>
-
-                <div className="wildcard-launch-dialog__trial">
-                  <CalendarDays aria-hidden="true" size={21} />
-                  <span>Trial Run Begins — 1 December 2026</span>
-                </div>
 
                 <div className="wildcard-launch-dialog__offer-row">
                   <div className="wildcard-launch-dialog__reach">
