@@ -46,13 +46,13 @@ function FormattedText({ text }: { text: string }) {
     if (part.startsWith('~~') && part.endsWith('~~')) return <del key={index}>{part.slice(2, -2)}</del>;
     if (part.startsWith('++') && part.endsWith('++')) return <u key={index}>{part.slice(2, -2)}</u>;
     if (part.startsWith('*') && part.endsWith('*')) return <em key={index}>{part.slice(1, -1)}</em>;
-    if (part.startsWith('`') && part.endsWith('`')) return <code key={index} className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[0.9em] text-[#A8EBD6]">{part.slice(1, -1)}</code>;
+    if (part.startsWith('`') && part.endsWith('`')) return <code key={index} className="blog-inline-code">{part.slice(1, -1)}</code>;
     const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       try {
         const origin = getPageOrigin();
         const url = new URL(link[2], origin);
-        if (['https:', 'http:', 'mailto:'].includes(url.protocol)) return <a key={index} href={link[2]} target={url.origin === origin ? undefined : '_blank'} rel="noreferrer" className="text-[#8FE1A0] underline underline-offset-4">{link[1]}</a>;
+        if (['https:', 'http:', 'mailto:'].includes(url.protocol)) return <a key={index} href={link[2]} target={url.origin === origin ? undefined : '_blank'} rel="noreferrer" className="blog-inline-link">{link[1]}</a>;
       } catch { /* Invalid URLs remain plain text. */ }
     }
     return <span key={index}>{part}</span>;
@@ -66,7 +66,7 @@ function FormattedParagraph({ text, headingId }: { text: string; headingId?: str
   const lines = content.split('\n');
   const heading = lines.length === 1 ? lines[0].match(/^(#{2,4})\s+(.+)$/) : null;
   if (heading) {
-    const className = 'font-bold leading-tight tracking-tight text-white';
+    const className = 'blog-inline-heading font-bold leading-tight tracking-tight';
     if (heading[1].length === 2) return <h2 id={headingId} className={`${className} text-2xl sm:text-3xl`}><FormattedText text={heading[2]} /></h2>;
     if (heading[1].length === 3) return <h3 id={headingId} className={`${className} text-xl sm:text-2xl`}><FormattedText text={heading[2]} /></h3>;
     return <h4 id={headingId} className={`${className} text-lg sm:text-xl`}><FormattedText text={heading[2]} /></h4>;
@@ -75,22 +75,22 @@ function FormattedParagraph({ text, headingId }: { text: string; headingId?: str
   if (lines.length >= 2 && lines[0].includes('|') && tableSeparator && /^:?-{3,}:?$/.test(tableSeparator)) {
     const cells = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
     return (
-      <div className="blog-rich-table overflow-x-auto rounded-xl border border-white/10">
+      <div className="blog-rich-table overflow-x-auto rounded-xl">
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="bg-white/[0.06]"><tr>{cells(lines[0]).map((cell, index) => <th key={index} className="border-b border-white/10 px-3 py-2 font-semibold text-white"><FormattedText text={cell} /></th>)}</tr></thead>
-          <tbody>{lines.slice(2).filter((line) => line.includes('|')).map((line, rowIndex) => <tr key={rowIndex}>{cells(line).map((cell, cellIndex) => <td key={cellIndex} className="border-b border-white/[0.06] px-3 py-2 text-white/65"><FormattedText text={cell} /></td>)}</tr>)}</tbody>
+          <thead><tr>{cells(lines[0]).map((cell, index) => <th key={index}><FormattedText text={cell} /></th>)}</tr></thead>
+          <tbody>{lines.slice(2).filter((line) => line.includes('|')).map((line, rowIndex) => <tr key={rowIndex}>{cells(line).map((cell, cellIndex) => <td key={cellIndex}><FormattedText text={cell} /></td>)}</tr>)}</tbody>
         </table>
       </div>
     );
   }
-  if (lines.every((line) => /^>\s?/.test(line))) return <blockquote className="border-l-2 border-[#67D8B7] pl-4 text-[#C4E9DB]">{lines.map((line, index) => <span key={index}>{index > 0 && <br />}{line.replace(/^>\s?/, '')}</span>)}</blockquote>;
+  if (lines.every((line) => /^>\s?/.test(line))) return <blockquote className="blog-quote">{lines.map((line, index) => <span key={index}>{index > 0 && <br />}{line.replace(/^>\s?/, '')}</span>)}</blockquote>;
   const listMarker = lines[0]?.match(/^(\s*)([-*]|\d+\.)\s+/)?.[2];
   if (listMarker && lines.every((line) => /^(\s*)([-*]|\d+\.)\s+/.test(line))) {
     const items = lines.map((line) => line.replace(/^(\s*)([-*]|\d+\.)\s+/, ''));
     const ItemList = /^\d/.test(listMarker) ? 'ol' : 'ul';
-    return <ItemList className={`space-y-2 pl-6 text-[15px] leading-8 text-white/65 ${ItemList === 'ol' ? 'list-decimal' : 'list-disc'}`} style={{ textAlign: align }}>{items.map((item, index) => <li key={index}><FormattedText text={item} /></li>)}</ItemList>;
+    return <ItemList className={`blog-inline-list space-y-2 pl-6 text-[15px] leading-8 ${ItemList === 'ol' ? 'list-decimal' : 'list-disc'}`} style={{ textAlign: align }}>{items.map((item, index) => <li key={index}><FormattedText text={item} /></li>)}</ItemList>;
   }
-  return <p className="text-[15px] leading-8 text-white/65 sm:text-base sm:leading-8" style={{ textAlign: align }}>{lines.map((line, index) => <span key={index}>{index > 0 && <br />}<FormattedText text={line} /></span>)}</p>;
+  return <p className="blog-inline-paragraph text-[15px] leading-8 sm:text-base sm:leading-8" style={{ textAlign: align }}>{lines.map((line, index) => <span key={index}>{index > 0 && <br />}<FormattedText text={line} /></span>)}</p>;
 }
 
 function ContentParagraph({ text, images, theme, headingIds = [] }: {
@@ -102,9 +102,9 @@ function ContentParagraph({ text, images, theme, headingIds = [] }: {
   const codeBlock = text.match(/^```([a-zA-Z0-9+#.-]*)\s*\n([\s\S]*?)\n```$/);
   if (codeBlock) {
     return (
-      <div className="blog-code-block overflow-hidden rounded-2xl border border-white/10 bg-[#060B12]">
-        {codeBlock[1] && <div className="blog-code-language border-b border-white/[0.07] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8FE1A0]">{codeBlock[1]}</div>}
-        <pre className="overflow-x-auto p-4 text-xs leading-6 text-[#D2E4DE] sm:p-5 sm:text-sm"><code>{codeBlock[2]}</code></pre>
+      <div className="blog-code-block overflow-hidden rounded-2xl">
+        {codeBlock[1] && <div className="blog-code-language px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em]">{codeBlock[1]}</div>}
+        <pre className="overflow-x-auto p-4 text-xs leading-6 sm:p-5 sm:text-sm"><code>{codeBlock[2]}</code></pre>
       </div>
     );
   }
@@ -115,7 +115,7 @@ function ContentParagraph({ text, images, theme, headingIds = [] }: {
       const id = headingIds[headingIndex++];
       return id ? `<${tag}${attributes} id="${id}">` : opening;
     });
-    return <div className="blog-rich-content space-y-3 text-[15px] leading-8 text-white/65 sm:text-base sm:leading-8 [&_a]:text-[#8FE1A0] [&_blockquote]:border-l-2 [&_blockquote]:border-[#67D8B7] [&_blockquote]:pl-4 [&_figcaption]:px-2 [&_figcaption]:pt-2 [&_figcaption]:text-center [&_figcaption]:text-xs [&_figcaption]:leading-5 [&_figcaption]:text-white/55 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-white [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-white [&_h4]:text-lg [&_h4]:font-bold [&_h4]:text-white [&_li]:ml-6 [&_ol]:list-decimal [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-white/10 [&_td]:p-2 [&_th]:border [&_th]:border-white/10 [&_th]:p-2 [&_th]:font-bold [&_th]:text-white [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: htmlWithHeadingIds }} />;
+    return <div className="blog-rich-content space-y-3 text-[15px] leading-8 sm:text-base sm:leading-8 [&_li]:ml-6 [&_ol]:list-decimal [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: htmlWithHeadingIds }} />;
   }
   return <FormattedParagraph text={text} headingId={headingIds[0]} />;
 }
@@ -400,7 +400,7 @@ export const BlogPostPage = ({
 
   return (
     <div className="blog-post-page min-h-screen overflow-x-clip" data-public-theme={theme}>
-      <div ref={progressRef} role="progressbar" aria-label="Article reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className="fixed inset-x-0 top-0 z-[60] h-1 bg-white/5">
+      <div ref={progressRef} role="progressbar" aria-label="Article reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className="blog-reading-progress fixed inset-x-0 top-0 z-[60] h-1">
         <div ref={progressFillRef} className="blog-reading-progress-fill h-full origin-left" style={{ transform: 'scaleX(0)' }} />
       </div>
 
@@ -514,8 +514,8 @@ export const BlogPostPage = ({
           {articleHeadings.length >= 2 && (
             <nav aria-label="Table of contents" className="blog-toc">
               <div className="blog-toc-heading flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-white/90">
-                  <ListTree className="h-4 w-4 shrink-0 text-[#45A849]" />
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <ListTree className="h-4 w-4 shrink-0" />
                   <h2>On this page</h2>
                 </div>
                 <button
@@ -600,9 +600,9 @@ export const BlogPostPage = ({
             <section className="blog-faq-section mt-16" aria-labelledby="article-faq-heading">
               <div className="blog-faq-heading mb-6">
                 <span className="blog-section-eyebrow">FAQ</span>
-                <h2 id="article-faq-heading" className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">Frequently Asked Questions</h2>
+                <h2 id="article-faq-heading" className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Frequently Asked Questions</h2>
               </div>
-              <div className="blog-faq-list divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#0D1724] p-2 sm:p-3">
+              <div className="blog-faq-list rounded-2xl p-2 sm:p-3">
                 {faqItems.map((faq, index) => {
                   const expanded = openFaqIndex === index;
                   const questionId = `article-faq-${post.slug}-${index}`;
@@ -643,15 +643,15 @@ export const BlogPostPage = ({
           <section className="blog-article-cta mt-16" aria-labelledby="blog-article-cta-heading">
             <div className="blog-article-cta__content">
               <p className="blog-section-eyebrow">Put the insight into action</p>
-              <h2 id="blog-article-cta-heading" className="mt-2 text-2xl font-bold text-white sm:text-3xl">Need help applying this strategy?</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75 sm:text-base">Turn these insights into practical next steps with support from the NearGrow Ads team.</p>
+              <h2 id="blog-article-cta-heading" className="mt-2 text-2xl font-bold sm:text-3xl">Need help applying this strategy?</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed sm:text-base">Turn these insights into practical next steps with support from the NearGrow Ads team.</p>
               <div className="mt-5">
                 {relatedServiceExternal ? (
-                  <a href={relatedServiceUrl} target="_blank" rel="noopener noreferrer" className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <a href={relatedServiceUrl} target="_blank" rel="noopener noreferrer" className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2">
                     {ctaLabel} <ArrowRight className="h-4 w-4" />
                   </a>
                 ) : (
-                  <a href={ctaUrl} onClick={(event) => { event.preventDefault(); onNavigate(ctaUrl); }} className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DDFBE3] px-5 py-2.5 text-sm font-bold text-[#07543B] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <a href={ctaUrl} onClick={(event) => { event.preventDefault(); onNavigate(ctaUrl); }} className="blog-article-cta__button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2">
                     {ctaLabel} <ArrowRight className="h-4 w-4" />
                   </a>
                 )}
@@ -670,7 +670,7 @@ export const BlogPostPage = ({
             <section className="blog-related-section mt-16" aria-labelledby="blog-related-heading">
               <div className="mb-5">
                 <p className="blog-section-eyebrow">Continue reading</p>
-                <h2 id="blog-related-heading" className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Related articles</h2>
+                <h2 id="blog-related-heading" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Related articles</h2>
               </div>
               <div className="blog-related-grid">
                 {visibleRelatedPosts.map((relatedPost) => {

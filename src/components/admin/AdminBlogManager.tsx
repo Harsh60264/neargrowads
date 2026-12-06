@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { BLOG_POSTS, blogAuthorDisplayName, resolveBlogImage, type BlogPost } from '../../data/blogData';
 import { SERVICES } from '../../data/servicesData';
 import { BLOG_CATEGORIES } from '../../data/blogCategories';
@@ -21,6 +21,7 @@ import { BlogImageAdjustControls } from './BlogImageAdjustControls';
 import { AdminBlogSeoHealth } from './AdminBlogSeoHealth';
 import { uploadAdminMedia } from './uploadAdminMedia';
 import { formatBlogViewCount, validBlogViewCount, type BlogAnalyticsSummary, type BlogArticleAnalytics, type BlogArticleViewCount } from '../../data/blogAnalytics';
+import { DEFAULT_PUBLIC_WEBSITE_THEMES, publicWebsiteThemeCssVariables } from '../../data/publicWebsiteTheme';
 
 interface BlogRecord extends BlogPost {
   status: 'draft' | 'published';
@@ -2137,7 +2138,7 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                 <button type="button" onClick={() => { setPreviewOpen(false); setPreviewSelection(null); }} className="rounded-lg border border-[#33453A] px-3 py-1.5 text-[11px] font-semibold text-[#EAF1EB]">Close preview</button>
               </div>
             </div>
-            <div className={`admin-blog-preview mx-auto min-h-full w-full ${previewMobile ? 'max-w-[390px]' : 'max-w-[1400px]'}`} data-preview-theme={previewTheme} data-preview-viewport={previewMobile ? 'mobile' : 'desktop'}>
+            <div className={`admin-blog-preview mx-auto min-h-full w-full ${previewMobile ? 'max-w-[390px]' : 'max-w-[1400px]'}`} data-preview-theme={previewTheme} data-preview-viewport={previewMobile ? 'mobile' : 'desktop'} style={publicWebsiteThemeCssVariables(DEFAULT_PUBLIC_WEBSITE_THEMES[previewTheme]) as CSSProperties}>
               {previewSelection && (previewSelection.startsWith('legacy:')
                 ? <style>{`.admin-blog-preview [data-blog-image-index="${previewSelection.slice('legacy:'.length)}"]{outline:2px solid #67D8B7;outline-offset:4px;border-radius:8px}`}</style>
                 : <style>{`.admin-blog-preview [data-blog-image-id="${CSS.escape(previewSelection)}"]{outline:2px solid #67D8B7;outline-offset:4px;border-radius:8px}`}</style>)}
