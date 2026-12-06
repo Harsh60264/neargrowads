@@ -6,6 +6,7 @@ import {
   assessUnauthorizedSourceRisk,
   canAccessSecurityMonitoring,
   detectSecurityIndicators,
+  detectPossibleInjectionPattern,
   normalizeSecuritySourceIp,
   sanitizeSecurityDetails,
   securityMonitoringFailureMessage,
@@ -90,6 +91,25 @@ test('keeps masked source aggregates under review without treating request volum
   assert.match(assessment.supportingEvidence.at(-1) || '', /may represent multiple users/);
 });
 
+test('detects possible injection signatures without persisting user-supplied request content', () => {
+  assert.equal(detectPossibleInjectionPattern('/api/admin/users?id=1%20UNION%20SELECT%20id'), 'sql_injection_pattern');
+  assert.equal(detectPossibleInjectionPattern('/api/admin/content?q=%3Cscript%3Ealert%281%29'), 'cross_site_scripting_pattern');
+  assert.equal(detectPossibleInjectionPattern('/api/admin/files?path=..%2F..%2Fprivate'), 'path_traversal_pattern');
+  assert.equal(detectPossibleInjectionPattern('/api/admin/users?search=select%20services'), undefined);
+
+  const events = Array.from({ length: 3 }, (_, index) => event({
+    id: `pattern-${index}`,
+    eventType: 'security.request.injection_suspected',
+    subjectHash: 'opaque-source',
+    details: { detectionCategory: 'sql_injection_pattern', route: '/api/admin/users' },
+  }));
+  const indicators = detectSecurityIndicators(events, DEFAULT_SECURITY_RULES, now);
+  assert.equal(indicators[0].ruleId, 'possible_injection_pattern');
+  assert.equal(indicators[0].severity, 'medium');
+  assert.match(indicators[0].summary, /Request bodies are not inspected or stored/);
+  assert.equal(shouldNotifySecurityIndicator(indicators[0], DEFAULT_SECURITY_RULES), false);
+});
+
 test('preserves bounded protection-store diagnostics without provider messages or secrets', () => {
   assert.deepEqual(sanitizeSecurityDetails({
     databaseUnavailable: true,
@@ -162,6 +182,13 @@ test('raises severity only as thresholds increase and groups failed attempts by 
 });
 
 test('classifies unauthorized volume without automation corroboration as under review, not critical', () => {
+  const normalUnauthenticatedRequest = event({
+    eventType: 'api.unauthorized',
+    statusCode: 401,
+    subjectHash: 'first-time-visitor',
+  });
+  assert.equal(detectSecurityIndicators([normalUnauthenticatedRequest], DEFAULT_SECURITY_RULES, now).length, 0);
+
   const warning = Array.from({ length: 10 }, (_, index) => event({
     eventType: 'api.unauthorized',
     subjectHash: 'burst-source',
@@ -205,6 +232,62 @@ test('classifies unauthorized volume without automation corroboration as under r
     .some((result) => result.severity === 'critical'), false);
 });
 
+test('tracks ordinary 401 session responses separately from 403 access-control denials', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const dashboardSource = readFileSync(new URL('../src/components/admin/AdminSecurityMonitoring.tsx', import.meta.url), 'utf8');
+  assert.match(serverSource, /unauthenticatedSessionParams[\s\S]*status_code: 'eq\.401'/);
+  assert.match(serverSource, /accessDeniedParams[\s\S]*status_code: 'eq\.403'/);
+  assert.match(dashboardSource, /Unauthenticated \/ Expired Sessions/);
+  assert.match(dashboardSource, /Access-Control Denials/);
+});
+
+test('does not request verification data from client-controlled forwarded headers', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  assert.match(serverSource, /isVerifiedSearchCrawlerAddress\(observedSourceIp\)/);
+  assert.match(serverSource, /if \(await isVerifiedSearchCrawlerAddress\(observedSourceIp\)\)/);
+  assert.match(serverSource, /The observed source is verified as a search-engine crawler and cannot be blocked/);
+  assert.doesNotMatch(serverSource, /req\.get\(['"]x-forwarded-for['"]\)/i);
+  assert.match(serverSource, /p_suspected_automation: requestMetadata\.suspectedAutomatedTraffic === true/);
+  assert.match(serverSource, /detectPossibleInjectionPattern\(req\.originalUrl \|\| req\.url\)/);
+  assert.match(serverSource, /detectionCategory: injectionCategory/);
+  assert.doesNotMatch(serverSource, /details:\s*\{\s*[^}]*originalUrl\s*[,}]/);
+});
+
+test('requires owner confirmation for real test emails and uses authenticated daily summaries', () => {
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const testStart = serverSource.indexOf("app.post('/api/admin/security-monitoring/test-notification'");
+  const testEnd = serverSource.indexOf("\n  app.put('/api/admin/security-monitoring/rules'", testStart);
+  const testRoute = serverSource.slice(testStart, testEnd);
+  const cronStart = serverSource.indexOf("app.get('/api/cron/security-daily-summary'");
+  const cronEnd = serverSource.indexOf("\n  app.get('/api/gtm-noscript'", cronStart);
+  const cronRoute = serverSource.slice(cronStart, cronEnd);
+
+  assert.ok(testStart >= 0 && testEnd > testStart);
+  assert.match(testRoute, /if \(!requireOwner\(req, res\)\) return;/);
+  assert.match(testRoute, /req\.body\?\.confirmed !== true/);
+  assert.match(testRoute, /severity: 'informational'/);
+  assert.ok(cronStart >= 0 && cronEnd > cronStart);
+  assert.match(cronRoute, /CRON_SECRET/);
+  assert.match(cronRoute, /timingSafeEqual/);
+  assert.match(cronRoute, /rules\.dailySummaryEnabled/);
+  assert.match(cronRoute, /security-daily-summary:\$\{summaryDate\}/);
+});
+
+test('keeps global email alert preferences in the owner-managed JSON rules and SQL gate', () => {
+  const migration = readFileSync(
+    new URL('../supabase/migrations/20261215130000_security_email_alert_toggle.sql', import.meta.url),
+    'utf8',
+  );
+  assert.equal(DEFAULT_SECURITY_RULES.dailySummaryEnabled, false);
+  assert.equal(DEFAULT_SECURITY_RULES.dailySummaryUtcHour, 9);
+  assert.match(migration, /securityEmailAlertsEnabled/);
+  assert.match(migration, /pg_get_functiondef/);
+  assert.match(migration, /raise exception 'Could not safely connect/);
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  assert.match(serverSource, /severity: 'in\.\(high,critical\)'/);
+  assert.match(serverSource, /suspiciousRequests: suspiciousRequestCount/);
+});
+
 test('surfaces delegated privileged changes only when the audit actor is known non-owner', () => {
   const privileged = (actorIsPrimaryOwner: boolean) => event({
     eventType: 'audit',
@@ -228,7 +311,15 @@ test('notifies only configured alert types and detects explicitly confirmed vuln
   assert.equal(detectSecurityIndicators([vulnerability], disabled, now).length, 0);
   assert.equal(shouldNotifySecurityIndicator(
     { ruleId: 'unauthorized_request_burst', severity: 'high' },
-    DEFAULT_SECURITY_RULES,
+    { ...DEFAULT_SECURITY_RULES, notifyHighRiskRepeatedActivity: false },
+  ), false);
+  assert.equal(shouldNotifySecurityIndicator(
+    { ruleId: 'repeated_failed_logins', severity: 'high' },
+    { ...DEFAULT_SECURITY_RULES, securityEmailAlertsEnabled: false },
+  ), false);
+  assert.equal(shouldNotifySecurityIndicator(
+    { ruleId: 'repeated_failed_logins', severity: 'high' },
+    { ...DEFAULT_SECURITY_RULES, notifyHighRiskRepeatedActivity: false, notifyRepeatedFailedLogins: false },
   ), false);
 });
 
@@ -245,7 +336,12 @@ test('validates bounded owner-configurable thresholds and paginates safely', () 
   assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, windowMinutes: 1441 }), undefined);
   assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, automaticBlockDurationMinutes: 20 }), undefined);
   assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, notificationCooldownSeconds: 30 }), undefined);
+  assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, dailySummaryUtcHour: 24 }), undefined);
+  assert.equal(validateSecurityRules({ ...DEFAULT_SECURITY_RULES, dailySummaryEnabled: 'yes' }), undefined);
   assert.deepEqual(validateSecurityRules(DEFAULT_SECURITY_RULES), DEFAULT_SECURITY_RULES);
+  const legacySettings = { ...DEFAULT_SECURITY_RULES };
+  delete (legacySettings as Partial<typeof DEFAULT_SECURITY_RULES>).dailySummaryEnabled;
+  assert.equal(validateSecurityRules(legacySettings)?.dailySummaryEnabled, false);
   assert.equal(securityEventPageOffset(3, 50), 100);
   assert.throws(() => securityEventPageOffset(0, 50));
   assert.throws(() => securityEventPageOffset(1, 101));

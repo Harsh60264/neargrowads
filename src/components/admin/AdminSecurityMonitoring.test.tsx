@@ -15,14 +15,18 @@ test('security monitoring renders the operational metrics and responsive dashboa
   for (const label of [
     'Security Monitoring Center',
     'Total Security Events',
-    'Failed Authentication',
+    'Failed Admin Sign-ins',
+    'Unauthenticated / Expired Sessions',
+    'Access-Control Denials',
     'Unauthorized API Requests',
     'Suspicious Requests',
     'Blocked Requests',
     'Unique Suspicious IPs',
     'Currently Blocked IPs',
     'High Severity Events',
-    'Recorded Critical Alerts',
+    'High-Risk Incidents',
+    'Active Critical Incidents',
+    'Resolved Incidents',
     'Events in Last 24 Hours',
     'Security Event Timeline',
     'Most-Viewed Active Pages',
@@ -34,11 +38,13 @@ test('security monitoring renders the operational metrics and responsive dashboa
     assert.ok(markup.includes(label), `expected dashboard to render ${label}`);
   }
 
-  assert.equal((markup.match(/class="smc-metric-card/g) || []).length, 10);
-  assert.match(markup, /Recorded Critical Alerts/);
+  assert.equal((markup.match(/class="smc-metric-card/g) || []).length, 14);
+  assert.match(markup, /Critical alerts not marked resolved or false positive/);
   assert.match(markup, /role="img" aria-label="Daily security event counts/);
   assert.match(markup, /Restore Defaults/);
   assert.match(source, /Save detection rules/);
+  assert.match(source, /Send owner-approved test email/);
+  assert.match(source, /dailySummaryUtcHour/);
   assert.match(markup, /security-event-severity/);
 });
 
@@ -149,5 +155,4 @@ test('renders compact operations tabs, date filters, IP profiles, and owner-only
   assert.match(source, /never bypasses authentication or rate limits/i);
   assert.match(source, /Exact address visibility/);
   assert.match(source, /Not Available · no verified intelligence source configured/);
-  assert.match(source, /read\/unread state/);
 });

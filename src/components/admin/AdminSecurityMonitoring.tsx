@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock3, LoaderCircle, LockKeyhole, Monitor, RefreshCw, Search, ShieldAlert, ShieldCheck, Smartphone, Tablet, UsersRound } from 'lucide-react';
 import { DEFAULT_SECURITY_RULES, type SecurityRuleSettings } from '../../../server/securityMonitoring';
 
-type Severity = 'low' | 'medium' | 'high' | 'critical';
+type Severity = 'informational' | 'low' | 'medium' | 'high' | 'critical';
 type SourceRiskLevel = Severity | 'under_review';
 type AlertStatus = 'new' | 'investigating' | 'monitoring' | 'mitigated' | 'resolved' | 'false_positive';
 type SecurityTab = 'overview' | 'events' | 'ip-intelligence' | 'blocked-ips' | 'incidents' | 'alerts' | 'settings' | 'audit-logs';
@@ -54,6 +54,8 @@ interface MonitoringData {
     totalEvents: number;
     failedLogins: number;
     unauthorizedRequests: number;
+    unauthenticatedSessions: number;
+    accessDeniedRequests: number;
     suspiciousRequests: number;
     blockedRequests: number;
     uniqueSuspiciousIps: number;
@@ -62,6 +64,8 @@ interface MonitoringData {
     criticalAlerts: number;
     eventsLast24Hours: number;
     suspiciousAlerts: number;
+    highRiskIncidents: number;
+    resolvedIncidents: number;
     activeSessions: number;
   };
   rangeStart: string;
@@ -175,6 +179,7 @@ interface IpIntelligenceData {
 const panel = 'smc-panel';
 const input = 'smc-control';
 const severityStyle: Record<Severity, string> = {
+  informational: 'bg-slate-500/15 text-slate-300',
   low: 'bg-sky-500/15 text-sky-300',
   medium: 'bg-amber-500/15 text-amber-300',
   high: 'bg-orange-500/15 text-orange-300',
@@ -282,6 +287,7 @@ export function AdminSecurityMonitoring({
   const [rulesDraft, setRulesDraft] = useState<SecurityRuleSettings>(DEFAULT_SECURITY_RULES);
   const [loading, setLoading] = useState(true);
   const [savingRules, setSavingRules] = useState(false);
+  const [sendingTestNotification, setSendingTestNotification] = useState(false);
   const [busyAlert, setBusyAlert] = useState('');
   const [busyNote, setBusyNote] = useState('');
   const [incidentNoteDrafts, setIncidentNoteDrafts] = useState<Record<string, string>>({});
@@ -530,6 +536,32 @@ export function AdminSecurityMonitoring({
     }
   };
 
+  const sendTestNotification = async () => {
+    if (!isPrimaryOwner || sendingTestNotification ||
+      !window.confirm('Send one real test email to the active Primary Owner address using the configured Resend account?')) return;
+    setSendingTestNotification(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await readResponse<{ sent: boolean; attempts: number }>(
+        await securityFetch('/api/admin/security-monitoring/test-notification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmed: true }),
+        }),
+      );
+      if (result.sent !== true || !Number.isSafeInteger(result.attempts) || result.attempts < 1) {
+        throw new Error('The notification test response was incomplete.');
+      }
+      setNotice(`Test email delivered to the active Primary Owner address (${result.attempts} attempt${result.attempts === 1 ? '' : 's'}).`);
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The security notification test could not be sent.');
+    } finally {
+      setSendingTestNotification(false);
+    }
+  };
+
   const updateAlert = async (alert: SecurityAlert, status: Exclude<AlertStatus, 'new'>) => {
     setBusyAlert(alert.id);
     setError('');
@@ -728,7 +760,7 @@ export function AdminSecurityMonitoring({
     { label: 'Total Security Events', detail: rangeLabel, value: counters?.totalEvents, icon: Activity, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
     {
       label: 'Unauthorized API Requests',
-      detail: rangeLabel,
+      detail: 'Raw HTTP 401/403 responses · not breach evidence',
       value: counters?.unauthorizedRequests,
       icon: ShieldAlert,
       tone: 'orange',
@@ -742,13 +774,17 @@ export function AdminSecurityMonitoring({
         setEventPage(1);
       },
     },
-    { label: 'Suspicious Requests', detail: 'High or critical events', value: counters?.suspiciousRequests, icon: AlertTriangle, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Suspicious Requests', detail: 'High or critical unauthorized API events', value: counters?.suspiciousRequests, icon: AlertTriangle, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Blocked Requests', detail: 'HTTP 429 records', value: counters?.blockedRequests, icon: LockKeyhole, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Unique Suspicious IPs', detail: rangeLabel, value: counters?.uniqueSuspiciousIps, icon: ShieldAlert, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Currently Blocked IPs', detail: 'Active exact-source blocks', value: counters?.currentlyBlockedIps, icon: LockKeyhole, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
-    { label: 'Failed Authentication', detail: rangeLabel, value: counters?.failedLogins, icon: UsersRound, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Failed Admin Sign-ins', detail: 'Invalid credentials or disabled accounts', value: counters?.failedLogins, icon: UsersRound, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Unauthenticated / Expired Sessions', detail: 'HTTP 401 admin API responses', value: counters?.unauthenticatedSessions, icon: UsersRound, tone: 'amber', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Access-Control Denials', detail: 'HTTP 403 admin API responses', value: counters?.accessDeniedRequests, icon: ShieldAlert, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'High Severity Events', detail: rangeLabel, value: counters?.highSeverityEvents, icon: AlertTriangle, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
-    { label: 'Recorded Critical Alerts', detail: `Stored severity includes unreviewed unauthorized bursts · ${rangeLabel}`, value: counters?.criticalAlerts, icon: ShieldAlert, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'High-Risk Incidents', detail: 'Open high or critical grouped incidents', value: counters?.highRiskIncidents, icon: AlertTriangle, tone: 'orange', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Active Critical Incidents', detail: 'Critical alerts not marked resolved or false positive', value: counters?.criticalAlerts, icon: ShieldAlert, tone: 'rose', waiting: loading, unavailable: Boolean(error && !data) },
+    { label: 'Resolved Incidents', detail: rangeLabel, value: counters?.resolvedIncidents, icon: CheckCircle2, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
     { label: 'Events in Last 24 Hours', detail: 'Rolling 24 hours', value: counters?.eventsLast24Hours, icon: Clock3, tone: 'blue', waiting: loading, unavailable: Boolean(error && !data) },
   ];
   const devices = [
@@ -1202,6 +1238,7 @@ export function AdminSecurityMonitoring({
                 ['unauthorizedRequests5MinutesCritical', 'Unauthorized critical threshold · 5 minutes', 2, 500],
                 ['restrictedDenials', 'Restricted-module denials', 2, 100],
                 ['bulkLeadExportRecords', 'Large export threshold (records)', 10, 100000],
+                ['notificationCooldownSeconds', 'Alert cooldown (seconds)', 60, 86400],
               ] as const).map(([key, label, min, max]) => (
                 <label key={key} className="smc-field">{label}
                   <input type="number" min={min} max={max} disabled={savingRules} value={rulesDraft[key]} onChange={(event) => {
@@ -1210,6 +1247,20 @@ export function AdminSecurityMonitoring({
                   }} className={`${input} w-full disabled:opacity-50`} />
                 </label>
               ))}
+              <label className="smc-checkbox-field">
+                <input type="checkbox" disabled={savingRules} checked={rulesDraft.securityEmailAlertsEnabled} onChange={(event) => {
+                  rulesDirty.current = true;
+                  setRulesDraft((current) => ({ ...current, securityEmailAlertsEnabled: event.target.checked }));
+                }} />
+                Enable security email alerts
+              </label>
+              <label className="smc-checkbox-field">
+                <input type="checkbox" disabled={savingRules} checked={rulesDraft.notifyHighRiskRepeatedActivity} onChange={(event) => {
+                  rulesDirty.current = true;
+                  setRulesDraft((current) => ({ ...current, notifyHighRiskRepeatedActivity: event.target.checked }));
+                }} />
+                Email repeated high-risk activity
+              </label>
               <label className="smc-checkbox-field">
                 <input type="checkbox" disabled={savingRules} checked={rulesDraft.alertNonOwnerPrivilegeChanges} onChange={(event) => {
                   rulesDirty.current = true;
@@ -1233,6 +1284,28 @@ export function AdminSecurityMonitoring({
                   {label}
                 </label>
               ))}
+              <label className="smc-checkbox-field">
+                <input type="checkbox" disabled={savingRules} checked={rulesDraft.dailySummaryEnabled} onChange={(event) => {
+                  rulesDirty.current = true;
+                  setRulesDraft((current) => ({ ...current, dailySummaryEnabled: event.target.checked }));
+                }} />
+                Send daily security summary
+              </label>
+              <label className="smc-field">Daily summary time (UTC)
+                <select
+                  disabled={savingRules || !rulesDraft.dailySummaryEnabled}
+                  value={rulesDraft.dailySummaryUtcHour}
+                  onChange={(event) => {
+                    rulesDirty.current = true;
+                    setRulesDraft((current) => ({ ...current, dailySummaryUtcHour: Number(event.target.value) }));
+                  }}
+                  className={`${input} w-full disabled:opacity-50`}
+                >
+                  {Array.from({ length: 24 }, (_unused, hour) => (
+                    <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00 UTC</option>
+                  ))}
+                </select>
+              </label>
               <label className="smc-field">Automatic protection mode
                 <select
                   disabled={savingRules}
@@ -1257,8 +1330,12 @@ export function AdminSecurityMonitoring({
               <button type="button" onClick={() => void saveRules()} disabled={savingRules} className="smc-button smc-button--primary smc-save-button">
                 {savingRules ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Save detection rules
               </button>
+              <button type="button" onClick={() => void sendTestNotification()} disabled={sendingTestNotification} className="smc-button smc-button--subtle">
+                {sendingTestNotification ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Send owner-approved test email
+              </button>
               {rulesDraft.protectionMode === 'enforce' && <button type="button" onClick={() => void emergencyDisableProtection()} disabled={savingRules} className="smc-button smc-button--resolve">Emergency disable enforcement</button>}
             </div>
+            <p className="smc-muted">Daily summaries cover the previous UTC day. Test email sends only after explicit Primary Owner confirmation and always targets the active owner address.</p>
           </> : <p className="smc-empty-state">{loading ? 'Loading saved detection rules…' : 'Saved detection rules are unavailable. Default values have not been applied.'}</p>}
         </section>
       )}
@@ -1332,7 +1409,7 @@ export function AdminSecurityMonitoring({
 
       <section id="security-panel-alerts" className={`smc-tab-panel ${panel} smc-alerts-panel`} role="tabpanel" aria-labelledby="security-tab-alerts" hidden={activeTab !== 'alerts'}>
         <div className="smc-section-heading">
-          <div><h3 className="smc-title">Security Alert Delivery History</h3><p className="smc-muted">Sanitized Resend delivery outcomes. No test emails are sent from this dashboard.</p></div>
+          <div><h3 className="smc-title">Security Alert Delivery History</h3><p className="smc-muted">Sanitized Resend delivery outcomes and bounded retry counts. Test emails require Primary Owner confirmation.</p></div>
           <span className="smc-section-icon"><AlertTriangle aria-hidden="true" /></span>
         </div>
         <div className="smc-table-wrap">
@@ -1341,9 +1418,12 @@ export function AdminSecurityMonitoring({
             <tbody>
               {(data?.notificationHistory || []).map((entry) => (
                 <tr key={entry.id}>
-                  <td>{String(entry.details.title || 'Security notification')}</td>
+                  <td>
+                    <strong>{String(entry.details.title || 'Security notification')}</strong>
+                    <span className="smc-muted block">{String(entry.details.incidentReference || entry.details.notificationId || 'No reference')}</span>
+                  </td>
                   <td><span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${severityStyle[entry.severity]}`}>{entry.severity}</span></td>
-                  <td>{entry.details.deliveryStatus === 'sent' ? 'Sent' : entry.details.deliveryStatus === 'failed' ? `Failed · ${String(entry.details.reason || 'reason unavailable')}` : 'Unknown'}</td>
+                  <td>{entry.details.deliveryStatus === 'sent' ? 'Sent' : entry.details.deliveryStatus === 'failed' ? `Failed · ${String(entry.details.failureCode || 'reason unavailable')}` : 'Unknown'} · {String(entry.details.attempts || 0)} attempt(s)</td>
                   <td>{String(entry.details.provider || 'Not Available')}</td>
                   <td>{dateTime(entry.occurredAt)}</td>
                 </tr>
@@ -1353,7 +1433,7 @@ export function AdminSecurityMonitoring({
             </tbody>
           </table>
         </div>
-        <p className="smc-muted">Email alerts currently use the active Primary Owner recipient configured by the existing backend. Recipient management, read/unread state, and test delivery are not available here.</p>
+        <p className="smc-muted">Notifications always target the active Primary Owner address; recipients and delivery credentials are not exposed in the dashboard. The history contains sanitized status and retry metadata only.</p>
         <div className="smc-pagination">
           <span>{data ? `${data.notificationTotal} delivery records · latest page` : 'Delivery history unavailable'}</span>
           <div>
@@ -1371,7 +1451,7 @@ export function AdminSecurityMonitoring({
             <span className="smc-search-field"><Search aria-hidden="true" /><input id="security-event-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className={input} placeholder="Search event types" /></span>
             <label className="sr-only" htmlFor="security-event-severity">Filter event severity</label>
             <select id="security-event-severity" value={eventSeverity} onChange={(event) => { setEventPage(1); setEventSeverity(event.target.value as Severity | 'all'); }} className={input}>
-              <option value="all">All severities</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
+              <option value="all">All severities</option><option value="informational">Informational</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
             </select>
             <button type="submit" className="smc-button smc-button--subtle">Filter</button>
           </form>

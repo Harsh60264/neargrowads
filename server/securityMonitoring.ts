@@ -1,4 +1,4 @@
-export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical';
+export type SecuritySeverity = 'informational' | 'low' | 'medium' | 'high' | 'critical';
 export type SecurityAlertStatus =
   | 'new'
   | 'investigating'
@@ -100,6 +100,10 @@ export interface SecurityRuleSettings {
   protectionMode: 'monitor' | 'enforce';
   automaticBlockDurationMinutes: number;
   notificationCooldownSeconds: number;
+  securityEmailAlertsEnabled: boolean;
+  notifyHighRiskRepeatedActivity: boolean;
+  dailySummaryEnabled: boolean;
+  dailySummaryUtcHour: number;
   notifyCriticalUnauthorizedSpikes: boolean;
   notifyRepeatedFailedLogins: boolean;
   notifyAutomaticBlocks: boolean;
@@ -184,11 +188,35 @@ export function assessUnauthorizedSourceRisk(source: {
   };
 }
 
+export function detectPossibleInjectionPattern(
+  requestTarget: string,
+): 'sql_injection_pattern' | 'cross_site_scripting_pattern' | 'path_traversal_pattern' | undefined {
+  const boundedTarget = requestTarget.slice(0, 4000);
+  let candidate: string;
+  try {
+    candidate = decodeURIComponent(boundedTarget.replace(/\+/g, ' '));
+  } catch {
+    candidate = boundedTarget;
+  }
+  if (/\bunion\s+(?:all\s+)?select\b|(?:['"]|\b)\s*(?:or|and)\s+['"]?\d+['"]?\s*=\s*['"]?\d+['"]?(?:\b|--)|;\s*(?:drop|alter|truncate|delete|update)\b|\b(?:sleep|benchmark)\s*\(/i.test(candidate)) {
+    return 'sql_injection_pattern';
+  }
+  if (/<\s*script\b|\bon[a-z]{2,}\s*=|javascript\s*:/i.test(candidate)) {
+    return 'cross_site_scripting_pattern';
+  }
+  if (/\.\.(?:\/|\\)|(?:%2e){2}(?:%2f|%5c)/i.test(candidate)) {
+    return 'path_traversal_pattern';
+  }
+  return undefined;
+}
+
 export function shouldNotifySecurityIndicator(
   alert: Pick<SecurityIndicator, 'ruleId' | 'severity'>,
   rules: SecurityRuleSettings,
 ): boolean {
-  return (alert.ruleId === 'unauthorized_request_burst' &&
+  if (!rules.securityEmailAlertsEnabled) return false;
+  return (alert.severity === 'high' && rules.notifyHighRiskRepeatedActivity) ||
+    (alert.ruleId === 'unauthorized_request_burst' &&
       alert.severity === 'critical' && rules.notifyCriticalUnauthorizedSpikes) ||
     (alert.ruleId.startsWith('repeated_failed_login') && rules.notifyRepeatedFailedLogins) ||
     (alert.ruleId === 'non_owner_privileged_change' && rules.notifyPrivilegedChanges) ||
@@ -209,6 +237,10 @@ export const DEFAULT_SECURITY_RULES: SecurityRuleSettings = Object.freeze({
   protectionMode: 'monitor',
   automaticBlockDurationMinutes: 15,
   notificationCooldownSeconds: 900,
+  securityEmailAlertsEnabled: true,
+  notifyHighRiskRepeatedActivity: true,
+  dailySummaryEnabled: false,
+  dailySummaryUtcHour: 9,
   notifyCriticalUnauthorizedSpikes: true,
   notifyRepeatedFailedLogins: true,
   notifyAutomaticBlocks: true,
@@ -309,6 +341,9 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
   const notificationCooldownSeconds = candidate.notificationCooldownSeconds === undefined
     ? DEFAULT_SECURITY_RULES.notificationCooldownSeconds
     : candidate.notificationCooldownSeconds;
+  const dailySummaryUtcHour = candidate.dailySummaryUtcHour === undefined
+    ? DEFAULT_SECURITY_RULES.dailySummaryUtcHour
+    : candidate.dailySummaryUtcHour;
   if (!Number.isInteger(sixty) || Number(sixty) < 2 || Number(sixty) > 500 ||
     !Number.isInteger(high) || Number(high) < 2 || Number(high) > 500 ||
     !Number.isInteger(critical) || Number(critical) < 2 || Number(critical) > 500 ||
@@ -316,7 +351,15 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
     ![15, 60, 360, 1440, 10080].includes(Number(automaticBlockDurationMinutes)) ||
     !Number.isInteger(notificationCooldownSeconds) ||
     Number(notificationCooldownSeconds) < 60 || Number(notificationCooldownSeconds) > 86_400 ||
+    !Number.isInteger(dailySummaryUtcHour) || Number(dailySummaryUtcHour) < 0 || Number(dailySummaryUtcHour) > 23 ||
     (protectionMode !== 'monitor' && protectionMode !== 'enforce')) return undefined;
+  const generalNotificationKeys = [
+    'securityEmailAlertsEnabled',
+    'notifyHighRiskRepeatedActivity',
+    'dailySummaryEnabled',
+  ] as const;
+  if (generalNotificationKeys.some((key) =>
+    candidate[key] !== undefined && typeof candidate[key] !== 'boolean')) return undefined;
   const notificationKeys = [
     'notifyCriticalUnauthorizedSpikes',
     'notifyRepeatedFailedLogins',
@@ -347,6 +390,16 @@ export function validateSecurityRules(value: unknown): SecurityRuleSettings | un
     protectionMode,
     automaticBlockDurationMinutes: Number(automaticBlockDurationMinutes),
     notificationCooldownSeconds: Number(notificationCooldownSeconds),
+    securityEmailAlertsEnabled: typeof candidate.securityEmailAlertsEnabled === 'boolean'
+      ? candidate.securityEmailAlertsEnabled
+      : DEFAULT_SECURITY_RULES.securityEmailAlertsEnabled,
+    notifyHighRiskRepeatedActivity: typeof candidate.notifyHighRiskRepeatedActivity === 'boolean'
+      ? candidate.notifyHighRiskRepeatedActivity
+      : DEFAULT_SECURITY_RULES.notifyHighRiskRepeatedActivity,
+    dailySummaryEnabled: typeof candidate.dailySummaryEnabled === 'boolean'
+      ? candidate.dailySummaryEnabled
+      : DEFAULT_SECURITY_RULES.dailySummaryEnabled,
+    dailySummaryUtcHour: Number(dailySummaryUtcHour),
     notifyCriticalUnauthorizedSpikes: notificationSetting('notifyCriticalUnauthorizedSpikes'),
     notifyRepeatedFailedLogins: notificationSetting('notifyRepeatedFailedLogins'),
     notifyAutomaticBlocks: notificationSetting('notifyAutomaticBlocks'),
@@ -425,6 +478,27 @@ export function detectSecurityIndicators(
   }
 
   const unauthorizedEvents = recent.filter((event) => event.eventType === 'api.unauthorized');
+  for (const [sourceAndCategory, events] of groupBy(
+    recent.filter((event) => event.eventType === 'security.request.injection_suspected'),
+    (event) => {
+      const source = event.subjectHash || event.actorId;
+      const category = event.details?.detectionCategory;
+      return source && typeof category === 'string' ? `${source}:${category}` : undefined;
+    },
+  )) {
+    if (events.length >= 3) {
+      const category = String(events[0].details?.detectionCategory || 'request pattern');
+      indicators.push(indicator(
+        'possible_injection_pattern',
+        sourceAndCategory,
+        'medium',
+        'Repeated possible injection-pattern requests',
+        `${events.length} request paths or query strings matched the ${category} signature in ${rules.windowMinutes} minutes. Request bodies are not inspected or stored; a pattern match does not establish a successful exploit.`,
+        events,
+      ));
+    }
+  }
+
   for (const [source, sourceEvents] of groupBy(
     unauthorizedEvents,
     (event) => event.subjectHash || event.actorId || undefined,

@@ -259,7 +259,11 @@ async function partnerApi<T extends PartnerApiResponse>(path: string, init?: Req
   } catch {
     throw new Error('The partner service returned an unreadable response.');
   }
-  if (!response.ok) throw new Error(data.message || 'The request could not be completed.');
+  if (!response.ok) {
+    const error = new Error(data.message || 'The request could not be completed.') as Error & { status: number };
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -1351,7 +1355,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               <button type="button" className="nwg-location-button" onClick={captureLocation} disabled={locationLoading}>
                 <LocateFixed size={16} />{locationLoading ? 'Detecting address…' : location ? 'Refresh Location' : 'Use My Location'}
               </button>
-              <small>Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.</small>
+              <small>Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof. No background location tracking is used.</small>
             </div>
             {locationError && <p className="nwg-feedback is-error" role="alert">{locationError}</p>}
             {location && <section className="nwg-location-confirmation" aria-label="GPS location evidence">
@@ -1412,6 +1416,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
                 <Send size={15} />{busy ? 'Submitting…' : correctingProofId ? 'Correct and resubmit' : 'Submit Delivery Proof'}
               </button>
             </div>
+            <p className="nwg-history-note">When you submit or resubmit proof, the server records the request IP with that evidence revision for authorized admin review and retains it for up to 90 days. IP-derived location is approximate when available and is never used as delivery-address or GPS proof. No background tracking is performed.</p>
           </form>
           {error && <p className="nwg-feedback is-error" role="alert">{error}</p>}
           {message && <p className="nwg-feedback" role="status">{message}</p>}
