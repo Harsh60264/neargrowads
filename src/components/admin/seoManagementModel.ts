@@ -81,6 +81,36 @@ export const CONFIGURED_SEO_REDIRECTS: ConfiguredSeoRedirect[] = [
     statusCode: 301,
   },
   {
+    source: '/gmb-optimization-andhra-pradesh',
+    destination: 'https://www.neargrowads.com/services/google-business-profile',
+    statusCode: 301,
+  },
+  {
+    source: '/gmb-optimization-tamil-nadu',
+    destination: 'https://www.neargrowads.com/services/google-business-profile',
+    statusCode: 301,
+  },
+  {
+    source: '/gmb-optimization-west-bengal',
+    destination: 'https://www.neargrowads.com/services/google-business-profile',
+    statusCode: 301,
+  },
+  {
+    source: '/hi/local-seo',
+    destination: 'https://www.neargrowads.com/services/local-seo',
+    statusCode: 301,
+  },
+  {
+    source: '/store',
+    destination: 'https://www.neargrowads.com/catalogue',
+    statusCode: 301,
+  },
+  {
+    source: '/5-simple-instagram-tips-to-grow-your-business-in-2026',
+    destination: 'https://www.neargrowads.com/services/social-media-marketing',
+    statusCode: 301,
+  },
+  {
     source: '/local-seo',
     destination: 'https://www.neargrowads.com/services/local-seo',
     statusCode: 301,
