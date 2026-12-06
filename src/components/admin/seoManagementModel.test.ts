@@ -5,6 +5,7 @@ import {
   analyzeSitemapPages,
   canAccessSeoManagement,
   CONFIGURED_SEO_REDIRECTS,
+  getServiceSeoHealthScore,
   getRedirectConfigurationIssues,
   inspectAnalyticsCsv,
   parseCsvRows,
@@ -36,6 +37,29 @@ test('SEO Management access is restricted to the primary owner', () => {
   assert.equal(canAccessSeoManagement(true), true);
   assert.equal(canAccessSeoManagement(false), false);
   assert.equal(canAccessSeoManagement(undefined), false);
+});
+
+test('service SEO health exposes transparent weighted readiness criteria', () => {
+  const healthy = getServiceSeoHealthScore({
+    title: 'Security Monitoring',
+    slug: 'security-monitoring',
+    seoTitle: 'Security Monitoring Services | NearGrow Ads',
+    seoDescription: 'Review agreed security alerts with clear business-hour coverage.',
+    searchKeywords: ['security monitoring', 'alert monitoring'],
+    faqs: [{ question: 'Is monitoring 24/7?', answer: 'Coverage is defined in the agreement.' }],
+    relatedServices: ['application-security'],
+    backgroundImageVariants: { light: { url: '/image.jpg', altText: 'Security monitoring illustration' } },
+  });
+  assert.equal(healthy.score, 100);
+  assert.deepEqual(healthy.missing, []);
+
+  const incomplete = getServiceSeoHealthScore({
+    title: 'Unspecified Service',
+    slug: 'unspecified-service',
+  });
+  assert.ok(incomplete.score < 100);
+  assert.ok(incomplete.missing.includes('Meta description'));
+  assert.ok(incomplete.missing.includes('Useful FAQs'));
 });
 
 test('SEO Management preserves light-theme styling and is attached to the admin route', () => {

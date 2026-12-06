@@ -11,17 +11,19 @@ import { cataloguePackageSeoDescription, cataloguePackageSeoTitle } from '../../
 import {
   analyzeSitemapPages,
   CONFIGURED_SEO_REDIRECTS,
+  getServiceSeoHealthScore,
   inspectAnalyticsCsv,
   parseCsvRows,
   type SitemapPageResult,
 } from './seoManagementModel';
 import { AdminSeoSearchPerformance } from './AdminSeoSearchPerformance';
 
-type SeoTab = 'overview' | 'pages' | 'blogs' | 'catalogue' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
+type SeoTab = 'overview' | 'pages' | 'services' | 'blogs' | 'catalogue' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
 
 const TABS: Array<{ id: SeoTab; label: string }> = [
   { id: 'overview', label: 'SEO Overview' },
   { id: 'pages', label: 'Page SEO' },
+  { id: 'services', label: 'Services SEO' },
   { id: 'blogs', label: 'Blog SEO' },
   { id: 'catalogue', label: 'Catalogue SEO' },
   { id: 'sitemap', label: 'Sitemap' },
@@ -705,6 +707,77 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             );
           })}
           {!loading && !inventoryError && publishedBlogs.length === 0 && <p className={panel}>No published blog records were returned by the authorized CMS API.</p>}
+        </div>
+      )}
+
+      {activeTab === 'services' && (
+        <div className="space-y-4">
+          <div className={`${panel} flex flex-wrap items-start justify-between gap-3`}>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold">Published Services SEO</h3>
+              <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">SEO readiness for every published CMS service. The score is transparent: title 20, description 20, keywords 15, SEO-friendly slug 15, image alt text 10, related services 10, and FAQs 10.</p>
+            </div>
+            <button type="button" className={button} onClick={() => onNavigate('/admin/services')}>Open Services Management <ArrowUpRight className="h-3.5 w-3.5" /></button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {metric('Published services', inventory ? inventory.services.length : '—', 'From the live published Services CMS API.')}
+            {metric('Complete SEO titles', inventory ? inventory.services.filter((service) => (service.seoTitle || '').trim()).length : '—', 'Dedicated titles where configured; otherwise a safe code fallback is used.')}
+            {metric('Complete descriptions', inventory ? inventory.services.filter((service) => (service.seoDescription || '').trim()).length : '—', 'Dedicated descriptions where configured.')}
+            {metric('Indexing evidence', 'Not claimed', 'Internal readiness is not Google indexing; use verified Search Console URL data separately.')}
+          </div>
+          {loading && <p className="text-xs text-[#A9B8AD]" role="status">Loading published Services inventory…</p>}
+          {!loading && (inventory?.services ?? []).map((service) => {
+            const staticService = SERVICES.find((item) => item.slug === service.slug);
+            const title = staticService?.seoTitle || service.seoTitle || `${service.title} | NearGrow Ads`;
+            const description = staticService?.seoDescription || service.seoDescription || service.shortDescription;
+            const health = getServiceSeoHealthScore({
+              title: service.title,
+              slug: service.slug,
+              seoTitle: title,
+              seoDescription: description,
+              searchKeywords: service.searchKeywords,
+              faqs: service.faqs?.length ? service.faqs : staticService?.faqs,
+              relatedServices: service.relatedServices?.length ? service.relatedServices : staticService?.relatedServices,
+              backgroundImageVariants: service.backgroundImageVariants,
+            });
+            const liveResult = sitemapAudit?.pageResults.find((result) => result.url === `https://www.neargrowads.com/services/${service.slug}`);
+            return (
+              <article key={service.id} className={`${panel} min-w-0`}>
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="break-words text-sm font-bold">{service.title}</h4>
+                    <a href={`/services/${service.slug}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 break-all text-[11px] text-[#89DDAA] hover:underline">
+                      https://www.neargrowads.com/services/{service.slug}<ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  </div>
+                  <div className="text-right">
+                    <span className="block text-lg font-extrabold text-[#A4F2CE]">{health.score}/100</span>
+                    <span className="text-[10px] text-[#A9B8AD]">Internal readiness</span>
+                  </div>
+                </div>
+                <dl className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+                  {[
+                    ['SEO title', title],
+                    ['Meta description', description],
+                    ['Canonical', `https://www.neargrowads.com/services/${service.slug}`],
+                    ['Keywords', service.searchKeywords?.length ? service.searchKeywords.join(', ') : 'Not recorded'],
+                    ['Image alt text', service.backgroundImageVariants ? 'Check image variants in Services Management' : 'Add descriptive alt text in Services Management'],
+                    ['Related services', service.relatedServices?.length ? service.relatedServices.join(', ') : 'Not configured'],
+                    ['FAQs', service.faqs?.length ? `${service.faqs.length} FAQ entries` : 'No FAQ entries configured'],
+                    ['Sitemap / HTTP', liveResult ? `HTTP ${liveResult.status || 'request failed'} · ${liveResult.robots || 'robots not returned'}` : 'Run the controlled sitemap audit'],
+                    ['Missing checks', health.missing.length ? health.missing.join(', ') : 'No basic readiness checks missing'],
+                    ['Indexing status', 'Not verified; sitemap or 200 status is not Search Console indexing evidence'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#819087]">{label}</dt>
+                      <dd className="mt-1 break-words text-xs leading-5 text-[#D7E3D9]">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            );
+          })}
+          {!loading && inventory?.services.length === 0 && <p className={panel}>No published CMS service records were returned.</p>}
         </div>
       )}
 

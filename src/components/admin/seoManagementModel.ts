@@ -17,6 +17,43 @@ export interface SitemapPageResult {
   socialImage?: string;
 }
 
+export interface ServiceSeoHealthInput {
+  title: string;
+  slug: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  searchKeywords?: string[];
+  faqs?: Array<{ question: string; answer: string }>;
+  relatedServices?: string[];
+  backgroundImageVariants?: Record<string, { altText?: string; url?: string }>;
+}
+
+export function getServiceSeoHealthScore(service: ServiceSeoHealthInput): {
+  score: number;
+  missing: string[];
+} {
+  let score = 0;
+  const missing: string[] = [];
+  if (service.seoTitle?.trim() || service.title.trim()) score += 20;
+  else missing.push('SEO title');
+  if (service.seoDescription?.trim()) score += 20;
+  else missing.push('Meta description');
+  if (service.searchKeywords?.length) score += 15;
+  else missing.push('Search keywords');
+  if (service.slug.trim()) score += 15;
+  else missing.push('SEO-friendly slug');
+  const hasAlt = Object.values(service.backgroundImageVariants ?? {}).some((variant) =>
+    Boolean(variant?.url?.trim()) && Boolean(variant?.altText?.trim()),
+  );
+  if (hasAlt) score += 10;
+  else missing.push('Image alt text');
+  if (service.relatedServices?.length) score += 10;
+  else missing.push('Related service links');
+  if (service.faqs?.length) score += 10;
+  else missing.push('Useful FAQs');
+  return { score, missing };
+}
+
 export const CONFIGURED_SEO_REDIRECTS: ConfiguredSeoRedirect[] = [
   {
     source: '/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
