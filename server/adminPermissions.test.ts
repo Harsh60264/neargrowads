@@ -4,7 +4,9 @@ import test from 'node:test';
 import {
   ADMIN_SECTION_ACTIONS,
   DEFAULT_SUPER_ADMIN_PERMISSIONS,
+  satisfiesAdminPermissionRule,
   validateAdminPermissions,
+  type AdminPermissionRule,
 } from '../shared/adminPermissions';
 
 test('permission matrix matches supported actions and includes Page Content publishing', () => {
@@ -75,6 +77,46 @@ test('SEO analytics endpoints are explicitly primary-owner-gated without allowin
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/indexing', googleSeoAnalyticsHandlers\.indexing\)/);
   assert.match(server, /app\.post\('\/api\/admin\/seo-analytics\/check-urls'/);
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/lead-counts'/);
+});
+
+test('blog category assignments require both category-edit and blog-edit permissions', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const mapStart = server.indexOf('function requiredAdminPermission(');
+  const mapEnd = server.indexOf('async function writeAdminAudit(', mapStart);
+  const permissionMap = server.slice(mapStart, mapEnd);
+  const rule: AdminPermissionRule = {
+    allOf: [
+      { section: 'categories', action: 'edit' },
+      { section: 'blogs', action: 'edit' },
+    ],
+  };
+
+  assert.equal(satisfiesAdminPermissionRule({
+    role: 'custom_admin',
+    permissions: { categories: { view: true }, blogs: { view: true } },
+  }, rule), false);
+  assert.equal(satisfiesAdminPermissionRule({
+    role: 'custom_admin',
+    permissions: { categories: { view: true }, blogs: { view: true, edit: true } },
+  }, rule), false);
+  assert.equal(satisfiesAdminPermissionRule({
+    role: 'custom_admin',
+    permissions: { categories: { view: true, edit: true }, blogs: { view: true } },
+  }, rule), false);
+  assert.equal(satisfiesAdminPermissionRule({
+    role: 'custom_admin',
+    permissions: { categories: { view: true, edit: true }, blogs: { view: true, edit: true } },
+  }, rule), true);
+
+  assert.match(permissionMap, /pathName === '\/blog-category-assignments' && req\.method === 'POST'[\s\S]*?allOf:[\s\S]*?section: 'categories', action: 'edit'[\s\S]*?section: 'blogs', action: 'edit'/);
+  assert.match(server, /if \(!satisfiesAdminPermissionRule\(identity, permission\)\)/);
+});
+
+test('unmapped administrator actions remain denied by the default guard', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const guard = server.slice(server.indexOf('const permission = requiredAdminPermission(req);'));
+
+  assert.match(guard, /if \(!permission\)[\s\S]*?This administrator API action is not available\./);
 });
 
 test('website-service category controls use a separate route namespace and Services Management permissions', () => {

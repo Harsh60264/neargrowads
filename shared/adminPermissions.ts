@@ -18,6 +18,38 @@ export type AdminSection = keyof typeof ADMIN_SECTION_ACTIONS;
 export type AdminAction = (typeof ADMIN_SECTION_ACTIONS)[AdminSection][number];
 export type AdminPermissions = Partial<Record<AdminSection, Partial<Record<AdminAction, boolean>>>>;
 
+export interface AdminPermissionCheck {
+  section: AdminSection;
+  action: AdminAction;
+}
+
+export type AdminPermissionRule =
+  | AdminPermissionCheck
+  | { allOf: readonly AdminPermissionCheck[] };
+
+export interface AdminPermissionIdentity {
+  role: string;
+  permissions: AdminPermissions;
+}
+
+export function hasAdminPermission(
+  identity: AdminPermissionIdentity,
+  { section, action }: AdminPermissionCheck,
+): boolean {
+  if (identity.role === 'owner') return true;
+  if (action !== 'view' && identity.permissions[section]?.view !== true) return false;
+  return identity.permissions[section]?.[action] === true;
+}
+
+export function satisfiesAdminPermissionRule(
+  identity: AdminPermissionIdentity,
+  rule: AdminPermissionRule,
+): boolean {
+  return 'allOf' in rule
+    ? rule.allOf.length > 0 && rule.allOf.every((permission) => hasAdminPermission(identity, permission))
+    : hasAdminPermission(identity, rule);
+}
+
 export const DEFAULT_SUPER_ADMIN_PERMISSIONS: AdminPermissions = {
   dashboard: { view: true },
   leads: { view: true, edit: true, export: true },

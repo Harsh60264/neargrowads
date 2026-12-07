@@ -603,6 +603,13 @@ test('protected CMS requests continue to validate the live CMS session and Admin
   assert.match(activeSessionMigration, /session\.expires_at > clock_timestamp\(\)/i);
   assert.match(adminMiddleware, /authenticateAdminSession\(req\)/);
   assert.match(adminMiddleware, /adminCmsAccessAllowed\(identity\)/);
+  assert.match(adminMiddleware, /if \(!identity\)[\s\S]*?status\(401\)/);
+  assert.match(adminMiddleware, /if \(!adminCmsAccessAllowed\(identity\)[\s\S]*?status\(403\)/);
+  const unauthenticatedGate = adminMiddleware.indexOf('if (!identity)');
+  const activeAdminGate = adminMiddleware.indexOf('if (!adminCmsAccessAllowed(identity)');
+  const permissionMap = adminMiddleware.indexOf('const permission = requiredAdminPermission(req)');
+  assert.ok(unauthenticatedGate >= 0 && unauthenticatedGate < activeAdminGate);
+  assert.ok(activeAdminGate < permissionMap);
 });
 
 test('self-service password changes revoke CMS sessions before fallible post-update cleanup', () => {

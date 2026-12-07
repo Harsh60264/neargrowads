@@ -238,8 +238,11 @@ import { resolveSiteContentState } from './server/siteContentFallback';
 import { blogSeoAdminPermission } from './server/blogSeoPermissions';
 import {
   DEFAULT_SUPER_ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  satisfiesAdminPermissionRule,
   validateAdminPermissions,
   type AdminAction,
+  type AdminPermissionRule,
   type AdminSection,
   type AdminPermissions,
 } from './shared/adminPermissions';
@@ -5267,15 +5270,14 @@ function hasPermission(identity: AdminIdentity, section: AdminSection, action: A
     if (action !== 'view' && action !== 'create' && action !== 'edit') return false;
     return canAccessDeliveryTeam(identity, action);
   }
-  if (action !== 'view' && identity.permissions[section]?.view !== true) return false;
-  return identity.permissions[section]?.[action] === true;
+  return hasAdminPermission(identity, { section, action });
 }
 
 function hasSecurityMonitoringAccess(identity: AdminIdentity, action: 'view' | 'edit'): boolean {
   return canAccessSecurityMonitoring(identity, action);
 }
 
-function requiredAdminPermission(req: Request): { section: AdminSection; action: AdminAction } | undefined {
+function requiredAdminPermission(req: Request): AdminPermissionRule | undefined {
   const pathName = req.path;
   if (pathName === '/delivery-team/overview' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (pathName === '/delivery-team/partners' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
@@ -5364,6 +5366,14 @@ function requiredAdminPermission(req: Request): { section: AdminSection; action:
   }
   if (/^\/blog-categories\/[^/]+$/.test(pathName)) {
     return { section: 'categories', action: req.method === 'DELETE' ? 'delete' : 'edit' };
+  }
+  if (pathName === '/blog-category-assignments' && req.method === 'POST') {
+    return {
+      allOf: [
+        { section: 'categories', action: 'edit' },
+        { section: 'blogs', action: 'edit' },
+      ],
+    };
   }
   if (pathName === '/blogs/analytics' && req.method === 'GET') {
     return { section: 'blogs', action: 'view' };
@@ -7348,8 +7358,11 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         res.status(403).json({ message: 'This administrator API action is not available.' });
         return;
       }
-      if (!hasPermission(identity, permission.section, permission.action)) {
-        res.status(403).json({ message: `Your role does not allow ${permission.action} access to ${permission.section}.` });
+      if (!satisfiesAdminPermissionRule(identity, permission)) {
+        const message = 'allOf' in permission
+          ? 'Your role needs edit permission for both blog categories and articles.'
+          : `Your role does not allow ${permission.action} access to ${permission.section}.`;
+        res.status(403).json({ message });
         return;
       }
       next();
