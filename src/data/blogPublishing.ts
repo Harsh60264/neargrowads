@@ -38,6 +38,60 @@ export function filterBlogPostsByCategory<T extends Pick<BlogPost, 'category'>>(
   return posts.filter((post) => post.category.trim().toLocaleLowerCase() === normalizedCategory);
 }
 
+export interface BlogCategoryFilterOption {
+  name: string;
+  articleCount: number;
+}
+
+export function countPublishedBlogPostsByCategory<T extends { name: string }>(
+  categories: readonly T[],
+  posts: readonly (Pick<BlogPost, 'category'> & { status?: BlogPost['status'] })[],
+): Array<T & { articleCount: number }> {
+  const counts = new Map<string, number>();
+  for (const post of posts) {
+    if (post.status !== 'published') continue;
+    const key = post.category.trim().toLocaleLowerCase();
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return categories.map((category) => ({
+    ...category,
+    articleCount: counts.get(category.name.trim().toLocaleLowerCase()) ?? 0,
+  }));
+}
+
+export function buildBlogCategoryFilterOptions(
+  categories: readonly { name: string }[],
+  posts: readonly Pick<BlogPost, 'category'>[],
+): BlogCategoryFilterOption[] {
+  const options = new Map<string, BlogCategoryFilterOption>();
+  for (const category of categories) {
+    const name = category.name.trim();
+    const key = name.toLocaleLowerCase();
+    if (name && !options.has(key)) options.set(key, { name, articleCount: 0 });
+  }
+
+  for (const post of posts) {
+    const name = post.category.trim();
+    const key = name.toLocaleLowerCase();
+    if (!name) continue;
+    const option = options.get(key);
+    if (option) {
+      option.articleCount += 1;
+    } else {
+      options.set(key, { name, articleCount: 1 });
+    }
+  }
+
+  const configured = new Set(categories.map((category) => category.name.trim().toLocaleLowerCase()).filter(Boolean));
+  const configuredOptions: BlogCategoryFilterOption[] = [];
+  const legacyOptions: BlogCategoryFilterOption[] = [];
+  for (const option of options.values()) {
+    (configured.has(option.name.toLocaleLowerCase()) ? configuredOptions : legacyOptions).push(option);
+  }
+  legacyOptions.sort((left, right) => left.name.localeCompare(right.name));
+  return [...configuredOptions, ...legacyOptions];
+}
+
 export function reconcileFeaturedBlogPosts<T extends PublishableBlogPost>(
   existingPosts: readonly T[],
   nextPosts: readonly T[],

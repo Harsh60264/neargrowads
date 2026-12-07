@@ -66,7 +66,11 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'url';
 import ExcelJS from 'exceljs';
 import dotenv from 'dotenv';
-import { BLOG_CATEGORIES as defaultBlogCategories } from './src/data/blogCategories';
+import {
+  BLOG_CATEGORIES as defaultBlogCategories,
+  sortBlogCategories,
+  type BlogCategory,
+} from './src/data/blogCategories';
 import { SERVICES as staticServices } from './src/data/servicesData';
 import {
   BUSINESS_TYPES,
@@ -76,10 +80,15 @@ import {
 } from './src/data/servicePortfolio';
 import { GOOGLE_META_ADS_GUIDE } from './src/data/googleMetaAdsGuide';
 import {
+  countPublishedBlogPostsByCategory,
   preserveBlogPublicationDate,
   reconcileFeaturedBlogPosts,
   sortBlogPostsByPublicationDate,
 } from './src/data/blogPublishing';
+import {
+  applyBlogCategoryAssignments,
+  type PlannedBlogCategoryAssignment,
+} from './src/data/blogCategoryTaxonomy';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
@@ -2199,12 +2208,6 @@ const blogImageUrl = (value: unknown): value is string =>
     /^https:\/\//.test(value) ||
     /^data:image\/(png|jpeg|webp);base64,/.test(value));
 
-interface BlogCategory {
-  name: string;
-  slug: string;
-  description: string;
-}
-
 let memoryBlogCategories: BlogCategory[] = defaultBlogCategories.map((category) => ({ ...category }));
 
 function validateBlogCategory(value: unknown): BlogCategory | undefined {
@@ -2212,8 +2215,60 @@ function validateBlogCategory(value: unknown): BlogCategory | undefined {
   const category = value as Partial<BlogCategory>;
   if (typeof category.name !== 'string' || !category.name.trim() || category.name.trim().length > 80 ||
     typeof category.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category.slug) || category.slug.length > 100 ||
-    typeof category.description !== 'string' || category.description.length > 500) return undefined;
-  return { name: category.name.trim(), slug: category.slug, description: category.description.trim() };
+    typeof category.description !== 'string' || category.description.length > 500 ||
+    (category.displayOrder !== undefined &&
+      (!Number.isInteger(category.displayOrder) || category.displayOrder < 1 || category.displayOrder > 999))) return undefined;
+  return {
+    name: category.name.trim(),
+    slug: category.slug,
+    description: category.description.trim(),
+    ...(category.displayOrder !== undefined ? { displayOrder: category.displayOrder } : {}),
+  };
+}
+
+function parseBlogCategoryList(value: unknown): BlogCategory[] | undefined {
+  if (!Array.isArray(value) || value.length > 100) return undefined;
+  const categories = value.map(validateBlogCategory);
+  if (categories.some((category) => !category)) return undefined;
+  const parsed = categories as BlogCategory[];
+  if (new Set(parsed.map((category) => category.slug)).size !== parsed.length ||
+    new Set(parsed.map((category) => category.name.toLocaleLowerCase())).size !== parsed.length) return undefined;
+  return sortBlogCategories(parsed);
+}
+
+function serializeBlogCategorySnapshot(categories: readonly BlogCategory[]): string {
+  return JSON.stringify([...categories]
+    .map(({ name, slug, description, displayOrder }) => ({
+      name,
+      slug,
+      description,
+      ...(displayOrder !== undefined ? { displayOrder } : {}),
+    }))
+    .sort((left, right) => left.slug.localeCompare(right.slug)));
+}
+
+function parseBlogCategoryAssignments(value: unknown): PlannedBlogCategoryAssignment[] | undefined {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 50) return undefined;
+  const assignments: PlannedBlogCategoryAssignment[] = [];
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== 'object') return undefined;
+    const item = candidate as Partial<PlannedBlogCategoryAssignment>;
+    if (typeof item.articleId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(item.articleId) ||
+      typeof item.slug !== 'string' || !validSlug(item.slug) ||
+      typeof item.title !== 'string' || !item.title.trim() || item.title.length > 160 ||
+      typeof item.before !== 'string' || !item.before.trim() || item.before.length > 80 ||
+      typeof item.after !== 'string' || !item.after.trim() || item.after.length > 80) return undefined;
+    assignments.push({
+      articleId: item.articleId,
+      slug: item.slug,
+      title: item.title,
+      before: item.before,
+      after: item.after,
+    });
+  }
+  if (new Set(assignments.map((item) => item.articleId)).size !== assignments.length ||
+    new Set(assignments.map((item) => item.slug)).size !== assignments.length) return undefined;
+  return assignments;
 }
 
 async function readBlogCategories(): Promise<BlogCategory[]> {
@@ -2222,7 +2277,12 @@ async function readBlogCategories(): Promise<BlogCategory[]> {
     if (Array.isArray(parsed)) {
       const categories = parsed.map(validateBlogCategory);
       if (categories.every((category): category is BlogCategory => Boolean(category)) &&
-        new Set(categories.map((category) => category.slug)).size === categories.length) return categories;
+        new Set(categories.map((category) => category.slug)).size === categories.length) {
+        return sortBlogCategories(categories.map((category, index) => ({
+          ...category,
+          displayOrder: category.displayOrder ?? index + 1,
+        })));
+      }
       console.error('[NearGrow Ads] Blog category store has an invalid structure; using defaults.');
     }
   } catch (error) {
@@ -2231,7 +2291,10 @@ async function readBlogCategories(): Promise<BlogCategory[]> {
       console.error('[NearGrow Ads] Blog category store read error:', error);
     }
   }
-  return memoryBlogCategories;
+  return sortBlogCategories(memoryBlogCategories.map((category, index) => ({
+    ...category,
+    displayOrder: category.displayOrder ?? index + 1,
+  })));
 }
 
 async function writeBlogCategories(categories: BlogCategory[]): Promise<void> {
@@ -13853,6 +13916,21 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.get('/api/blog-categories', async (_req: Request, res: Response): Promise<void> => {
+    try {
+      const [categories, posts] = await Promise.all([readBlogCategories(), readBlogPosts()]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        categories: countPublishedBlogPostsByCategory(categories, posts),
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Public blog category query failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Blog category data is temporarily unavailable.' });
+    }
+  });
+
   app.get('/api/blogs', async (_req: Request, res: Response): Promise<void> => {
     try {
       const posts = await readBlogPosts();
@@ -14525,10 +14603,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     try {
       const [categories, posts] = await Promise.all([readBlogCategories(), readBlogPosts()]);
       res.json({
-        categories: categories.map((category) => ({
-          ...category,
-          articleCount: posts.filter((post) => post.category === category.name).length,
-        })),
+        categories: countPublishedBlogPostsByCategory(categories, posts),
       });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog category query error:', err);
@@ -14544,14 +14619,19 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       return;
     }
     try {
-      const categories = await readBlogCategories();
+      const [categories, posts] = await Promise.all([readBlogCategories(), readBlogPosts()]);
       if (categories.some((item) => item.slug === category.slug || item.name.toLowerCase() === category.name.toLowerCase())) {
         res.status(409).json({ message: 'A category with that name or slug already exists.' });
         return;
       }
-      const updatedCategories = [...categories, category].sort((a, b) => a.name.localeCompare(b.name));
+      const nextOrder = Math.min(999, Math.max(0, ...categories.map((item) => item.displayOrder ?? 0)) + 1);
+      const storedCategory = { ...category, displayOrder: category.displayOrder ?? nextOrder };
+      const updatedCategories = sortBlogCategories([...categories, storedCategory]);
       await writeBlogCategories(updatedCategories);
-      res.status(201).json({ category: { ...category, articleCount: 0 }, categories: updatedCategories });
+      res.status(201).json({
+        category: { ...storedCategory, articleCount: 0 },
+        categories: countPublishedBlogPostsByCategory(updatedCategories, posts),
+      });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog category create error:', err);
       res.status(503).json({ message: 'The category could not be saved.' });
@@ -14585,10 +14665,16 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         }
         return affected;
       });
-      const updatedCategories = categories.map((item) => item.slug === existing.slug ? category : item)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const updatedCategory = { ...category, displayOrder: category.displayOrder ?? existing.displayOrder };
+      const updatedCategories = sortBlogCategories(categories.map((item) =>
+        item.slug === existing.slug ? updatedCategory : item,
+      ));
       await writeBlogCategories(updatedCategories);
-      res.json({ category: { ...category, articleCount: affectedPosts.length }, categories: updatedCategories });
+      const updatedPosts = await readBlogPosts();
+      res.json({
+        category: { ...updatedCategory, articleCount: affectedPosts.filter((post) => post.status === 'published').length },
+        categories: countPublishedBlogPostsByCategory(updatedCategories, updatedPosts),
+      });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog category update error:', err);
       res.status(503).json({ message: 'The category could not be updated.' });
@@ -14612,10 +14698,132 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       }
       const updatedCategories = categories.filter((item) => item.slug !== existing.slug);
       await writeBlogCategories(updatedCategories);
-      res.json({ categories: updatedCategories });
+      res.json({ categories: countPublishedBlogPostsByCategory(updatedCategories, posts) });
     } catch (err) {
       console.error('[NearGrow Ads] Admin blog category delete error:', err);
       res.status(503).json({ message: 'The category could not be deleted.' });
+    }
+  });
+
+  app.post('/api/admin/blog-category-assignments', async (req: Request, res: Response): Promise<void> => {
+    if (!requireAdmin(req, res)) return;
+    const expectedCategories = parseBlogCategoryList(req.body?.expectedCategories);
+    const nextCategories = parseBlogCategoryList(req.body?.nextCategories);
+    const assignments = parseBlogCategoryAssignments(req.body?.assignments);
+    const expectedRevision = req.get('If-Match');
+    if (!expectedCategories || !nextCategories || !assignments) {
+      res.status(400).json({ message: 'Provide unique category snapshots and explicit article category assignments.' });
+      return;
+    }
+    if (!expectedRevision) {
+      res.status(428).json({ message: 'Reload the CMS records before applying category assignments.' });
+      return;
+    }
+
+    try {
+      await withBlogMutation(async () => {
+        const [categories, posts] = await Promise.all([readBlogCategories(), readBlogPosts()]);
+        if (expectedRevision !== contentRevision(posts)) {
+          res.status(409).json({ message: 'Blog records changed since verification. Reload and review the migration plan.' });
+          return;
+        }
+        if (serializeBlogCategorySnapshot(expectedCategories) !== serializeBlogCategorySnapshot(categories)) {
+          res.status(409).json({ message: 'Blog categories changed since verification. Reload and review the migration plan.' });
+          return;
+        }
+
+        const currentArticles = posts.map((post) => ({
+          id: post.id || stableBlogId(post.slug),
+          slug: post.slug,
+          title: post.title,
+          category: post.category,
+          status: post.status,
+        }));
+        const updatedArticleChecks = applyBlogCategoryAssignments(currentArticles, assignments);
+        if (!updatedArticleChecks) {
+          res.status(409).json({ message: 'An article ID, slug, status, or category changed since verification.' });
+          return;
+        }
+
+        const nextPosts = posts.map((post) => {
+          const articleId = post.id || stableBlogId(post.slug);
+          const assignment = assignments.find((item) => item.articleId === articleId);
+          return assignment ? { ...post, category: assignment.after } : post;
+        });
+        const nextNames = new Set(nextCategories.map((category) => category.name));
+        if (categories.some((category) => !nextNames.has(category.name) &&
+          nextPosts.some((post) => post.category === category.name))) {
+          res.status(409).json({ message: 'A category still referenced by an article cannot be removed or renamed.' });
+          return;
+        }
+
+        const nextRevision = contentRevision(nextPosts);
+        let writeFailed = false;
+        try {
+          await writeBlogCategories(nextCategories);
+          await writeBlogPosts(nextPosts);
+        } catch (error) {
+          writeFailed = true;
+          console.error('[NearGrow Ads] Blog category assignment write failed:', error);
+        }
+
+        if (writeFailed) {
+          try {
+            const [categoriesAfterFailure, postsAfterFailure] = await Promise.all([
+              readBlogCategories(),
+              readBlogPosts(),
+            ]);
+            const categoryWriteCompleted =
+              serializeBlogCategorySnapshot(categoriesAfterFailure) === serializeBlogCategorySnapshot(nextCategories);
+            const postWriteCompleted = contentRevision(postsAfterFailure) === nextRevision;
+            if (!categoryWriteCompleted || !postWriteCompleted) {
+              const categoriesUnchanged =
+                serializeBlogCategorySnapshot(categoriesAfterFailure) === serializeBlogCategorySnapshot(categories);
+              const postsUnchanged = contentRevision(postsAfterFailure) === expectedRevision;
+              if (categoryWriteCompleted && postsUnchanged) {
+                await writeBlogCategories(categories);
+                res.status(503).json({ message: 'Article assignment failed; the category list was restored to its verified state.' });
+                return;
+              }
+              if (categoriesUnchanged && postsUnchanged) {
+                res.status(503).json({ message: 'No CMS changes were applied; the write failed before either document changed.' });
+                return;
+              }
+              res.status(503).json({
+                message: 'The CMS documents are in an unexpected state; automatic rollback was not safe. Review before retrying.',
+              });
+              return;
+            }
+          } catch (recoveryError) {
+            console.error('[NearGrow Ads] Blog category assignment recovery failed:', recoveryError);
+            res.status(503).json({
+              message: 'The migration write did not finish cleanly. The CMS state was checked; manual review is required before retrying.',
+            });
+            return;
+          }
+        }
+
+        const revision = nextRevision;
+        res.setHeader('ETag', revision);
+        res.json({
+          success: true,
+          revision,
+          assignments,
+          categories: countPublishedBlogPostsByCategory(nextCategories, nextPosts),
+          rollback: {
+            expectedCategories: nextCategories,
+            nextCategories: categories,
+            assignments: assignments.map((item) => ({
+              ...item,
+              before: item.after,
+              after: item.before,
+            })),
+          },
+        });
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Blog category assignment failed:', error);
+      if (!res.headersSent) res.status(503).json({ message: 'Blog category assignments could not be saved.' });
     }
   });
 

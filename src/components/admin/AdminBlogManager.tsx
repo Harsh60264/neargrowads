@@ -24,6 +24,8 @@ import { uploadAdminMedia } from './uploadAdminMedia';
 import { formatBlogViewCount, validBlogViewCount, type BlogAnalyticsSummary, type BlogArticleAnalytics, type BlogArticleViewCount } from '../../data/blogAnalytics';
 import { DEFAULT_PUBLIC_WEBSITE_THEMES, publicWebsiteThemeCssVariables } from '../../data/publicWebsiteTheme';
 import {
+  buildBlogCategoryFilterOptions,
+  filterBlogPostsByCategory,
   publicationDateInputValue,
   reconcileFeaturedBlogPosts,
   sortBlogPostsByPublicationDate,
@@ -198,6 +200,7 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState<'mostViewed' | 'leastViewed' | 'recentlyPublished' | 'recentlyUpdated'>('recentlyUpdated');
   const [analytics, setAnalytics] = useState<BlogAnalyticsSummary | null>(null);
   const [analyticsError, setAnalyticsError] = useState('');
@@ -458,8 +461,14 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
     };
   }, [selectedAnalyticsPost]);
 
+  const availableCategoryNames = useMemo(
+    () => buildBlogCategoryFilterOptions(categories, posts).map((category) => category.name),
+    [categories, posts],
+  );
+
   const filteredPosts = useMemo(() => {
-    const matches = posts.filter((item) =>
+    const categoryPosts = categoryFilter === 'all' ? posts : filterBlogPostsByCategory(posts, categoryFilter);
+    const matches = categoryPosts.filter((item) =>
       (filter === 'all' || item.status === filter) &&
       (!query.trim() || [item.title, item.category, item.author.name, item.excerpt]
         .some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))));
@@ -476,7 +485,7 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
       if (leftTimestamp !== rightTimestamp) return rightTimestamp > leftTimestamp ? 1 : -1;
       return left.slug.localeCompare(right.slug);
     });
-  }, [posts, filter, query, sortOrder, analytics]);
+  }, [posts, filter, categoryFilter, query, sortOrder, analytics]);
 
   const analyticsByArticleId = useMemo(
     () => new Map(analytics?.articles.map((item) => [item.articleId, item]) || []),
@@ -1909,6 +1918,13 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                     </button>
                   ))}
                 </div>
+                <label className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 text-xs ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#DFE6DF] bg-[#FAFBF9]'}`}>
+                  <span className={`shrink-0 ${muted}`}>Category</span>
+                  <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} aria-label="Filter blog articles by category" className={`min-w-0 max-w-56 bg-transparent outline-none ${text}`}>
+                    <option value="all">All categories</option>
+                    {availableCategoryNames.map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                </label>
                 <label className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 text-xs ${dark ? 'border-[#304135] bg-[#131D16]' : 'border-[#DFE6DF] bg-[#FAFBF9]'}`}>
                   <span className={`shrink-0 ${muted}`}>Sort</span>
                   <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)} aria-label="Sort blog articles" className={`min-w-0 bg-transparent outline-none ${text}`}>

@@ -5,8 +5,10 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock, User } from '
 import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { publicText } from '../../data/publicCopy';
+import type { BlogCategory } from '../../data/blogCategories';
 import {
   blogHasBeenUpdatedSincePublication,
+  buildBlogCategoryFilterOptions,
   filterBlogPostsByCategory,
   selectFeaturedBlogPost,
   sortBlogPostsByPublicationDate,
@@ -15,6 +17,7 @@ import {
 interface BlogIndexPageProps {
   onNavigate: (path: string) => void;
   posts: BlogPost[];
+  categories?: readonly BlogCategory[];
   siteContent?: SiteContent;
   theme: PublicImageTheme;
 }
@@ -44,7 +47,7 @@ function ArticleMeta({ post, compact = false }: { post: BlogPost; compact?: bool
   );
 }
 
-export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CONTENT, theme }: BlogIndexPageProps) => {
+export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategories = [], siteContent = DEFAULT_SITE_CONTENT, theme }: BlogIndexPageProps) => {
   const text = (key: string) => publicText(siteContent.copy, key);
   const [activeCategory, setActiveCategory] = useState('All insights');
   const [currentPage, setCurrentPage] = useState(1);
@@ -56,9 +59,13 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
     () => selectFeaturedBlogPost(publishedPosts),
     [publishedPosts],
   );
+  const categoryOptions = useMemo(
+    () => buildBlogCategoryFilterOptions(configuredCategories, publishedPosts),
+    [configuredCategories, publishedPosts],
+  );
   const categories = useMemo(
-    () => ['All insights', ...new Set(publishedPosts.map((post) => post.category.trim()).filter(Boolean))],
-    [publishedPosts],
+    () => ['All insights', ...categoryOptions.map((category) => category.name)],
+    [categoryOptions],
   );
   const filteredPosts = useMemo(
     () => activeCategory === 'All insights'
@@ -68,11 +75,11 @@ export const BlogIndexPage = ({ onNavigate, posts, siteContent = DEFAULT_SITE_CO
   );
   const visibleArticleCount = filteredPosts.length + (activeCategory === 'All insights' && featured ? 1 : 0);
   const categoryCounts = useMemo(
-    () => new Map<string, number>(categories.map((category) => [
-      category,
-      category === 'All insights' ? publishedPosts.length : filterBlogPostsByCategory(publishedPosts, category).length,
-    ])),
-    [categories, publishedPosts],
+    () => new Map<string, number>([
+      ['All insights', publishedPosts.length],
+      ...categoryOptions.map((category) => [category.name, category.articleCount] as [string, number]),
+    ]),
+    [categoryOptions, publishedPosts.length],
   );
   const pageCount = Math.ceil(filteredPosts.length / ARTICLES_PER_PAGE);
   const pagePosts = useMemo(

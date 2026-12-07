@@ -30,7 +30,8 @@ import { SERVICES } from './data/servicesData';
 import type { WebsiteService } from './data/websiteServices';
 import type { WebsiteServiceCategory } from './data/servicePortfolio';
 import { BLOG_POSTS, type BlogPost } from './data/blogData';
-import { fetchBlogPosts } from './data/blogApi';
+import { fetchBlogPosts, fetchPublicBlogCategories } from './data/blogApi';
+import type { BlogCategory } from './data/blogCategories';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from './data/siteContent';
 import { publicMedia } from './data/publicMedia';
 import { resolveCanonicalPageOrigin } from './data/siteCanonical';
@@ -125,6 +126,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const focusAfterTransitionRef = useRef(false);
   const pendingNavigationHashRef = useRef('');
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>(initialData?.blogPosts ?? BLOG_POSTS);
+  const [blogCategories, setBlogCategories] = useState<BlogCategory[]>([]);
   const [websiteServices, setWebsiteServices] = useState<WebsiteService[] | undefined>(initialData?.websiteServices);
   const [serviceCategories, setServiceCategories] = useState<WebsiteServiceCategory[] | undefined>(initialData?.serviceCategories);
   const [serviceDirectoryLoading, setServiceDirectoryLoading] = useState(
@@ -246,6 +248,19 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (currentPath !== '/blog') return;
+    let active = true;
+    void fetchPublicBlogCategories()
+      .then((categories) => {
+        if (active) setBlogCategories(categories);
+      })
+      .catch((error: unknown) => {
+        console.error('[NearGrow Ads] Public blog categories could not be loaded.', error);
+      });
+    return () => { active = false; };
+  }, [currentPath]);
 
   useEffect(() => {
     if (!isCmsPreview) return;
@@ -660,7 +675,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       return <WorkPage onNavigate={navigate} siteContent={siteContent} theme={theme} initialCaseStudies={initialData?.caseStudies} />;
     }
     if (currentPath === '/blog') {
-      return <BlogIndexPage onNavigate={navigate} posts={blogPosts} siteContent={siteContent} theme={theme} />;
+      return <BlogIndexPage onNavigate={navigate} posts={blogPosts} categories={blogCategories} siteContent={siteContent} theme={theme} />;
     }
     if (currentPath === '/contact') {
       return <ContactPage onNavigate={navigate} siteContent={siteContent} />;

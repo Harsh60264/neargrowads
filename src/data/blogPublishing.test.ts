@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { BlogPost } from './blogData';
 import {
   blogHasBeenUpdatedSincePublication,
+  buildBlogCategoryFilterOptions,
+  countPublishedBlogPostsByCategory,
   filterBlogPostsByCategory,
   preserveBlogPublicationDate,
   publicationDateInputValue,
@@ -106,6 +108,37 @@ test('filters category names without case or surrounding-space mismatches', () =
   ];
 
   assert.deepEqual(filterBlogPostsByCategory(posts, 'google maps').map((post) => post.slug), ['one']);
+});
+
+test('builds filters for empty CMS categories and counts matching articles case-insensitively', () => {
+  const options = buildBlogCategoryFilterOptions(
+    [{ name: 'Empty category' }, { name: 'Google Ads' }, { name: 'google ads' }],
+    [
+      { category: 'Google Ads' },
+      { category: 'Legacy category' },
+      { category: ' google ads ' },
+    ],
+  );
+  assert.deepEqual(options, [
+    { name: 'Empty category', articleCount: 0 },
+    { name: 'Google Ads', articleCount: 2 },
+    { name: 'Legacy category', articleCount: 1 },
+  ]);
+});
+
+test('category counts include only published articles while retaining empty categories', () => {
+  const counts = countPublishedBlogPostsByCategory(
+    [{ name: 'Google Ads', slug: 'google-ads' }, { name: 'Unused', slug: 'unused' }],
+    [
+      { category: 'Google Ads', status: 'published' },
+      { category: 'google ads', status: 'draft' },
+      { category: 'Google Ads', status: 'published' },
+    ],
+  );
+  assert.deepEqual(counts, [
+    { name: 'Google Ads', slug: 'google-ads', articleCount: 2 },
+    { name: 'Unused', slug: 'unused', articleCount: 0 },
+  ]);
 });
 
 test('publication date edits use calendar dates and ordinary edits keep the stored publication date', () => {

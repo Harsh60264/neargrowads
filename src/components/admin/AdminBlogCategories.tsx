@@ -52,6 +52,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
+  const [displayOrder, setDisplayOrder] = useState('');
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [manualSlug, setManualSlug] = useState(false);
   const [query, setQuery] = useState('');
@@ -90,6 +91,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
     setName('');
     setSlug('');
     setDescription('');
+    setDisplayOrder('');
     setEditingSlug(null);
     setManualSlug(false);
   };
@@ -98,6 +100,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
     setName(category.name);
     setSlug(category.slug);
     setDescription(category.description);
+    setDisplayOrder(String(category.displayOrder ?? 1));
     setEditingSlug(category.slug);
     setManualSlug(true);
     setNotice('');
@@ -110,7 +113,13 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
     setSaving(true);
     setError('');
     setNotice('');
-    const category = { name: name.trim(), slug: slugify(slug), description: description.trim() };
+    const nextDisplayOrder = Math.min(999, Math.max(0, ...categories.map((item) => item.displayOrder ?? 0)) + 1);
+    const category = {
+      name: name.trim(),
+      slug: slugify(slug),
+      description: description.trim(),
+      displayOrder: Number(displayOrder || nextDisplayOrder),
+    };
     try {
       const response = await fetch(
         editingSlug ? `/api/admin/blog-categories/${encodeURIComponent(editingSlug)}` : '/api/admin/blog-categories',
@@ -208,7 +217,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
           <div className={`mx-auto max-w-[1500px] ${embedded ? '' : 'px-4 py-6 sm:px-6 lg:px-7'}`}>
             <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#304135] bg-[#19241D] px-5 py-5 sm:px-6">
               <div>
-                <h1 className="text-2xl font-extrabold tracking-tight">Blog Categories <span className="ml-2 inline-flex rounded-full border border-[#244333] bg-[#14281F] px-2.5 py-1 align-middle text-[9px] font-bold uppercase tracking-wide text-[#74C65C]">{categories.length} taxonomies active</span></h1>
+                <h1 className="text-2xl font-extrabold tracking-tight">Blog Categories <span className="ml-2 inline-flex rounded-full border border-[#244333] bg-[#14281F] px-2.5 py-1 align-middle text-[9px] font-bold uppercase tracking-wide text-[#74C65C]">{categories.length} categories</span></h1>
                 <p className="mt-1 text-xs text-[#8DA0B9]">Manage article classifications, SEO topic clusters, and content taxonomies.</p>
               </div>
               {canCreateBlog && <button type="button" onClick={() => onNavigate('/admin/blog/new')} className="admin-category-primary inline-flex h-10 items-center gap-2 rounded-xl bg-[#286D3B] px-4 text-xs font-bold text-white transition hover:bg-[#205C31]"><Plus className="h-4 w-4" /> Write New Post</button>}
@@ -220,7 +229,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
             <div className="mt-5 grid gap-4 md:grid-cols-3">
               <Stat icon={Tag} label="Total categories" value={categories.length.toString()} detail="Active content groupings" color="green" />
               <Stat icon={Globe} label="SEO URL slugs" value={categories.length ? `${Math.round(categories.filter((category) => Boolean(category.slug)).length / categories.length * 100)}%` : '0%'} detail="Clean canonical paths" color="amber" />
-              <Stat icon={ShieldCheck} label="System sync" value={loading ? 'Syncing' : error ? 'Needs attention' : 'Healthy'} detail={loading ? 'Loading category list' : error ? 'API connection needs review' : 'Relational integrity active'} color="blue" />
+              <Stat icon={ShieldCheck} label="System sync" value={loading ? 'Syncing' : error ? 'Needs attention' : 'Healthy'} detail={loading ? 'Loading category list' : error ? 'API connection needs review' : 'CMS document sync active'} color="blue" />
             </div>
 
             <div className={`mt-5 grid items-start gap-4 ${canCreate || canEdit ? 'xl:grid-cols-[305px_minmax(0,1fr)]' : 'xl:grid-cols-1'}`}>
@@ -240,6 +249,10 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
                 <label className="mb-4 block">
                   <span className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-[#8294AD]">Slug *</span>
                   <input required disabled={editingSlug ? !canEdit : !canCreate} maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setManualSlug(true); setSlug(slugify(event.target.value)); }} placeholder="e.g. local-seo" className="w-full rounded-xl border border-[#304135] bg-[#131D16] px-3 py-3 text-xs text-white outline-none placeholder:text-[#718077] focus:border-[#55A66A] focus:ring-2 focus:ring-[#3EA259]/20" />
+                </label>
+                <label className="mb-4 block">
+                  <span className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-[#8294AD]">Display order</span>
+                  <input type="number" min={1} max={999} step={1} disabled={editingSlug ? !canEdit : !canCreate} value={displayOrder} onChange={(event) => setDisplayOrder(event.target.value)} placeholder={String(Math.min(999, Math.max(0, ...categories.map((item) => item.displayOrder ?? 0)) + 1))} className="w-full rounded-xl border border-[#304135] bg-[#131D16] px-3 py-3 text-xs text-white outline-none placeholder:text-[#718077] focus:border-[#55A66A] focus:ring-2 focus:ring-[#3EA259]/20" />
                 </label>
                 <label className="mb-4 block">
                   <span className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-[#8294AD]">Description (optional)</span>
@@ -270,7 +283,7 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[620px] text-left">
                       <thead className="border-b border-[#304135] bg-[#111C16] text-[9px] font-bold uppercase tracking-[0.12em] text-[#A9B8AD]">
-                        <tr><th className="px-4 py-3.5 sm:px-5">Category name</th><th className="px-3 py-3.5">Slug</th><th className="px-3 py-3.5 text-right">Actions</th></tr>
+                        <tr><th className="px-4 py-3.5 sm:px-5">Category name</th><th className="px-3 py-3.5">Display order</th><th className="px-3 py-3.5">Slug</th><th className="px-3 py-3.5 text-right">Actions</th></tr>
                       </thead>
                       <tbody className="divide-y divide-[#304135]">
                         {filteredCategories.map((category) => (
@@ -279,7 +292,8 @@ export function AdminBlogCategories({ onNavigate, embedded = false, canCreate = 
                               <p className="text-xs font-bold text-[#ECF3EE]">{category.name}</p>
                               <p className="mt-1 line-clamp-1 text-[9px] leading-4 text-[#A9B8AD]">{category.description || 'No category description.'}</p>
                             </td>
-                            <td className="px-3 py-3.5"><span className="admin-category-slug rounded-md border border-[#304135] bg-[#202D24] px-2 py-1 text-[9px] text-[#B8C7BC]">{category.slug}</span>{category.articleCount > 0 && <span className="ml-2 whitespace-nowrap text-[9px] text-[#A9B8AD]">{category.articleCount} posts</span>}</td>
+                            <td className="px-3 py-3.5 text-xs text-[#B8C7BC]">{category.displayOrder ?? '—'}</td>
+                            <td className="px-3 py-3.5"><span className="admin-category-slug rounded-md border border-[#304135] bg-[#202D24] px-2 py-1 text-[9px] text-[#B8C7BC]">{category.slug}</span><span className="ml-2 whitespace-nowrap text-[9px] text-[#A9B8AD]">{category.articleCount} published</span></td>
                             <td className="px-3 py-3.5">
                               <div className="flex justify-end gap-1.5">
                                 {canEdit && <button type="button" onClick={() => editCategory(category)} title={`Edit ${category.name}`} className="grid h-8 w-8 place-items-center rounded-lg border border-[#304135] bg-[#131D16] text-[#B8C7BC] transition hover:border-[#55A66A]/50 hover:text-[#84D095]"><Settings className="h-3.5 w-3.5" /></button>}
