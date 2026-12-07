@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CircleHelp, Clock3, Eye, LoaderCircle, RefreshCw, Search, ShieldAlert, Sparkles } from 'lucide-react';
 import type { ManagedBlogPost } from '../../data/blogApi';
-import { BLOG_SEO_ANALYZER_VERSION, blogSeoGrade, blogSeoNeedsAttention, type BlogSeoAnalysis, type BlogSeoCheckStatus } from '../../data/blogSeoHealth';
+import { analyzeBlogFocusKeywordPlacement, BLOG_SEO_ANALYZER_VERSION, blogSeoGrade, blogSeoNeedsAttention, type BlogSeoAnalysis, type BlogSeoCheckStatus } from '../../data/blogSeoHealth';
 import { resolveBlogImage } from '../../data/blogData';
+import { resolveRelatedServiceSlug } from '../blog/blogPostPresentation';
 
 type SeoAnalysisRecord = BlogSeoAnalysis & {
   stale: boolean;
@@ -216,7 +217,7 @@ export function AdminBlogSeoHealth({ posts, canEdit, onEdit }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="blog-seo-health-title" className="font-bold text-[#ECF3EE]">SEO Health</h2>
-          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#A9B8AD]">Internal SEO checklist score, not a Google ranking score. Each check has a fixed weight totaling 100; warnings earn half credit, critical issues earn none, and unchecked or inapplicable checks are excluded. Partial scans are provisional. Google indexing status is not checked.</p>
+          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-[#A9B8AD]">Internal SEO checklist score, not a Google ranking score. Each check has a fixed weight totaling 100; warnings earn half credit, critical issues earn none, and unchecked or inapplicable checks are excluded. Partial scans are provisional. Keyword placement is an unscored editorial aid; no density target is used. Google indexing status is not checked.</p>
         </div>
         <label className="inline-flex items-center gap-2 text-xs text-[#B8C7BC]">
           <input type="checkbox" checked={includeDrafts} onChange={(event) => { setIncludeDrafts(event.target.checked); setSelected([]); }} />
@@ -290,13 +291,31 @@ export function AdminBlogSeoHealth({ posts, canEdit, onEdit }: Props) {
                 const scanFailed = failedSlugs.includes(post.slug);
                 const mainFinding = currentAnalysisRecord?.findings.find((finding) => finding.severity === 'critical') || currentAnalysisRecord?.findings[0];
                 const thumbnail = resolveBlogImage(post.featuredImage, post.featuredImageAltText || '', post.featuredImageVariants, 'dark').image.url;
+                const keywordPlacement = analyzeBlogFocusKeywordPlacement({
+                  ...post,
+                  relatedServiceSlug: resolveRelatedServiceSlug(post),
+                });
+                const placementLabel = (label: string, present: boolean) => `${label} ${present ? '✓' : '—'}`;
                 return (
                   <tr key={post.id || post.slug} className="align-top text-xs text-[#ECF3EE]">
                     {canEdit && <td className="px-3 py-3"><input type="checkbox" aria-label={`Select ${post.title}`} checked={selected.includes(post.slug)} onChange={(event) => setSelected((current) => event.target.checked ? [...new Set([...current, post.slug])] : current.filter((slug) => slug !== post.slug))} /></td>}
                     <td className="max-w-[280px] px-3 py-3">
                       <div className="flex gap-2.5">
                         {thumbnail ? <img src={thumbnail} alt="" className="h-11 w-14 shrink-0 rounded-lg object-cover" /> : <span className="grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-[#26372B]"><Sparkles className="h-4 w-4 text-[#83A889]" /></span>}
-                        <div className="min-w-0"><p className="truncate font-semibold">{post.title}</p><span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] ${post.status === 'published' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{post.status === 'published' ? 'Published' : 'Draft'}</span></div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold">{post.title}</p>
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] ${post.status === 'published' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{post.status === 'published' ? 'Published' : 'Draft'}</span>
+                          <p className="mt-2 break-words text-[10px] text-[#A9B8AD]">Primary focus: {keywordPlacement.primaryKeyword || 'not set'}</p>
+                          {keywordPlacement.secondaryKeywords.length > 0 && <p className="mt-1 line-clamp-2 break-words text-[10px] text-[#8F9E92]">Secondary: {keywordPlacement.secondaryKeywords.join(', ')}</p>}
+                          {keywordPlacement.primaryKeyword && <p className="mt-1 text-[9px] text-[#8F9E92]">
+                            {placementLabel('Title', keywordPlacement.inTitle)} · {placementLabel('H1', keywordPlacement.inH1)} · {placementLabel('Opening', keywordPlacement.inIntroduction)} · {placementLabel('Headings', keywordPlacement.inHeadings)}
+                          </p>}
+                          {keywordPlacement.relatedServicePath && <p className="mt-1 break-words text-[9px] text-[#8F9E92]">
+                            {keywordPlacement.hasContextualServiceLink
+                              ? `Contextual service link present: ${keywordPlacement.relatedServicePath}`
+                              : `Internal link opportunity: add a contextual link to ${keywordPlacement.relatedServicePath}`}
+                          </p>}
+                        </div>
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">

@@ -50,6 +50,17 @@ export interface BlogSeoAnalysisContext {
   missingLocalImageSources?: ReadonlySet<string>;
 }
 
+export interface BlogFocusKeywordPlacement {
+  primaryKeyword: string;
+  secondaryKeywords: string[];
+  inTitle: boolean;
+  inH1: boolean;
+  inIntroduction: boolean;
+  inHeadings: boolean;
+  relatedServicePath: string;
+  hasContextualServiceLink: boolean;
+}
+
 const checks = [
   { id: 'title', label: 'Effective page title', weight: 12 },
   { id: 'description', label: 'Effective meta description', weight: 11 },
@@ -82,6 +93,56 @@ function plainText(value: string): string {
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .trim();
+}
+
+export function analyzeBlogFocusKeywordPlacement(post: BlogSeoArticle): BlogFocusKeywordPlacement {
+  const [primaryKeyword = '', ...secondaryKeywords] = (post.focusKeywords || []).map((keyword) => keyword.trim()).filter(Boolean);
+  const containsPrimary = (value: string) => Boolean(primaryKeyword) &&
+    plainText(value).toLowerCase().includes(primaryKeyword.toLowerCase());
+  const introduction = post.contentSections.flatMap((section) => section.paragraphs).find((paragraph) => plainText(paragraph));
+  const headings = post.contentSections.flatMap((section) => {
+    const embeddedHeadings = [...section.paragraphs.flatMap((paragraph) => {
+      const htmlHeadings = [...paragraph.matchAll(/<h[2-4]\b[^>]*>([\s\S]*?)<\/h[2-4]\s*>/gi)].map((match) => match[1]);
+      const markdownHeadings = [...paragraph.matchAll(/^#{2,4}\s+(.+)$/gm)].map((match) => match[1]);
+      return [...htmlHeadings, ...markdownHeadings];
+    })];
+    return [section.heading, ...embeddedHeadings];
+  }).join(' ');
+
+  const serviceValue = post.relatedServiceSlug?.trim() || '';
+  let relatedServicePath = '';
+  try {
+    if (serviceValue.startsWith('/')) relatedServicePath = new URL(serviceValue, 'https://neargrow.invalid').pathname;
+    else if (!/^https?:\/\//i.test(serviceValue) && serviceValue) relatedServicePath = `/services/${serviceValue}`;
+  } catch {
+    relatedServicePath = '';
+  }
+  const hasContextualServiceLink = relatedServicePath
+    ? post.contentSections.some((section) => section.paragraphs.some((paragraph) => {
+      const htmlLinks = [...paragraph.matchAll(/<a\b[^>]*href=["']([^"']+)["']/gi)].map((match) => match[1]);
+      const markdownLinks = [...paragraph.matchAll(/\[[^\]]+\]\(([^)\s]+)(?:\s+[^)]*)?\)/g)].map((match) => match[1]);
+      return [...htmlLinks, ...markdownLinks].some((href) => {
+        try {
+          const url = new URL(href, 'https://neargrow.invalid');
+          return url.origin === 'https://neargrow.invalid' &&
+            url.pathname.replace(/\/+$/, '') === relatedServicePath.replace(/\/+$/, '');
+        } catch {
+          return false;
+        }
+      });
+    }))
+    : false;
+
+  return {
+    primaryKeyword,
+    secondaryKeywords,
+    inTitle: containsPrimary(post.metaTitle || post.title),
+    inH1: containsPrimary(post.title),
+    inIntroduction: containsPrimary(introduction || ''),
+    inHeadings: containsPrimary(headings),
+    relatedServicePath,
+    hasContextualServiceLink,
+  };
 }
 
 function addFinding(

@@ -34,6 +34,7 @@ import {
   sendLocalDropBusinessOrderConfirmation,
 } from './server/localDropBusinessOrders.ts';
 import { validateCustomerLocation, type CustomerLocation } from './src/data/customerLocation';
+import { normalizeBlogFocusKeywordValues } from './src/data/blogFocusKeywords';
 import {
   getGtmNoscriptRedirectLocation,
 } from './src/data/marketingAnalytics';
@@ -399,8 +400,8 @@ interface ServicePackage {
   catalogueBadge: ServiceCatalogueBadge | null;
   quantitySupported: boolean;
   status: ServicePackageStatus;
-  createdAt: string;
-  updatedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 type CaseStudyStatus = 'draft' | 'published' | 'archived';
@@ -2315,8 +2316,10 @@ function validateBlogPost(value: unknown): ManagedBlogPost | undefined {
   const authorImageVariants = validateBlogImageVariants(author.imageVariants);
   if (author.imageVariants !== undefined && !authorImageVariants) return undefined;
   if (post.socialImage !== undefined && !blogImageUrl(post.socialImage)) return undefined;
-  if (post.focusKeywords !== undefined && (!Array.isArray(post.focusKeywords) || post.focusKeywords.length > 30 ||
-    post.focusKeywords.some((keyword) => typeof keyword !== 'string' || keyword.length > 80))) return undefined;
+  const focusKeywords = post.focusKeywords === undefined
+    ? { ok: true as const, keywords: [] }
+    : normalizeBlogFocusKeywordValues(post.focusKeywords);
+  if (!focusKeywords.ok) return undefined;
   if (post.faqs !== undefined && (!Array.isArray(post.faqs) || post.faqs.length > 30 ||
     post.faqs.some((faq) => !faq || typeof faq.question !== 'string' || !faq.question.trim() || faq.question.length > 240 ||
       typeof faq.answer !== 'string' || !faq.answer.trim() || faq.answer.length > 3000))) return undefined;
@@ -2354,7 +2357,7 @@ function validateBlogPost(value: unknown): ManagedBlogPost | undefined {
     relatedServiceSlug: typeof post.relatedServiceSlug === 'string' ? post.relatedServiceSlug.trim().slice(0, 500) : '',
     metaDescription: typeof post.metaDescription === 'string' ? post.metaDescription.slice(0, 180) : '',
     metaTitle: typeof post.metaTitle === 'string' ? post.metaTitle.trim().slice(0, 160) : '',
-    focusKeywords: Array.isArray(post.focusKeywords) ? post.focusKeywords.map((keyword) => keyword.trim()).filter(Boolean) : [],
+    focusKeywords: focusKeywords.keywords,
     socialTitle: typeof post.socialTitle === 'string' ? post.socialTitle.trim().slice(0, 160) : '',
     socialImage: post.socialImage || '',
     ...(socialImageVariants ? { socialImageVariants } : {}),
@@ -2380,6 +2383,17 @@ function validateBlogPost(value: unknown): ManagedBlogPost | undefined {
     ...(featuredImageVariants ? { featuredImageVariants } : {}),
     updatedAt: new Date().toISOString(),
   } as ManagedBlogPost;
+}
+
+function invalidBlogPostMessage(value: unknown): string {
+  if (value && typeof value === 'object' && 'focusKeywords' in value) {
+    const rawKeywords = (value as { focusKeywords?: unknown }).focusKeywords;
+    if (rawKeywords !== undefined) {
+      const result = normalizeBlogFocusKeywordValues(rawKeywords);
+      if (!result.ok) return result.error;
+    }
+  }
+  return 'Check the article title, slug, category and content sections.';
 }
 
 // ---------- Leadership & Team (About page) ----------
@@ -14862,7 +14876,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.post('/api/admin/blogs', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     const post = validateBlogPost(req.body);
-    if (!post) { res.status(400).json({ message: 'Check the article title, slug, category and content sections.' }); return; }
+    if (!post) { res.status(400).json({ message: invalidBlogPostMessage(req.body) }); return; }
     try {
       await withBlogMutation(async () => {
         const posts = await readBlogPosts();
@@ -14895,7 +14909,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.put('/api/admin/blogs/:slug', async (req: Request, res: Response): Promise<void> => {
     if (!requireAdmin(req, res)) return;
     const post = validateBlogPost(req.body);
-    if (!post) { res.status(400).json({ message: 'Check the article title, slug, category and content sections.' }); return; }
+    if (!post) { res.status(400).json({ message: invalidBlogPostMessage(req.body) }); return; }
     try {
       await withBlogMutation(async () => {
         const posts = await readBlogPosts();

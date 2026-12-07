@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { BLOG_POSTS, blogAuthorDisplayName, resolveBlogImage, type BlogPost } from '../../data/blogData';
+import { parseBlogFocusKeywordInputs } from '../../data/blogFocusKeywords';
 import { SERVICES } from '../../data/servicesData';
 import { BLOG_CATEGORIES } from '../../data/blogCategories';
 import type { BlogCategory } from '../../data/blogCategories';
@@ -186,6 +187,9 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
   const blogRevisionRef = useRef('');
   const [categories, setCategories] = useState<BlogCategory[]>(BLOG_CATEGORIES);
   const [post, setPost] = useState<BlogRecord>(emptyPost);
+  const [primaryKeywordInput, setPrimaryKeywordInput] = useState('');
+  const [secondaryKeywordInput, setSecondaryKeywordInput] = useState('');
+  const [keywordError, setKeywordError] = useState('');
   const [originalSlug, setOriginalSlug] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -362,6 +366,13 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
   }, [mode]);
 
   useEffect(() => {
+    const [primary = '', ...secondary] = post.focusKeywords || [];
+    setPrimaryKeywordInput(primary);
+    setSecondaryKeywordInput(secondary.join(', '));
+    setKeywordError('');
+  }, [post.slug, post.focusKeywords]);
+
+  useEffect(() => {
     if (!canViewCategories) return;
     let alive = true;
     fetch('/api/admin/blog-categories', { credentials: 'same-origin' })
@@ -527,6 +538,17 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
 
   const setField = <K extends keyof BlogRecord>(key: K, value: BlogRecord[K]) => {
     setPost((current) => ({ ...current, [key]: value, updatedAt: new Date().toISOString() }));
+  };
+
+  const commitFocusKeywordInputs = (): boolean => {
+    const result = parseBlogFocusKeywordInputs(primaryKeywordInput, secondaryKeywordInput);
+    if (!result.ok) {
+      setKeywordError(result.error);
+      return false;
+    }
+    setKeywordError('');
+    setField('focusKeywords', result.keywords);
+    return true;
   };
 
   const toggleFeaturedPost = async (item: BlogRecord) => {
@@ -1037,6 +1059,13 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const focusKeywords = parseBlogFocusKeywordInputs(primaryKeywordInput, secondaryKeywordInput);
+    if (!focusKeywords.ok) {
+      setKeywordError(focusKeywords.error);
+      setError(focusKeywords.error);
+      return;
+    }
+    setKeywordError('');
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const publish = submitter instanceof HTMLButtonElement
       ? submitter.name === 'publish'
@@ -1044,7 +1073,12 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
     setSaving(true);
     setError('');
     setNotice('');
-    const payload: BlogRecord = { ...post, status: publish ? 'published' : 'draft', readTime: readTime(post) };
+    const payload: BlogRecord = {
+      ...post,
+      focusKeywords: focusKeywords.keywords,
+      status: publish ? 'published' : 'draft',
+      readTime: readTime(post),
+    };
     const existing = originalSlug !== null;
     try {
       const response = await fetch(`/api/admin/blogs${existing ? `/${encodeURIComponent(originalSlug)}` : ''}`, {
@@ -1519,9 +1553,35 @@ export function AdminBlogManager({ mode, onBack, onNavigate, canCreate = true, c
                       <textarea id="seo-description" maxLength={180} rows={3} value={post.metaDescription} onChange={(event) => setField('metaDescription', event.target.value)} placeholder="Write a compelling search result description…" className={`${field} resize-y`} />
                     </label>
                     <label className="mt-4 block">
-                      <span className={fieldLabel}>Focus keywords <span className="font-normal">(comma separated)</span></span>
-                      <input value={(post.focusKeywords || []).join(', ')} onChange={(event) => setField('focusKeywords', event.target.value.split(',').map((keyword) => keyword.trim()).filter(Boolean).slice(0, 30))} placeholder="local SEO, digital growth, Google Ads" className={field} />
+                      <span className={fieldLabel}>Primary focus keyword</span>
+                      <input
+                        id="seo-primary-keyword"
+                        value={primaryKeywordInput}
+                        onChange={(event) => setPrimaryKeywordInput(event.target.value)}
+                        onBlur={commitFocusKeywordInputs}
+                        aria-invalid={Boolean(keywordError)}
+                        aria-describedby="seo-keyword-help"
+                        placeholder="Google Business Profile optimization"
+                        className={field}
+                      />
                     </label>
+                    <label className="mt-4 block">
+                      <span className={fieldLabel}>Secondary focus keywords <span className="font-normal">(comma separated)</span></span>
+                      <textarea
+                        id="seo-secondary-keywords"
+                        rows={3}
+                        value={secondaryKeywordInput}
+                        onChange={(event) => setSecondaryKeywordInput(event.target.value)}
+                        onBlur={commitFocusKeywordInputs}
+                        aria-invalid={Boolean(keywordError)}
+                        aria-describedby="seo-keyword-help"
+                        placeholder="Google Business Profile management, Google Maps SEO"
+                        className={`${field} resize-y`}
+                      />
+                    </label>
+                    <p id="seo-keyword-help" className={`mt-2 text-[10px] ${keywordError ? 'text-rose-300' : muted}`} role={keywordError ? 'alert' : undefined}>
+                      {keywordError || 'Phrases are trimmed and deduplicated when you leave a field or save. Up to 30 phrases; 80 characters each.'}
+                    </p>
                     <div className={`mt-5 border-t pt-4 ${dark ? 'border-[#304135]' : 'border-[#E8ECE7]'}`}>
                       <h3 id="social-metadata" tabIndex={-1} className={`mb-3 text-sm font-semibold ${text}`}>Open Graph (social media cards)</h3>
                       <label className="block">

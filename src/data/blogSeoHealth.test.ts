@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BlogPost } from './blogData';
-import { analyzeBlogSeo, BLOG_SEO_CHECK_WEIGHTS, blogSeoGrade, blogSeoNeedsAttention } from './blogSeoHealth';
+import { analyzeBlogFocusKeywordPlacement, analyzeBlogSeo, BLOG_SEO_CHECK_WEIGHTS, blogSeoGrade, blogSeoNeedsAttention } from './blogSeoHealth';
 
 function article(overrides: Partial<BlogPost> = {}): BlogPost {
   return {
@@ -159,4 +159,41 @@ test('does not classify missing or stale scan results as confirmed SEO issues', 
   assert.equal(blogSeoNeedsAttention(result, true), false);
   assert.equal(blogSeoNeedsAttention(result), false);
   assert.equal(blogSeoNeedsAttention(analyze(article({ contentSections: [] }))), true);
+});
+
+test('reports focus keyword placement and a contextual service-link opportunity without scoring it', () => {
+  const post = article({
+    metaTitle: 'A practical Google Maps SEO article',
+    title: 'A practical Google Maps SEO article',
+    focusKeywords: ['Google Maps SEO', 'local SEO'],
+    relatedServiceSlug: 'local-seo',
+    contentSections: [{
+      heading: 'Improve Google Maps SEO',
+      paragraphs: ['Start with a useful Google Maps SEO checklist. <h2>More Google Maps SEO guidance</h2>'],
+    }],
+  });
+  const placement = analyzeBlogFocusKeywordPlacement(post);
+  assert.deepEqual(placement, {
+    primaryKeyword: 'Google Maps SEO',
+    secondaryKeywords: ['local SEO'],
+    inTitle: true,
+    inH1: true,
+    inIntroduction: true,
+    inHeadings: true,
+    relatedServicePath: '/services/local-seo',
+    hasContextualServiceLink: false,
+  });
+  assert.equal(analyze(post).score, analyze(article({ ...post, focusKeywords: [] })).score);
+});
+
+test('recognizes an existing contextual internal service link', () => {
+  const post = article({
+    focusKeywords: ['Google Business Profile optimization'],
+    relatedServiceSlug: 'google-business-profile',
+    contentSections: [{
+      heading: 'Local visibility',
+      paragraphs: ['Learn more in our <a href="/services/google-business-profile">Google Business Profile service</a>.'],
+    }],
+  });
+  assert.equal(analyzeBlogFocusKeywordPlacement(post).hasContextualServiceLink, true);
 });

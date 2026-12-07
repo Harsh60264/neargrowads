@@ -27,6 +27,8 @@ The performance and SEO Management releases are deployed from `main`:
 
 The dashboard has Overview, Page SEO, Blog SEO, Sitemap, Redirects, Technical Issues, Search Performance, and Activity sections. Page metadata continues to be managed through Page Content Manager; blog metadata and real article analytics remain in Blog Management. Code-managed fields are labeled, and the dashboard does not present non-persistent editing controls.
 
+Blog focus keywords are stored as a CMS-compatible array of phrases. Blog SEO Health reports primary-keyword presence in the effective title, H1, introduction, and headings as editorial guidance, and separately identifies a contextual service-link opportunity. It does not add keyword density or ranking points to the score. The application does not emit a `meta keywords` tag, and focus keywords do not generate article metadata or headings. Indexing status is only reportable when Search Console evidence is available.
+
 - Sitemap validation is manual, same-origin, no-cookie, limited to 50 URLs, processed in batches of four, and rate-limited to one run every five minutes per tab. It checks HTTP responses and metadata, not Google indexing.
 - Redirects are read-only and compared with `vercel.json`; host-specific rules that cannot be checked from the current origin are explicitly left unverified.
 - At Phase D, Search Console and GA4 were not connected. CSV previews are parsed locally, are not uploaded or saved, and do not establish report authenticity; Phase F live production evidence is recorded below.
