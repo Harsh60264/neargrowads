@@ -375,9 +375,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left Column: Value Proposition */}
-            <div className="lg:col-span-6 space-y-6 py-4 lg:py-10">
+            <div className="home-hero-copy lg:col-span-6 space-y-6 py-4 lg:py-10">
               {/* Global growth positioning */}
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#67D8B7]/25 bg-[#67D8B7]/10 px-3 py-1.5 text-[11px] font-semibold text-white/75">
+              <div className="home-hero-eyebrow inline-flex items-center gap-2 rounded-full border border-[#67D8B7]/25 bg-[#67D8B7]/10 px-3 py-1.5 text-[11px] font-semibold text-white/75">
                 <MapPin className="h-3.5 w-3.5 text-[#67D8B7]" />
                 <span className="text-[#67D8B7] font-bold">{siteContent.hero.eyebrow}</span>
                 <span aria-hidden="true" className="text-white/35">·</span>
@@ -385,7 +385,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* Display Headline */}
-              <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-extrabold tracking-tight text-white leading-[1.04] [text-wrap:balance]">
+              <h1 className="home-hero-headline text-4xl sm:text-5xl lg:text-[3.75rem] font-extrabold tracking-tight text-white leading-[1.04] [text-wrap:balance]">
                 {siteContent.hero.headlineBefore}{' '}
                 <span className="text-[#67D8B7] underline decoration-[#F4B66B] decoration-[3px] underline-offset-[7px]">
                   {siteContent.hero.headlineHighlight}
@@ -393,7 +393,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {siteContent.hero.headlineAfter}
               </h1>
 
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 text-[11px] font-medium text-white/80 shadow-lg backdrop-blur-md">
+              <div className="home-hero-google-trust inline-flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 text-[11px] font-medium text-white/80 shadow-lg backdrop-blur-md">
                 <span className="grid h-6 w-6 place-items-center rounded-lg bg-white text-[#4285F4]" aria-hidden="true">
                   <MapPin className="h-3.5 w-3.5" />
                 </span>
@@ -403,22 +403,22 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* Supporting Copy */}
-              <p className="text-sm sm:text-base text-white/70 leading-relaxed max-w-xl">
+              <p className="home-hero-description text-sm sm:text-base text-white/70 leading-relaxed max-w-xl">
                 {siteContent.hero.description}
               </p>
 
               {/* Action Buttons */}
-              <div className="pt-2 flex flex-wrap items-center gap-4">
+              <div className="home-hero-actions pt-2 flex flex-wrap items-center gap-4">
                 <button
                   onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.hero.primary', '/get-started'), onNavigate)}
-                  className="group px-5 py-3 bg-[#159B80] hover:bg-[#20B395] active:scale-[0.98] text-white font-semibold text-sm rounded-full transition-all shadow-[0_10px_30px_rgba(21,155,128,0.22)] flex items-center gap-2 whitespace-nowrap"
+                  className="home-hero-cta group px-5 py-3 bg-[#159B80] hover:bg-[#20B395] active:scale-[0.98] text-white font-semibold text-sm rounded-full transition-all shadow-[0_10px_30px_rgba(21,155,128,0.22)] flex items-center gap-2 whitespace-nowrap"
                 >
                   <span>{siteContent.hero.primaryCta}</span>
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </button>
                 <button
                   onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.hero.secondary', '/services'), onNavigate)}
-                  className="px-5 py-3 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm rounded-full border border-white/25 transition-all whitespace-nowrap"
+                  className="home-hero-cta px-5 py-3 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm rounded-full border border-white/25 transition-all whitespace-nowrap"
                 >
                   {siteContent.hero.secondaryCta}
                 </button>
@@ -429,14 +429,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                     if (destination.startsWith('/') || destination.startsWith('#')) event.preventDefault();
                     followPublicDestination(destination, onNavigate);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-white/70 transition-colors hover:text-[#91E3C9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
+                  className="home-hero-cta inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-white/70 transition-colors hover:text-[#91E3C9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
                 >
                   {text('home.hero.caseStudiesLink')}
                   <ChevronDown className="h-4 w-4 text-[#67D8B7]" />
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5" aria-label="Trust and transparency">
+              <div className="home-hero-trust-badges flex flex-wrap items-center gap-2.5" aria-label="Trust and transparency">
                 <a
                   href="https://clutch.co/profile/neargrow-ads"
                   target="_blank"
@@ -456,7 +456,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* Pillars kicker */}
-              <div className="pt-5 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-4 text-[11px] text-white/70">
+              <div className="home-hero-pillars pt-5 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-4 text-[11px] text-white/70">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#67D8B7] shrink-0" />
                   <span>{text('home.hero.pillar1')}</span>
