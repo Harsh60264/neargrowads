@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Check, Clock3, ExternalLink, FileSearch, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { DEFAULT_SITE_CONTENT, type ManagedPage, type SiteContent } from '../../data/siteContent';
 import type { ManagedBlogPost } from '../../data/blogApi';
@@ -8,6 +8,7 @@ import type { WebsiteService } from '../../data/websiteServices';
 import { SERVICES } from '../../data/servicesData';
 import { publicServicePackagePath, type ServicePackage } from '../../data/serviceCatalogue';
 import { cataloguePackageSeoDescription, cataloguePackageSeoTitle } from '../../data/catalogueSeo';
+import type { SearchConsoleIndexingSnapshot, SearchConsoleUrlInspection } from '../../../shared/seoAnalytics';
 import {
   analyzeSitemapPages,
   CONFIGURED_SEO_REDIRECTS,
@@ -87,11 +88,49 @@ interface ContentRevision {
   createdAt: string;
 }
 
+interface CatalogueTechnicalPage {
+  id: string;
+  url: string;
+  status: number;
+  title: string;
+  description: string;
+  canonical: string;
+  robots: string;
+  h1: string;
+  h1Count: number;
+  h1MatchesPackage: boolean;
+  sitemapIncluded: boolean;
+  indexable: boolean;
+  serviceOfferSchema: boolean;
+  directoryLinks: number;
+  duplicateTitle: boolean;
+  duplicateH1: boolean;
+  error?: string;
+}
+
+interface CatalogueTechnicalAudit {
+  checkedAt: string;
+  sitemapStatus: number;
+  pages: CatalogueTechnicalPage[];
+}
+
 interface JsonResponse {
   message?: string;
 }
 
 let lastSitemapAuditStartedAt = 0;
+
+function catalogueInspectionStatus(inspection?: SearchConsoleUrlInspection): string {
+  if (!inspection) return 'Not inspected by Search Console';
+  if (inspection.error) return 'Inspection unavailable';
+  if (inspection.googleCanonical && inspection.userCanonical &&
+    inspection.googleCanonical !== inspection.userCanonical) return 'Canonical mismatch';
+  return inspection.coverageState || inspection.indexingState || 'Unknown';
+}
+
+function csvCell(value: string | number | boolean): string {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
 
 async function readJson<T>(response: Response, endpoint: string): Promise<T> {
   let data: T & JsonResponse;
@@ -219,6 +258,14 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
   const [sitemapAudit, setSitemapAudit] = useState<SitemapAudit | null>(null);
   const [validatingSitemap, setValidatingSitemap] = useState(false);
   const [sitemapError, setSitemapError] = useState('');
+  const [catalogueAudit, setCatalogueAudit] = useState<CatalogueTechnicalAudit | null>(null);
+  const [auditingCatalogue, setAuditingCatalogue] = useState(false);
+  const [catalogueAuditError, setCatalogueAuditError] = useState('');
+  const [catalogueInspections, setCatalogueInspections] = useState<Record<string, SearchConsoleUrlInspection>>({});
+  const [catalogueInspectionOffset, setCatalogueInspectionOffset] = useState(0);
+  const [loadingCatalogueInspection, setLoadingCatalogueInspection] = useState(false);
+  const [catalogueInspectionError, setCatalogueInspectionError] = useState('');
+  const [catalogueInspectionCheckedAt, setCatalogueInspectionCheckedAt] = useState('');
   const [redirectResults, setRedirectResults] = useState<Record<string, string>>({});
   const [verifyingRedirects, setVerifyingRedirects] = useState(false);
   const [redirectError, setRedirectError] = useState('');
@@ -239,7 +286,233 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
   const [csvEndDate, setCsvEndDate] = useState('');
   const [csvError, setCsvError] = useState('');
 
-  const refreshInventory = () => setInventoryReloadCount((count) => count + 1);
+  const refreshInventory = () => {
+    setInventory(null);
+    setCatalogueAudit(null);
+    setCatalogueAuditError('');
+    setCatalogueInspectionError('');
+    setCatalogueInspections({});
+    setCatalogueInspectionOffset(0);
+    setCatalogueInspectionCheckedAt('');
+    setInventoryReloadCount((count) => count + 1);
+  };
+
+  const runCatalogueTechnicalAudit = useCallback(async () => {
+    if (!inventory || auditingCatalogue) return;
+    setAuditingCatalogue(true);
+    setCatalogueAuditError('');
+    setCatalogueAudit(null);
+    try {
+      const [sitemapResponse, directoryResponse] = await Promise.all([
+        fetch('/sitemap.xml', { credentials: 'omit', cache: 'no-store' }),
+        fetch('/catalogue', { credentials: 'omit', cache: 'no-store' }),
+      ]);
+      if (!sitemapResponse.ok) throw new Error(`Sitemap request failed (${sitemapResponse.status}).`);
+      if (!directoryResponse.ok) throw new Error(`Catalogue page request failed (${directoryResponse.status}).`);
+      const sitemapXml = new DOMParser().parseFromString(await sitemapResponse.text(), 'application/xml');
+      if (sitemapXml.querySelector('parsererror')) throw new Error('The sitemap response is not valid XML.');
+      const sitemapUrls = new Set([...sitemapXml.querySelectorAll('url > loc')]
+        .map((element) => element.textContent?.trim() ?? ''));
+      const directoryDocument = new DOMParser().parseFromString(await directoryResponse.text(), 'text/html');
+      const origin = window.location.origin;
+      const catalogueLinks = new Map<string, number>();
+      directoryDocument.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
+        try {
+          const target = new URL(anchor.href, origin);
+          if (target.origin === origin) catalogueLinks.set(target.href, (catalogueLinks.get(target.href) ?? 0) + 1);
+        } catch {
+          return;
+        }
+      });
+
+      const pageResults: CatalogueTechnicalPage[] = [];
+      for (let index = 0; index < inventory.packages.length; index += 4) {
+        const batch = inventory.packages.slice(index, index + 4);
+        pageResults.push(...await Promise.all(batch.map(async (item): Promise<CatalogueTechnicalPage> => {
+          const path = publicServicePackagePath(item);
+          const url = new URL(path, origin).href;
+          try {
+            const response = await fetch(url, {
+              credentials: 'omit',
+              cache: 'no-store',
+              redirect: 'manual',
+            });
+            const html = response.status === 200 ? await response.text() : '';
+            const page = new DOMParser().parseFromString(html, 'text/html');
+            const title = page.querySelector('title')?.textContent?.trim() ?? '';
+            const description = page.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '';
+            const canonicalValue = page.querySelector('link[rel="canonical"]')?.getAttribute('href')?.trim() ?? '';
+            const canonical = canonicalValue ? new URL(canonicalValue, url).href : '';
+            const robots = [
+              page.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '',
+              response.headers.get('x-robots-tag') ?? '',
+            ].filter(Boolean).join('; ');
+            const h1s = [...page.querySelectorAll('h1')].map((heading) => heading.textContent?.trim() ?? '');
+            const schemas = [...page.querySelectorAll('script[type="application/ld+json"]')].flatMap((script) => {
+              try {
+                const schema = JSON.parse(script.textContent ?? '') as { '@graph'?: Array<Record<string, unknown>>; '@type'?: string };
+                return schema['@graph'] ?? [schema];
+              } catch {
+                return [];
+              }
+            });
+            const service = schemas.find((schema) => schema['@type'] === 'Service' && schema.name === item.title);
+            const offer = service?.offers as { url?: string } | undefined;
+            const pageTitleKey = title.toLocaleLowerCase();
+            const h1Key = h1s[0]?.toLocaleLowerCase() ?? '';
+            return {
+              id: item.id,
+              url,
+              status: response.status,
+              title,
+              description,
+              canonical,
+              robots,
+              h1: h1s[0] ?? '',
+              h1Count: h1s.length,
+              sitemapIncluded: sitemapUrls.has(url),
+              indexable: response.status === 200 && !/noindex/i.test(robots),
+              serviceOfferSchema: service?.url === url && offer?.url === url,
+              h1MatchesPackage: h1s.length === 1 && h1s[0] === item.title,
+              directoryLinks: catalogueLinks.get(url) ?? 0,
+              duplicateTitle: inventory.packages.filter((candidate) =>
+                cataloguePackageSeoTitle(candidate).toLocaleLowerCase() === pageTitleKey,
+              ).length > 1,
+              duplicateH1: inventory.packages.filter((candidate) =>
+                candidate.title.toLocaleLowerCase() === h1Key,
+              ).length > 1,
+            };
+          } catch (reason) {
+            return {
+              id: item.id,
+              url,
+              status: 0,
+              title: '',
+              description: '',
+              canonical: '',
+              robots: '',
+              h1: '',
+              h1Count: 0,
+              h1MatchesPackage: false,
+              sitemapIncluded: sitemapUrls.has(url),
+              indexable: false,
+              serviceOfferSchema: false,
+              directoryLinks: catalogueLinks.get(url) ?? 0,
+              duplicateTitle: false,
+              duplicateH1: false,
+              error: reason instanceof Error ? reason.message : 'The package page request failed.',
+            };
+          }
+        })));
+      }
+
+      const titleCounts = new Map<string, number>();
+      const h1Counts = new Map<string, number>();
+      pageResults.forEach((result) => {
+        if (result.title) titleCounts.set(result.title.toLocaleLowerCase(), (titleCounts.get(result.title.toLocaleLowerCase()) ?? 0) + 1);
+        if (result.h1) h1Counts.set(result.h1.toLocaleLowerCase(), (h1Counts.get(result.h1.toLocaleLowerCase()) ?? 0) + 1);
+      });
+      setCatalogueAudit({
+        checkedAt: new Date().toISOString(),
+        sitemapStatus: sitemapResponse.status,
+        pages: pageResults.map((result) => ({
+          ...result,
+          duplicateTitle: Boolean(result.title && (titleCounts.get(result.title.toLocaleLowerCase()) ?? 0) > 1),
+          duplicateH1: Boolean(result.h1 && (h1Counts.get(result.h1.toLocaleLowerCase()) ?? 0) > 1),
+        })),
+      });
+    } catch (reason) {
+      setCatalogueAuditError(reason instanceof Error ? reason.message : 'Catalogue technical audit failed.');
+    } finally {
+      setAuditingCatalogue(false);
+    }
+  }, [auditingCatalogue, inventory]);
+
+  useEffect(() => {
+    if (activeTab === 'catalogue' && inventory && !catalogueAudit && !catalogueAuditError && !auditingCatalogue) {
+      void runCatalogueTechnicalAudit();
+    }
+  }, [activeTab, auditingCatalogue, catalogueAudit, catalogueAuditError, inventory, runCatalogueTechnicalAudit]);
+
+  const inspectCatalogueBatch = async () => {
+    if (loadingCatalogueInspection || !inventory || catalogueInspectionOffset >= inventory.packages.length) return;
+    setLoadingCatalogueInspection(true);
+    setCatalogueInspectionError('');
+    try {
+      const response = await fetch(
+        `/api/admin/seo-analytics/indexing?scope=catalogue&offset=${catalogueInspectionOffset}`,
+        { credentials: 'same-origin', cache: 'no-store' },
+      );
+      const snapshot = await readJson<SearchConsoleIndexingSnapshot>(response, 'Catalogue Search Console inspection');
+      const batch = Object.fromEntries(snapshot.inspections.map((inspection) => [inspection.url, inspection]));
+      setCatalogueInspections((current) => ({ ...current, ...batch }));
+      setCatalogueInspectionCheckedAt(snapshot.checkedAt);
+      setCatalogueInspectionOffset((current) => current + snapshot.inspectionLimit);
+    } catch (reason) {
+      setCatalogueInspectionError(reason instanceof Error ? reason.message : 'Search Console package inspections are unavailable.');
+    } finally {
+      setLoadingCatalogueInspection(false);
+    }
+  };
+
+  const downloadCatalogueAuditCsv = () => {
+    if (!catalogueAudit || !inventory) return;
+    const header = [
+      'Package', 'URL', 'HTTP status', 'Sitemap included', 'Canonical URL', 'Canonical correct',
+      'Robots directives', 'Indexable', 'Title', 'H1', 'H1 count', 'Duplicate title',
+      'Duplicate H1', 'Service and Offer schema', 'Catalogue internal links',
+      'H1 matches package title', 'Google Search Console status', 'Google-selected canonical', 'Recommended action',
+    ];
+    const rows = catalogueAudit.pages.map((result) => {
+      const item = inventory.packages.find((candidate) => candidate.id === result.id);
+      const inspection = catalogueInspections[result.url];
+      const actions = [
+        result.status !== 200 ? `Resolve HTTP ${result.status || 'request failure'}` : '',
+        !result.sitemapIncluded ? 'Restore the canonical URL to the dynamic sitemap' : '',
+        result.canonical !== result.url ? 'Correct the page self-canonical' : '',
+        !result.indexable ? 'Remove unintended noindex or resolve non-200 response' : '',
+        !result.title ? 'Add or restore the package-specific HTML title' : '',
+        !result.description ? 'Add or restore the package-specific meta description' : '',
+        result.duplicateTitle ? 'Review duplicate SEO title' : '',
+        !result.h1MatchesPackage || result.duplicateH1 || result.h1Count !== 1 ? 'Ensure one unique package-specific H1' : '',
+        !result.serviceOfferSchema ? 'Correct package Service/Offer structured data' : '',
+        result.directoryLinks === 0 ? 'Add a crawlable category/catalogue link' : '',
+        !inspection ? 'Check URL Inspection through the authorized Search Console dashboard' : '',
+        inspection && !inspection.error && catalogueInspectionStatus(inspection) === 'Canonical mismatch'
+          ? 'Review Google-selected canonical in Search Console; do not assume URL Inspection guarantees indexing'
+          : '',
+        inspection?.error ? 'Retry read-only Search Console inspection after access is available' : '',
+      ].filter(Boolean);
+      return [
+        item?.title ?? 'Unknown package',
+        result.url,
+        result.status,
+        result.sitemapIncluded,
+        result.canonical,
+        result.canonical === result.url,
+        result.robots,
+        result.indexable,
+        result.title,
+        result.h1,
+        result.h1Count,
+        result.duplicateTitle,
+        result.duplicateH1,
+        result.serviceOfferSchema,
+        result.directoryLinks,
+        result.h1MatchesPackage,
+        catalogueInspectionStatus(inspection),
+        inspection?.googleCanonical ?? '',
+        actions.join('; ') || 'No technical issue found; monitor actual Google evidence and content quality.',
+      ].map(csvCell).join(',');
+    });
+    const blob = new Blob([[header.map(csvCell).join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `catalogue-indexing-readiness-${new Date(catalogueAudit.checkedAt).toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(downloadUrl);
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -796,6 +1069,86 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             {metric('Generated descriptions', inventory ? inventory.packages.filter((item) => cataloguePackageSeoDescription(item).trim().length > 0).length : '—', 'Commercial, concise and package-specific.')}
             {metric('Missing uploaded artwork', inventory ? inventory.packages.filter((item) => !item.imageUrl.trim()).length : '—', 'Uses a category-aware branded fallback without broken URLs.')}
           </div>
+          <section className={`${panel} space-y-4`} aria-labelledby="catalogue-indexing-readiness">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 id="catalogue-indexing-readiness" className="text-sm font-bold">Catalogue indexing readiness</h3>
+                <p className="mt-1 text-xs leading-5 text-[#A9B8AD]">Automatically checks published package routes when this tab opens and whenever the inventory is refreshed. Refresh inventory after a publish or update to recalculate technical readiness. Sitemap presence or HTTP 200 is not evidence that Google indexed a URL.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={button} onClick={() => void runCatalogueTechnicalAudit()} disabled={auditingCatalogue || loading || !inventory}>
+                  {auditingCatalogue ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} Audit all packages
+                </button>
+                <button type="button" className={button} onClick={downloadCatalogueAuditCsv} disabled={!catalogueAudit}>
+                  Download audit CSV
+                </button>
+              </div>
+            </div>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {metric('Total published packages', inventory ? inventory.packages.length : '—', 'Current published Catalogue API inventory.')}
+              {metric('Sitemap inclusion', catalogueAudit ? `${catalogueAudit.pages.filter((item) => item.sitemapIncluded).length} / ${catalogueAudit.pages.length}` : 'Not audited', 'Matched against the live canonical sitemap.')}
+              {metric('Self-canonical', catalogueAudit ? `${catalogueAudit.pages.filter((item) => item.canonical === item.url).length} / ${catalogueAudit.pages.length}` : 'Not audited', 'Canonical URL must exactly match the public package URL.')}
+              {metric('HTTP 200', catalogueAudit ? `${catalogueAudit.pages.filter((item) => item.status === 200).length} / ${catalogueAudit.pages.length}` : 'Not audited', 'Status from no-credentials, no-cache page requests.')}
+              {metric('Indexable responses', catalogueAudit ? `${catalogueAudit.pages.filter((item) => item.indexable).length} / ${catalogueAudit.pages.length}` : 'Not audited', 'HTTP 200 without a noindex directive.')}
+              {metric('Duplicate title / H1 warnings', catalogueAudit ? catalogueAudit.pages.filter((item) => item.duplicateTitle || item.duplicateH1 || item.h1Count !== 1 || !item.h1MatchesPackage).length : 'Not audited', 'Duplicate values or a missing, duplicated, or non-package-specific H1.')}
+              {metric('Missing catalogue links', catalogueAudit ? catalogueAudit.pages.filter((item) => item.directoryLinks === 0).length : 'Not audited', 'Crawlable links from the catalogue directory page.')}
+              {metric('Last verified technical audit', catalogueAudit ? formatDate(catalogueAudit.checkedAt) : 'Not run', 'Timestamp recorded in this Admin session.')}
+            </div>
+            {catalogueAuditError && showError(catalogueAuditError)}
+            {catalogueAudit && (
+              <div className="space-y-3">
+                <p className="text-[10px] leading-4 text-[#819087]">Live sitemap HTTP {catalogueAudit.sitemapStatus} · checks cover server-rendered title, description, H1, canonical, robots, Service/Offer schema and crawlable catalogue links. No content or CMS records are changed.</p>
+                <div className="max-h-[34rem] max-w-full overflow-auto rounded-xl border border-[#304135]">
+                  <table className="w-full min-w-[1320px] text-left text-[10px]">
+                    <thead className="sticky top-0 bg-[#101713] text-[#819087]">
+                      <tr><th className="px-2 py-2">Package</th><th className="px-2 py-2">HTTP</th><th className="px-2 py-2">Sitemap</th><th className="px-2 py-2">Canonical</th><th className="px-2 py-2">Indexable</th><th className="px-2 py-2">HTML title / description</th><th className="px-2 py-2">H1</th><th className="px-2 py-2">Links</th><th className="px-2 py-2">Service / Offer</th><th className="px-2 py-2">Google status (if inspected)</th></tr>
+                    </thead>
+                    <tbody>
+                      {catalogueAudit.pages.map((result) => {
+                        const item = inventory?.packages.find((candidate) => candidate.id === result.id);
+                        const inspection = catalogueInspections[result.url];
+                        return (
+                          <tr key={result.id} className="border-t border-[#304135] align-top">
+                            <td className="max-w-72 px-2 py-2">
+                              <a href={result.url} target="_blank" rel="noreferrer" className="break-words text-[#89DDAA] underline decoration-[#67D8B7]/40 underline-offset-2">{item?.title ?? result.url}</a>
+                              <span className="mt-1 block break-all text-[#819087]">{result.url}</span>
+                              {result.error && <span className="mt-1 block text-rose-200">{result.error}</span>}
+                              {(result.duplicateTitle || result.duplicateH1 || result.h1Count !== 1 || !result.h1MatchesPackage) && <span className="mt-1 block text-amber-200">Title/H1 review needed</span>}
+                            </td>
+                            <td className="px-2 py-2">{result.status || 'Request failed'}</td>
+                            <td className="px-2 py-2">{result.sitemapIncluded ? 'Included' : 'Missing'}</td>
+                            <td className="max-w-48 break-all px-2 py-2">{result.canonical === result.url ? 'Self-canonical' : result.canonical || 'Missing'}</td>
+                            <td className="px-2 py-2">{result.indexable ? 'Yes' : 'No'}</td>
+                            <td className="max-w-64 break-words px-2 py-2">{result.title || 'Missing title'}<span className="mt-1 block text-[#819087]">{result.description || 'Missing description'}</span></td>
+                            <td className="max-w-48 px-2 py-2">{result.h1Count === 1 ? `${result.h1}${result.h1MatchesPackage ? '' : ' · check title'}` : `${result.h1Count} H1 elements`}</td>
+                            <td className="px-2 py-2">{result.directoryLinks}</td>
+                            <td className="px-2 py-2">{result.serviceOfferSchema ? 'Valid' : 'Missing/mismatched'}</td>
+                            <td className="max-w-56 px-2 py-2">{catalogueInspectionStatus(inspection)}{inspection?.googleCanonical && <span className="mt-1 block break-all text-[#819087]">Google canonical: {inspection.googleCanonical}</span>}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#304135] pt-3">
+              <button
+                type="button"
+                className={button}
+                onClick={() => void inspectCatalogueBatch()}
+                disabled={loadingCatalogueInspection || !inventory || catalogueInspectionOffset >= inventory.packages.length}
+              >
+                {loadingCatalogueInspection ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                {catalogueInspectionOffset >= (inventory?.packages.length ?? 0)
+                  ? 'All package URL Inspection batches requested'
+                  : `Check Google status · batch ${Math.floor(catalogueInspectionOffset / 25) + 1} of ${Math.ceil((inventory?.packages.length ?? 0) / 25)}`}
+              </button>
+              {catalogueInspectionCheckedAt && <span className="text-[10px] text-[#819087]">{Object.keys(catalogueInspections).length} URL Inspection results · checked {formatDate(catalogueInspectionCheckedAt)}</span>}
+              <p className="basis-full text-[10px] leading-4 text-[#819087]">Uses the existing owner-authorized, read-only Search Console URL Inspection API, at most 25 catalogue URLs per click. No indexing requests are sent; uninspected URLs are not treated as unindexed.</p>
+            </div>
+            {catalogueInspectionError && showError(catalogueInspectionError)}
+          </section>
           {loading && <p className="text-xs text-[#A9B8AD]" role="status">Loading Catalogue package inventory…</p>}
           {!loading && (inventory?.packages ?? []).map((item) => {
             const path = publicServicePackagePath(item);

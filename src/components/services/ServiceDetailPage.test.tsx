@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ServiceDetailPage } from './ServiceDetailPage';
+import { ManagedWebsiteServiceDetailPage, ServiceDetailPage } from './ServiceDetailPage';
 import { SERVICES } from '../../data/servicesData';
 import type { WebsiteService } from '../../data/websiteServices';
 
@@ -47,6 +47,7 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
     assert.match(markup, /<a href="\/services"[^>]*>Services<\/a>/);
     assert.match(markup, /href="\/get-started"/);
     assert.match(markup, /href="\/services\/[a-z0-9-]+"/);
+    assert.match(markup, /href="\/catalogue"/);
     assert.match(markup, /id="service-consultation-form"/);
     for (const faq of service.faqs) {
       assert.ok(markup.includes(faq.question), `SSR should include FAQ question: ${faq.question}`);
@@ -66,4 +67,20 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
       assert.doesNotMatch(markup, /href="\/gmb-audit"/);
     }
   }
+});
+
+test('managed service pages link to the published package catalogue', () => {
+  const service = toPublishedService(SERVICES[0], 1);
+  const markup = renderToStaticMarkup(
+    <ManagedWebsiteServiceDetailPage
+      slug={service.slug}
+      onNavigate={() => undefined}
+      theme="light"
+      initialService={service}
+      initialServices={[service]}
+    />,
+  );
+
+  assert.match(markup, /href="\/catalogue"/);
+  assert.match(markup, /Explore related service packages/);
 });

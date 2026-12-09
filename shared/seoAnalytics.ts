@@ -133,6 +133,8 @@ export interface SearchConsoleUrlInspection {
 export interface SearchConsoleIndexingSnapshot {
   checkedAt: string;
   property: string;
+  inspectionScope?: 'all' | 'catalogue';
+  inspectionOffset?: number;
   sitemapState: 'available' | 'unavailable';
   sitemaps: SearchConsoleSitemap[];
   sitemapError?: string;

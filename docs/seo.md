@@ -155,6 +155,14 @@ All work below is a recommendation for owner review. Search Console impressions 
 
 The existing Phase B topic list remains a candidate bank, not a demand forecast. Build only the topics supported by new query evidence, real customer questions, or documented service expertise.
 
+## Catalogue indexing readiness
+
+The public sitemap is generated from currently published, public Catalogue records on each request. Package URLs are deduplicated by canonical path, excluded when unpublished or not in an active visible category, and use the CMS `updatedAt` value for `lastmod`; sitemap inclusion does not submit the sitemap again or imply Google indexing. `robots.txt` points to the canonical production sitemap.
+
+In Admin → SEO Management → Catalogue, the dashboard checks each published package's HTTP response, server-rendered title and description, package-specific H1, self-canonical, robots directives, Service/Offer structured data, sitemap entry, and crawlable link from the category-grouped catalogue directory when the tab opens or inventory is refreshed. **Audit all packages** reruns the check, and **Download audit CSV** exports the current results and recommended technical follow-ups. The timestamp and results are held in the current Admin session; no SEO record or database schema is changed.
+
+Google URL Inspection uses the existing owner-authorized read-only Search Console integration. Catalogue URLs are checked in explicit batches of at most 25 per click; the owner may continue through remaining batches. No Request Indexing action is automated. A URL without an inspection result is shown as not inspected, not as unindexed.
+
 ## Outstanding measurements and owner actions
 
 - No reliable CrUX/field Core Web Vitals or INP data is available. The browser samples above are laboratory observations. Browser-derived long-task values are not Lighthouse TBT.

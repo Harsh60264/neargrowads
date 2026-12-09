@@ -507,6 +507,8 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
   token: string,
   fetcher: typeof fetch,
   publicSitemapFetcher: typeof fetch,
+  inspectionScope: 'all' | 'catalogue',
+  inspectionOffset: number,
 ): Promise<SearchConsoleIndexingSnapshot> {
   const sitemapUrl = `${SEARCH_CONSOLE_ENDPOINT}/${encodeURIComponent(property)}/sitemaps`;
   const [sitemapResult, publicSitemapResult] = await Promise.all([
@@ -516,7 +518,13 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
     getPublicSitemapUrls(publicSitemapFetcher),
   ]);
   const inspections: SearchConsoleUrlInspection[] = [];
-  const inspectedUrls = publicSitemapResult.urls.slice(0, URL_INSPECTION_LIMIT);
+  const inspectionUrls = inspectionScope === 'catalogue'
+    ? publicSitemapResult.urls.filter((url) => {
+      const pathname = new URL(url).pathname;
+      return pathname === '/gmb-audit' || pathname.startsWith('/catalogue/');
+    })
+    : publicSitemapResult.urls;
+  const inspectedUrls = inspectionUrls.slice(inspectionOffset, inspectionOffset + URL_INSPECTION_LIMIT);
   for (let index = 0; index < inspectedUrls.length; index += 5) {
     const batch = inspectedUrls.slice(index, index + 5);
     inspections.push(...await Promise.all(batch.map(async (url) => {
@@ -549,6 +557,8 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
   return {
     checkedAt: new Date().toISOString(),
     property,
+    inspectionScope,
+    inspectionOffset,
     sitemapState: sitemapError ? 'unavailable' : 'available',
     sitemaps: 'sitemaps' in sitemapResult ? sitemapResult.sitemaps : [],
     ...(sitemapError ? { sitemapError } : {}),
@@ -556,7 +566,7 @@ async function loadGoogleSearchConsoleIndexingSnapshot(
     ...(publicSitemapResult.error ? { publicSitemapError: publicSitemapResult.error } : {}),
     publicSitemapUrls: publicSitemapResult.urls,
     inspectionLimit: URL_INSPECTION_LIMIT,
-    urlsAwaitingInspection: publicSitemapResult.urls.slice(URL_INSPECTION_LIMIT),
+    urlsAwaitingInspection: inspectionUrls.slice(inspectionOffset + inspectedUrls.length),
     inspections,
   };
 }
@@ -634,6 +644,8 @@ export async function getGoogleSearchConsoleIndexingSnapshot(options: {
   publicSitemapFetcher?: typeof fetch;
   tokenProvider?: (serviceAccount: GoogleServiceConfig) => Promise<string>;
   bypassCache?: boolean;
+  inspectionScope?: 'all' | 'catalogue';
+  inspectionOffset?: number;
 } = {}): Promise<SearchConsoleIndexingSnapshot> {
   const config = readGoogleSeoConfig(options.env ?? process.env);
   if (config.searchConsolePropertyError) {
@@ -646,7 +658,15 @@ export async function getGoogleSearchConsoleIndexingSnapshot(options: {
     throw new GoogleSeoAnalyticsError('Google authentication', null, 'Server-side Google service-account credentials are not configured.');
   }
 
-  const key = config.searchConsoleProperty;
+  const inspectionScope = options.inspectionScope ?? 'all';
+  const inspectionOffset = options.inspectionOffset ?? 0;
+  if ((inspectionScope !== 'all' && inspectionScope !== 'catalogue') ||
+    !Number.isSafeInteger(inspectionOffset) || inspectionOffset < 0 ||
+    inspectionOffset % URL_INSPECTION_LIMIT !== 0 || inspectionOffset > SITEMAP_URL_LIMIT) {
+    throw new GoogleSeoAnalyticsError('Search Console', 400, 'The URL Inspection batch is invalid.');
+  }
+  const property = config.searchConsoleProperty;
+  const key = `${property}:${inspectionScope}:${inspectionOffset}`;
   const cached = indexingCache.get(key);
   if (!options.bypassCache && cached && cached.expiresAt > Date.now()) return cached.snapshot;
   if (!options.bypassCache) {
@@ -658,7 +678,14 @@ export async function getGoogleSearchConsoleIndexingSnapshot(options: {
   const publicSitemapFetcher = options.publicSitemapFetcher ?? fetch;
   const tokenProvider = options.tokenProvider ?? getGoogleAccessToken;
   const snapshotPromise = tokenProvider(config.serviceAccount)
-    .then((token) => loadGoogleSearchConsoleIndexingSnapshot(key, token, fetcher, publicSitemapFetcher))
+    .then((token) => loadGoogleSearchConsoleIndexingSnapshot(
+      property,
+      token,
+      fetcher,
+      publicSitemapFetcher,
+      inspectionScope,
+      inspectionOffset,
+    ))
     .then((snapshot) => {
       if (snapshot.sitemapState === 'available' || snapshot.inspections.some((inspection) => !inspection.error)) {
         indexingCache.set(key, { expiresAt: Date.now() + INDEXING_CACHE_TTL_MS, snapshot });
@@ -1780,7 +1807,10 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
   requireOwner: (req: Request, res: ExpressResponse) => boolean;
   getStatus?: () => ReturnType<typeof getGoogleSeoIntegrationStatus>;
   getSnapshot?: (ranges: SeoAnalyticsDateRanges) => Promise<SeoAnalyticsSnapshot>;
-  getIndexingSnapshot?: () => Promise<SearchConsoleIndexingSnapshot>;
+  getIndexingSnapshot?: (options?: {
+    inspectionScope?: 'all' | 'catalogue';
+    inspectionOffset?: number;
+  }) => Promise<SearchConsoleIndexingSnapshot>;
   getQueryPageReport?: (
     ranges: SeoAnalyticsDateRanges,
     filters: unknown,
@@ -1824,7 +1854,20 @@ export function createGoogleSeoAnalyticsHandlers(dependencies: {
       res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
       res.setHeader('Vary', 'Cookie');
       try {
-        res.json(await getIndexingSnapshot());
+        const scope = req.query.scope === undefined ? 'all' : req.query.scope;
+        const offsetValue = req.query.offset === undefined ? '0' : req.query.offset;
+        if ((scope !== 'all' && scope !== 'catalogue') ||
+          typeof offsetValue !== 'string' || !/^(?:0|[1-9]\d*)$/.test(offsetValue)) {
+          throw new GoogleSeoAnalyticsError('Search Console', 400, 'The URL Inspection batch is invalid.');
+        }
+        const offset = Number(offsetValue);
+        if (!Number.isSafeInteger(offset) || offset % URL_INSPECTION_LIMIT !== 0 || offset > SITEMAP_URL_LIMIT) {
+          throw new GoogleSeoAnalyticsError('Search Console', 400, 'The URL Inspection batch is invalid.');
+        }
+        res.json(await getIndexingSnapshot({
+          inspectionScope: scope,
+          inspectionOffset: offset,
+        }));
       } catch (error) {
         const status = error instanceof GoogleSeoAnalyticsError && error.statusCode === 400 ? 400 : 503;
         const message = error instanceof GoogleSeoAnalyticsError

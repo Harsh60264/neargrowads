@@ -159,6 +159,45 @@ test('serves a 200 XML response from published data through the sitemap handler'
   assert.ok(xml.includes(`${canonicalOrigin}/blog/live-article`));
 });
 
+test('regenerates package sitemap entries on publish, meaningful update, and unpublish', async (context) => {
+  let status = 'draft';
+  let lastModified = modifiedAt;
+  const app = express();
+  app.get('/sitemap.xml', createPublicSitemapHandler(async () => ({
+    services: [],
+    articles: [],
+    packages: [{ slug: 'changing-package', status, lastModified }],
+  }), canonicalOrigin));
+  const server = app.listen(0, '127.0.0.1');
+  context.after(() => new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const sitemapUrl = `http://127.0.0.1:${address.port}/sitemap.xml`;
+  const packageUrl = `${canonicalOrigin}/catalogue/changing-package`;
+
+  const draft = await (await fetch(sitemapUrl)).text();
+  assert.ok(!draft.includes(packageUrl));
+
+  status = 'published';
+  const published = await (await fetch(sitemapUrl)).text();
+  assert.ok(published.includes(packageUrl));
+  assert.ok(published.includes(`<lastmod>${modifiedAt}</lastmod>`));
+
+  lastModified = '2026-12-01T10:00:00.000Z';
+  const updated = await (await fetch(sitemapUrl)).text();
+  assert.ok(updated.includes(`<lastmod>${lastModified}</lastmod>`));
+
+  status = 'draft';
+  const unpublished = await (await fetch(sitemapUrl)).text();
+  assert.ok(!unpublished.includes(packageUrl));
+});
+
 test('Vercel routes sitemap requests to the server function and robots references the canonical sitemap', async () => {
   const root = process.cwd();
   const [config, robots] = await Promise.all([

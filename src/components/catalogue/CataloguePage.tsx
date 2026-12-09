@@ -503,6 +503,17 @@ export function CataloguePage({
       ...categories.map((item) => ({ id: item.id, label: item.name })),
     ];
   }, [categories]);
+  const packagesByCategory = useMemo(() => {
+    const groups = new Map<string, ServicePackage[]>();
+    packages.forEach((item) => {
+      const group = groups.get(item.category) ?? [];
+      group.push(item);
+      groups.set(item.category, group);
+    });
+    return [...groups.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, items]) => [name, items.sort((a, b) => a.title.localeCompare(b.title))] as const);
+  }, [packages]);
 
   const filteredPackages = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -753,6 +764,7 @@ export function CataloguePage({
           </div>
         </div>
       </section>}
+      {!slug && <>
       <section className="relative isolate overflow-hidden border-b px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24" style={{ borderColor: 'var(--brand-border)' }}>
         <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full bg-[#3EA259]/10 blur-3xl" />
         <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,.9fr)]">
@@ -991,16 +1003,42 @@ export function CataloguePage({
         )}
       </section>
 
+      {packages.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8" aria-labelledby="catalogue-all-packages">
+          <details className="rounded-2xl border p-5 sm:p-6" style={cardStyle}>
+            <summary id="catalogue-all-packages" className="cursor-pointer text-sm font-bold">Browse all published packages by category</summary>
+            <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {packagesByCategory.map(([name, items]) => (
+                <section key={name} aria-label={`${name} packages`}>
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#70BE55]">{name}</h3>
+                  <ul className="mt-2 space-y-1.5">
+                    {items.map((item) => {
+                      const path = publicServicePackagePath(item);
+                      return <li key={item.id}>
+                        <a href={path} onClick={(event) => { event.preventDefault(); onNavigate(path); }} className="text-xs leading-5 text-[var(--brand-text-muted)] underline decoration-[#3EA259]/40 underline-offset-2 hover:text-[#70BE55]">
+                          {item.title}
+                        </a>
+                      </li>;
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </details>
+        </section>
+      )}
+
       <section className="border-t px-4 py-12 sm:px-6 lg:px-8" style={{ borderColor: 'var(--brand-border)' }}>
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-5 rounded-3xl border p-6 sm:flex-row sm:items-center sm:p-8" style={cardStyle}>
           <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#70BE55]">Not sure where to start?</p><h2 className="mt-2 text-2xl font-extrabold">Talk through your goals with our team.</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--brand-text-muted)]">Ask about scope, fit and next steps before choosing a package.</p></div>
           <a href={whatsappUrl('Hi NearGrow Ads, I would like help choosing a service.', whatsappNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3EA259] px-5 text-sm font-bold text-white hover:bg-[#216F3D] sm:w-auto">Talk to Our Team <MessageCircle className="h-4 w-4" /></a>
         </div>
       </section>
+      </>}
 
       {cart.length > 0 && <button type="button" onClick={() => setShowCart(true)} className="fixed bottom-5 left-1/2 z-[75] flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-[#3EA259] px-5 text-sm font-bold text-white shadow-xl transition hover:bg-[#216F3D]"><ShoppingCart className="h-4 w-4" /> Enquiry Cart · {cart.reduce((sum, entry) => sum + entry.quantity, 0)} <ArrowRight className="h-4 w-4" /></button>}
 
-      {slug && <div className="fixed inset-0 z-[70] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Service details" style={{ backgroundColor: 'var(--brand-bg)' }}>{detail()}</div>}
+      {slug && <div className="min-h-screen" style={{ backgroundColor: 'var(--brand-bg)' }}>{detail()}</div>}
 
       {showCart && <CartDialog cart={cart} setCart={setCart} remove={removeFromCart} totalFor={totalFor} note={requestNote} setNote={setRequestNote} message={cartMessage()} paymentAvailable={paymentAvailable} paymentAvailabilityChecked={paymentAvailabilityChecked} cashfreeAvailable={cashfreeAvailable} cashfreeMode={cashfreeMode} cashfreeAvailabilityChecked={cashfreeAvailabilityChecked} onCheckout={() => { setCheckoutCart(cart); setShowCart(false); }} onCashfreeCheckout={() => { setCashfreeCheckoutCart(cart); setShowCart(false); }} onClose={() => setShowCart(false)} />}
       {checkoutCart && <CheckoutDialog entries={checkoutCart} onPaid={() => {
@@ -1082,7 +1120,9 @@ function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutA
         <button type="button" onClick={onFavorite} aria-label={favorite ? 'Remove saved service' : 'Save service for later'} aria-pressed={favorite} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"><Bookmark className={`h-4 w-4 ${favorite ? 'fill-current text-[#F3B94F]' : ''}`} /></button>
       </div>
       <div className="flex flex-1 flex-col p-4 sm:p-4">
-        <h3 className="text-[17px] font-extrabold leading-[1.25] tracking-[-0.02em]">{item.title}</h3>
+        <h3 className="text-[17px] font-extrabold leading-[1.25] tracking-[-0.02em]">
+          <a href={publicServicePackagePath(item)} onClick={(event) => { event.preventDefault(); onOpen(); }} className="hover:text-[#70BE55]">{item.title}</a>
+        </h3>
         <p className="mt-1.5 line-clamp-2 min-h-[40px] text-xs leading-5 text-[var(--brand-text-muted)]">{item.summary}</p>
         <div className="mt-3">
           {hasServiceDiscount(item) && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-[var(--brand-text-muted)] line-through">{formatServicePrice(item.priceInr)}</span><span className="rounded-full bg-[#3EA259]/15 px-2 py-0.5 text-[10px] font-bold text-[#70BE55]">Save {formatServicePrice(item.priceInr - finalServicePrice(item))}</span></div>}
@@ -1101,7 +1141,7 @@ function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutA
           </div>
           <div className="mt-2 grid grid-cols-2 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--brand-border)' }}>
             <button type="button" onClick={onCompare} aria-pressed={compared} className={`inline-flex min-h-9 items-center justify-center gap-1.5 px-2 text-[11px] font-semibold ${compared ? 'bg-[#3EA259]/10 text-[#70BE55]' : 'text-[var(--brand-text-muted)] hover:text-[#70BE55]'}`}><GitCompareArrows className="h-3.5 w-3.5" /> Compare</button>
-            <button type="button" onClick={onOpen} className="inline-flex min-h-9 items-center justify-center gap-1.5 border-l px-2 text-[11px] font-bold text-[var(--brand-text-muted)] transition hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>View Details <ArrowRight className="h-3.5 w-3.5" /></button>
+            <a href={publicServicePackagePath(item)} onClick={(event) => { event.preventDefault(); onOpen(); }} className="inline-flex min-h-9 items-center justify-center gap-1.5 border-l px-2 text-[11px] font-bold text-[var(--brand-text-muted)] transition hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>View Details <ArrowRight className="h-3.5 w-3.5" /></a>
           </div>
         </div>
       </div>
@@ -1112,11 +1152,11 @@ function PackageCard({ item, favorite, compared, onOpen, onAdd, onBuy, checkoutA
 function FeaturedCard({ item, onOpen }: { item: ServicePackage; onOpen: () => void }) {
   const badge = item.catalogueBadge || 'featured';
   return (
-    <button type="button" onClick={onOpen} className="flex min-h-24 w-full min-w-0 items-center gap-4 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-[#3EA259] sm:p-5" style={cardStyle}>
+    <a href={publicServicePackagePath(item)} onClick={(event) => { event.preventDefault(); onOpen(); }} className="flex min-h-24 w-full min-w-0 items-center gap-4 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-[#3EA259] sm:p-5" style={cardStyle}>
       {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
       <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-widest text-[#70BE55]">{badgeLabel[badge]} · {item.category}</span><span className="mt-1 block truncate font-bold">{item.title}</span><span className="mt-1 block text-xs text-[var(--brand-text-muted)]">{priceLabel(item)}</span></span>
       <ArrowRight className="h-4 w-4 shrink-0 text-[#70BE55]" />
-    </button>
+    </a>
   );
 }
 
@@ -1127,8 +1167,8 @@ function ServiceDetail({ item, relatedPackages, onOpenRelated, onBack, onAdd, on
   return (
     <div className="min-h-screen px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-[var(--brand-text-muted)]"><button type="button" onClick={onBack} className="hover:text-[#70BE55]">Catalogue</button><span aria-hidden>/</span><span aria-current="page" className="truncate">{item.title}</span></nav>
-        <button type="button" onClick={onBack} className="mb-7 inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition hover:border-[#3EA259]" style={{ borderColor: 'var(--brand-border)' }}><ArrowLeft className="h-4 w-4" /> Back to Catalogue</button>
+        <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-[var(--brand-text-muted)]"><a href="/catalogue" onClick={(event) => { event.preventDefault(); onBack(); }} className="hover:text-[#70BE55]">Catalogue</a><span aria-hidden>/</span><span aria-current="page" className="truncate">{item.title}</span></nav>
+        <a href="/catalogue" onClick={(event) => { event.preventDefault(); onBack(); }} className="mb-7 inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition hover:border-[#3EA259]" style={{ borderColor: 'var(--brand-border)' }}><ArrowLeft className="h-4 w-4" /> Back to Catalogue</a>
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.75fr)] lg:gap-9">
           <div className="space-y-6">
             <article className="overflow-hidden rounded-3xl border shadow-lg" style={cardStyle}>
@@ -1168,9 +1208,9 @@ function ServiceDetail({ item, relatedPackages, onOpenRelated, onBack, onAdd, on
             {relatedPackages.length > 0 && <section className="rounded-2xl border p-5 sm:p-6" style={cardStyle}>
               <h2 className="text-base font-bold">Related {item.category} packages</h2>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {relatedPackages.map((related) => <button key={related.id} type="button" onClick={() => onOpenRelated(related)} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 text-left text-xs font-semibold transition hover:border-[#3EA259] hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>
+                {relatedPackages.map((related) => <a key={related.id} href={publicServicePackagePath(related)} onClick={(event) => { event.preventDefault(); onOpenRelated(related); }} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 text-left text-xs font-semibold transition hover:border-[#3EA259] hover:text-[#70BE55]" style={{ borderColor: 'var(--brand-border)' }}>
                   <span className="min-w-0 truncate">{related.title}</span><ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                </button>)}
+                </a>)}
               </div>
               <button type="button" onClick={onBack} className="mt-3 inline-flex min-h-10 items-center gap-2 text-xs font-bold text-[#70BE55]"><ArrowLeft className="h-3.5 w-3.5" /> Browse the full catalogue</button>
             </section>}

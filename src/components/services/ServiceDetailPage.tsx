@@ -248,6 +248,19 @@ export const ManagedWebsiteServiceDetailPage: React.FC<ManagedWebsiteServiceDeta
           </div>
         </section>
       )}
+      {!previewDrafts && (
+        <section className="border-t border-[#E5E9E4] bg-[#F7F9F6] py-10">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div>
+              <h2 className="text-base font-bold text-[#171A17]">Explore related service packages</h2>
+              <p className="mt-1 text-xs leading-5 text-[#626A63]">Browse currently published catalogue packages and their included scope.</p>
+            </div>
+            <a href="/catalogue" onClick={(event) => { event.preventDefault(); onNavigate('/catalogue'); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E5E9E4] bg-white px-4 text-xs font-semibold text-[#171A17] hover:border-[#3EA259]">
+              Browse the catalogue <ArrowRight className="h-4 w-4 text-[#3EA259]" />
+            </a>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
@@ -663,6 +676,17 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
               </a>
             ))}
           </div>
+        </div>
+      </section>
+      <section className="border-t border-[#E5E9E4] bg-white py-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div>
+            <h2 className="text-base font-bold text-[#171A17]">Explore related service packages</h2>
+            <p className="mt-1 text-xs leading-5 text-[#626A63]">Browse currently published catalogue packages and their included scope.</p>
+          </div>
+          <a href="/catalogue" onClick={(event) => { event.preventDefault(); onNavigate('/catalogue'); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] px-4 text-xs font-semibold text-[#171A17] hover:border-[#3EA259]">
+            Browse the catalogue <ArrowRight className="h-4 w-4 text-[#3EA259]" />
+          </a>
         </div>
       </section>
     </div>

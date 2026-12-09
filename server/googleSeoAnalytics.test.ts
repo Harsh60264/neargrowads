@@ -227,6 +227,58 @@ test('read-only Search Console indexing sync maps sitemap and canonical inspecti
   assert.equal(JSON.stringify(snapshot).includes('test-only'), false);
 });
 
+test('catalogue URL Inspection checks one explicit 25-URL batch without inspecting unrelated sitemap URLs', async () => {
+  const packageUrls = Array.from({ length: 27 }, (_, index) =>
+    `https://www.neargrowads.com/catalogue/package-${index + 1}`,
+  );
+  const sitemapUrls = [
+    'https://www.neargrowads.com/',
+    'https://www.neargrowads.com/services/local-seo',
+    ...packageUrls.slice(0, 10),
+    'https://www.neargrowads.com/gmb-audit',
+    ...packageUrls.slice(10),
+  ];
+  const sitemapXml = `<urlset>${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY----- test-only -----END PRIVATE KEY-----',
+    GOOGLE_SEARCH_CONSOLE_PROPERTY: 'sc-domain:neargrowads.com',
+  };
+  const requestedUrls: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/sitemaps')) return new Response(JSON.stringify({ sitemap: [] }), { status: 200 });
+    if (url.includes('/urlInspection/index:inspect')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { inspectionUrl: string };
+      requestedUrls.push(body.inspectionUrl);
+      return new Response(JSON.stringify({
+        inspectionResult: { indexStatusResult: { coverageState: 'Submitted and indexed' } },
+      }), { status: 200 });
+    }
+    throw new Error(`Unexpected mocked API URL: ${url}`);
+  };
+  const publicSitemapFetcher: typeof fetch = async () => new Response(sitemapXml, { status: 200 });
+
+  const snapshot = await getGoogleSearchConsoleIndexingSnapshot({
+    env,
+    fetcher,
+    publicSitemapFetcher,
+    tokenProvider: async () => 'mock-access-token',
+    inspectionScope: 'catalogue',
+    inspectionOffset: 25,
+    bypassCache: true,
+  });
+
+  assert.equal(snapshot.inspectionScope, 'catalogue');
+  assert.equal(snapshot.inspectionOffset, 25);
+  assert.deepEqual(requestedUrls, sitemapUrls.filter((url) =>
+    new URL(url).pathname.startsWith('/catalogue/') || new URL(url).pathname === '/gmb-audit',
+  ).slice(25, 50));
+  assert.equal(snapshot.inspections.length, 3);
+  assert.ok(snapshot.inspections.every((inspection) => inspection.url.includes('/catalogue/') || inspection.url.endsWith('/gmb-audit')));
+  assert.deepEqual(snapshot.urlsAwaitingInspection, []);
+});
+
 test('Search Console indexing preserves independent sitemap and URL inspection errors', async () => {
   const env = {
     GOOGLE_SERVICE_ACCOUNT_EMAIL: 'readonly@near-grow-test.iam.gserviceaccount.com',
@@ -693,6 +745,25 @@ test('SEO analytics endpoints reject non-owner access before returning status or
   assert.equal(reportCalls, 0);
   assert.equal(indexingCalls, 0);
   assert.equal(queryPageCalls, 0);
+});
+
+test('catalogue URL Inspection endpoint accepts only owner-authorized fixed-size batches', async () => {
+  let received: { inspectionScope?: string; inspectionOffset?: number } | undefined;
+  const handlers = createGoogleSeoAnalyticsHandlers({
+    requireOwner: () => true,
+    getIndexingSnapshot: async (options) => {
+      received = options;
+      return { inspections: [] } as unknown as Awaited<ReturnType<typeof getGoogleSearchConsoleIndexingSnapshot>>;
+    },
+  });
+  const validResponse = mockResponse();
+  await handlers.indexing({ query: { scope: 'catalogue', offset: '25' } } as unknown as Request, validResponse.response);
+  assert.ok(validResponse.result.body);
+  assert.deepEqual(received, { inspectionScope: 'catalogue', inspectionOffset: 25 });
+
+  const invalidResponse = mockResponse();
+  await handlers.indexing({ query: { scope: 'catalogue', offset: '1' } } as unknown as Request, invalidResponse.response);
+  assert.equal(invalidResponse.result.statusCode, 400);
 });
 
 test('opportunity suggestions use returned Search Console metrics and label wording heuristics', () => {
