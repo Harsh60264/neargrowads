@@ -252,6 +252,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   useEffect(() => {
     if (currentPath !== '/blog') return;
     let active = true;
+    void fetchBlogPosts().then((posts) => {
+      if (active) setBlogPosts(posts);
+    });
     void fetchPublicBlogCategories()
       .then((categories) => {
         if (active) setBlogCategories(categories);

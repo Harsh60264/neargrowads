@@ -8,8 +8,10 @@ import { publicText } from '../../data/publicCopy';
 import type { BlogCategory } from '../../data/blogCategories';
 import {
   blogHasBeenUpdatedSincePublication,
-  buildBlogCategoryFilterOptions,
+  ALL_BLOG_INSIGHTS_CATEGORY,
+  buildPublicBlogCategoryFilterOptions,
   filterBlogPostsByCategory,
+  resolvePublicBlogCategory,
   selectFeaturedBlogPost,
   sortBlogPostsByPublicationDate,
 } from '../../data/blogPublishing';
@@ -49,10 +51,10 @@ function ArticleMeta({ post, compact = false }: { post: BlogPost; compact?: bool
 
 export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategories = [], siteContent = DEFAULT_SITE_CONTENT, theme }: BlogIndexPageProps) => {
   const text = (key: string) => publicText(siteContent.copy, key);
-  const [activeCategory, setActiveCategory] = useState('All insights');
+  const [selectedCategory, setSelectedCategory] = useState(ALL_BLOG_INSIGHTS_CATEGORY);
   const [currentPage, setCurrentPage] = useState(1);
   const publishedPosts = useMemo(
-    () => sortBlogPostsByPublicationDate(posts.filter((post) => post.status !== 'draft')),
+    () => sortBlogPostsByPublicationDate(posts.filter((post) => post.status === undefined || post.status === 'published')),
     [posts],
   );
   const { post: featured, manuallyFeatured } = useMemo(
@@ -60,23 +62,24 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
     [publishedPosts],
   );
   const categoryOptions = useMemo(
-    () => buildBlogCategoryFilterOptions(configuredCategories, publishedPosts),
+    () => buildPublicBlogCategoryFilterOptions(configuredCategories, publishedPosts),
     [configuredCategories, publishedPosts],
   );
+  const activeCategory = resolvePublicBlogCategory(selectedCategory, categoryOptions);
   const categories = useMemo(
-    () => ['All insights', ...categoryOptions.map((category) => category.name)],
+    () => [ALL_BLOG_INSIGHTS_CATEGORY, ...categoryOptions.map((category) => category.name)],
     [categoryOptions],
   );
   const filteredPosts = useMemo(
-    () => activeCategory === 'All insights'
+    () => activeCategory === ALL_BLOG_INSIGHTS_CATEGORY
       ? publishedPosts.filter((post) => post.slug !== featured?.slug)
       : filterBlogPostsByCategory(publishedPosts, activeCategory),
     [activeCategory, featured?.slug, publishedPosts],
   );
-  const visibleArticleCount = filteredPosts.length + (activeCategory === 'All insights' && featured ? 1 : 0);
+  const visibleArticleCount = filteredPosts.length + (activeCategory === ALL_BLOG_INSIGHTS_CATEGORY && featured ? 1 : 0);
   const categoryCounts = useMemo(
     () => new Map<string, number>([
-      ['All insights', publishedPosts.length],
+      [ALL_BLOG_INSIGHTS_CATEGORY, publishedPosts.length],
       ...categoryOptions.map((category) => [category.name, category.articleCount] as [string, number]),
     ]),
     [categoryOptions, publishedPosts.length],
@@ -86,6 +89,10 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
     () => filteredPosts.slice((currentPage - 1) * ARTICLES_PER_PAGE, currentPage * ARTICLES_PER_PAGE),
     [currentPage, filteredPosts],
   );
+
+  useEffect(() => {
+    if (selectedCategory !== activeCategory) setSelectedCategory(activeCategory);
+  }, [activeCategory, selectedCategory]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -114,7 +121,7 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
               {text('blog.hero.description')}
             </p>
           </div>
-          <div className="mt-10 flex gap-2 overflow-x-auto pb-2 sm:mt-12 sm:flex-wrap sm:overflow-visible">
+          <div className="mt-10 flex flex-wrap gap-2 sm:mt-12">
             {categories.map((category) => {
               const selected = activeCategory === category;
               return (
@@ -122,8 +129,8 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
                   key={category}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setActiveCategory(category)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7] ${selected
+                  onClick={() => setSelectedCategory(category)}
+                  className={`inline-flex max-w-full shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7] ${selected
                     ? 'border-[#67D8B7]/50 bg-[#67D8B7]/10 text-[#B6F1DF]'
                     : 'border-white/10 bg-white/[0.03] text-white/60 hover:border-white/20 hover:text-white'}`}
                 >
@@ -138,7 +145,7 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
 
       <section className="py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {featured && activeCategory === 'All insights' && (
+          {featured && activeCategory === ALL_BLOG_INSIGHTS_CATEGORY && (
             <article className="group relative isolate mb-8 grid min-h-[380px] overflow-hidden rounded-3xl border border-white/10 bg-[#101A2A] shadow-[0_24px_80px_rgba(0,0,0,0.24)] transition-colors hover:border-[#67D8B7]/40 lg:mb-10 lg:min-h-[440px] lg:grid-cols-[1.02fr_0.98fr]">
               <div className="relative order-2 flex flex-col justify-center p-6 sm:p-8 lg:order-1 lg:p-12 xl:p-14">
                 <span className="mb-5 inline-flex w-fit items-center rounded-full border border-[#F5A623]/25 bg-[#F5A623]/[0.08] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F5C46E]">
@@ -193,7 +200,7 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8FE1A0]">Explore the journal</p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                {activeCategory === 'All insights' ? 'More perspectives for what’s next.' : `${activeCategory} insights`}
+                {activeCategory === ALL_BLOG_INSIGHTS_CATEGORY ? 'More perspectives for what’s next.' : `${activeCategory} insights`}
               </h2>
             </div>
             <span className="text-xs text-white/70">{visibleArticleCount} {visibleArticleCount === 1 ? 'article' : 'articles'}</span>
@@ -260,7 +267,7 @@ export const BlogIndexPage = ({ onNavigate, posts, categories: configuredCategor
                 );
               })}
             </div>
-          ) : !(activeCategory === 'All insights' && featured) ? (
+          ) : !(activeCategory === ALL_BLOG_INSIGHTS_CATEGORY && featured) ? (
             <div className="blog-empty-state rounded-2xl border border-white/10 bg-[#0D1724] px-6 py-14 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-[#67D8B7]" />
               <h3 className="mt-4 text-lg font-bold text-white">More articles are on the way.</h3>

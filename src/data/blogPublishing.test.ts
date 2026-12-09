@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BlogPost } from './blogData';
+import { BLOG_CATEGORIES } from './blogCategories';
 import {
+  ALL_BLOG_INSIGHTS_CATEGORY,
+  buildPublicBlogCategoryFilterOptions,
   blogHasBeenUpdatedSincePublication,
   buildBlogCategoryFilterOptions,
   countPublishedBlogPostsByCategory,
@@ -9,6 +12,7 @@ import {
   preserveBlogPublicationDate,
   publicationDateInputValue,
   reconcileFeaturedBlogPosts,
+  resolvePublicBlogCategory,
   selectFeaturedBlogPost,
   sortBlogPostsByPublicationDate,
 } from './blogPublishing';
@@ -139,6 +143,81 @@ test('category counts include only published articles while retaining empty cate
     { name: 'Google Ads', slug: 'google-ads', articleCount: 2 },
     { name: 'Unused', slug: 'unused', articleCount: 0 },
   ]);
+});
+
+test('public category filters count published articles and omit empty, draft-only, and hidden-only categories', () => {
+  const categories = [
+    { name: 'Google Business Profile & Local SEO' },
+    { name: 'Google Ads & PPC Advertising' },
+    { name: 'Unused category' },
+    { name: 'Draft-only category' },
+    { name: 'Hidden-only category' },
+  ];
+  const options = buildPublicBlogCategoryFilterOptions(categories, [
+    { category: 'Google Business Profile & Local SEO', status: 'published' },
+    { category: 'Google Business Profile & Local SEO', status: 'published' },
+    { category: 'Google Business Profile & Local SEO', status: 'published' },
+    { category: 'Google Ads & PPC Advertising', status: 'published' },
+    { category: 'Draft-only category', status: 'draft' },
+    { category: 'Hidden-only category', status: 'hidden' },
+  ]);
+
+  assert.deepEqual(options, [
+    { name: 'Google Business Profile & Local SEO', articleCount: 3 },
+    { name: 'Google Ads & PPC Advertising', articleCount: 1 },
+  ]);
+});
+
+test('public filters appear on first publish and disappear when the last article is unpublished or reassigned', () => {
+  const categories = [{ name: 'Google Ads' }, { name: 'Website Design' }];
+  const draft = { category: 'Google Ads', status: 'draft' };
+  assert.deepEqual(buildPublicBlogCategoryFilterOptions(categories, [draft]), []);
+
+  const published = { category: 'Google Ads', status: 'published' };
+  assert.deepEqual(buildPublicBlogCategoryFilterOptions(categories, [published]), [
+    { name: 'Google Ads', articleCount: 1 },
+  ]);
+  assert.deepEqual(buildPublicBlogCategoryFilterOptions(categories, [
+    { ...published, category: 'Website Design' },
+  ]), [
+    { name: 'Website Design', articleCount: 1 },
+  ]);
+  assert.deepEqual(buildPublicBlogCategoryFilterOptions(categories, [draft]), []);
+});
+
+test('stale public category selections safely resolve to All Insights', () => {
+  const options = buildPublicBlogCategoryFilterOptions(
+    [{ name: 'Google Ads' }],
+    [{ category: 'Google Ads', status: 'published' }],
+  );
+  assert.equal(resolvePublicBlogCategory('Google Ads', options), 'Google Ads');
+  assert.equal(resolvePublicBlogCategory('Empty category', options), ALL_BLOG_INSIGHTS_CATEGORY);
+  assert.equal(resolvePublicBlogCategory(ALL_BLOG_INSIGHTS_CATEGORY, options), ALL_BLOG_INSIGHTS_CATEGORY);
+});
+
+test('admin category counts retain all 21 CMS categories after the seven-article migration', () => {
+  const publishedArticle = (category: string) => ({ category, status: 'published' as const });
+  const posts = [
+    ...Array.from({ length: 3 }, () => publishedArticle('Google Business Profile & Local SEO')),
+    publishedArticle('Google Ads & PPC Advertising'),
+    publishedArticle('Website Design & Development'),
+    publishedArticle('AI Chatbots, Automation & Analytics'),
+    publishedArticle('Branding, Creative & Video Marketing'),
+  ];
+  const counts = countPublishedBlogPostsByCategory(BLOG_CATEGORIES, posts);
+
+  assert.equal(counts.length, 21);
+  assert.deepEqual(
+    counts.filter((category) => category.articleCount > 0).map(({ name, articleCount }) => [name, articleCount]),
+    [
+      ['Google Business Profile & Local SEO', 3],
+      ['Google Ads & PPC Advertising', 1],
+      ['Website Design & Development', 1],
+      ['AI Chatbots, Automation & Analytics', 1],
+      ['Branding, Creative & Video Marketing', 1],
+    ],
+  );
+  assert.equal(counts.filter((category) => category.articleCount === 0).length, 16);
 });
 
 test('publication date edits use calendar dates and ordinary edits keep the stored publication date', () => {

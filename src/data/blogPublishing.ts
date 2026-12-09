@@ -43,6 +43,8 @@ export interface BlogCategoryFilterOption {
   articleCount: number;
 }
 
+export const ALL_BLOG_INSIGHTS_CATEGORY = 'All Insights';
+
 export function countPublishedBlogPostsByCategory<T extends { name: string }>(
   categories: readonly T[],
   posts: readonly (Pick<BlogPost, 'category'> & { status?: BlogPost['status'] })[],
@@ -90,6 +92,29 @@ export function buildBlogCategoryFilterOptions(
   }
   legacyOptions.sort((left, right) => left.name.localeCompare(right.name));
   return [...configuredOptions, ...legacyOptions];
+}
+
+export function buildPublicBlogCategoryFilterOptions(
+  categories: readonly { name: string }[],
+  posts: readonly (Pick<BlogPost, 'category'> & { status?: string })[],
+): BlogCategoryFilterOption[] {
+  const publiclyPublishedPosts = posts.filter((post) =>
+    post.status === undefined || post.status === 'published',
+  );
+  return buildBlogCategoryFilterOptions(categories, publiclyPublishedPosts)
+    .filter((category) => category.articleCount > 0);
+}
+
+export function resolvePublicBlogCategory(
+  selectedCategory: string,
+  availableCategories: readonly BlogCategoryFilterOption[],
+): string {
+  if (selectedCategory.toLocaleLowerCase() === ALL_BLOG_INSIGHTS_CATEGORY.toLocaleLowerCase()) {
+    return ALL_BLOG_INSIGHTS_CATEGORY;
+  }
+  return availableCategories.find((category) =>
+    category.name.trim().toLocaleLowerCase() === selectedCategory.trim().toLocaleLowerCase(),
+  )?.name ?? ALL_BLOG_INSIGHTS_CATEGORY;
 }
 
 export function reconcileFeaturedBlogPosts<T extends PublishableBlogPost>(
