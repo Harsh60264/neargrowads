@@ -422,10 +422,18 @@ async function main() {
   ].join('\r\n') + '\r\n');
 
   const failed = rows.filter((row) => row['Verification result'].startsWith('FAIL'));
-  const previous404s = rows.filter((row) => row['Previous status'] === '404');
-  const fixed404s = previous404s.filter((row) =>
-    row['New status'] >= 300 && row['New status'] < 400 &&
-    row['Verification result'].startsWith('PASS'),
+  const previous404s = rows.filter((row) => String(row['Previous status']) === '404');
+  const fixed404s = testCases.filter((testCase, index) =>
+    String(testCase.previousStatus) === '404' &&
+    testCase.expectedStatus !== 404 &&
+    Number(rows[index]['New status']) >= 300 &&
+    Number(rows[index]['New status']) < 400 &&
+    rows[index]['Verification result'].startsWith('PASS'),
+  );
+  const historical404sPreserved = testCases.filter((testCase, index) =>
+    String(testCase.previousStatus) === '404' &&
+    testCase.expectedStatus === 404 &&
+    rows[index]['Verification result'].startsWith('PASS'),
   );
   const expected404s = rows.filter((row) => row['Verification result'].startsWith('PASS: expected 404'));
   console.log(JSON.stringify({
@@ -436,6 +444,7 @@ async function main() {
     totalChecks: rows.length,
     previously404Rows: previous404s.length,
     previously404Fixed: fixed404s.length,
+    historical404sPreserved: historical404sPreserved.length,
     expected404sPreserved: expected404s.length,
     failures: failed.length,
     report: decodeURIComponent(OUTPUT.pathname),
