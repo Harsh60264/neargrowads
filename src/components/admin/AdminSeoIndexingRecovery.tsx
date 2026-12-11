@@ -35,6 +35,34 @@ interface RecoveryPageRow extends PublicCanonicalPage {
 }
 
 const ORIGIN = 'https://www.neargrowads.com';
+const PHASE_3_PUBLISHED_AT = '2026-12-11T10:02:02Z';
+const PHASE_4_MONITORING_URLS = new Set([
+  `${ORIGIN}/catalogue/advertising-distribution-package`,
+  `${ORIGIN}/catalogue/ai-chatbot-development-package`,
+  `${ORIGIN}/catalogue/application-modernization-package`,
+  `${ORIGIN}/catalogue/digital-transformation-consulting-package`,
+  `${ORIGIN}/catalogue/enterprise-technology-consulting-package`,
+  `${ORIGIN}/catalogue/google-business-profile-management-package`,
+  `${ORIGIN}/catalogue/it-infrastructure-monitoring-package`,
+  `${ORIGIN}/catalogue/it-strategy-consulting-package`,
+  `${ORIGIN}/catalogue/local-business-promotion-package`,
+  `${ORIGIN}/catalogue/local-seo-multi-location-seo-services-package`,
+  `${ORIGIN}/catalogue/managed-technology-services-package`,
+  `${ORIGIN}/catalogue/market-research-intelligence-package`,
+  `${ORIGIN}/catalogue/marketing-consultation-growth-strategy-package`,
+  `${ORIGIN}/catalogue/meta-ads-performance-marketing-package`,
+  `${ORIGIN}/catalogue/mobile-app-development-package`,
+  `${ORIGIN}/catalogue/saas-development-package`,
+  `${ORIGIN}/catalogue/security-monitoring-package`,
+  `${ORIGIN}/catalogue/software-testing-quality-assurance-package`,
+  `${ORIGIN}/catalogue/vulnerability-assessment-package`,
+  `${ORIGIN}/services`,
+  `${ORIGIN}/services/ai-automation`,
+  `${ORIGIN}/catalogue/e-commerce-development-package`,
+  `${ORIGIN}/catalogue/api-security-package`,
+  `${ORIGIN}/catalogue/campaign-reporting-package`,
+  `${ORIGIN}/catalogue/enterprise-application-development-package`,
+]);
 const PRIVATE_OR_NOINDEX_PAGES: ExcludedCanonicalPage[] = [
   { path: '/privacy-policy', name: 'Privacy policy', reason: 'Existing server policy sets noindex.' },
   { path: '/terms-and-conditions', name: 'Terms and conditions', reason: 'Existing server policy sets noindex.' },
@@ -162,6 +190,10 @@ export function AdminSeoIndexingRecovery({ publicPages }: { publicPages: PublicC
   }, [indexingFile, indexingRecords, apiInspectionRecords, inspectionCheckedAt, performanceRecords, publicPages]);
 
   const publicRows = allRows.slice(0, publicPages.length);
+  const phase4MonitoringRows = useMemo(
+    () => allRows.filter((row) => PHASE_4_MONITORING_URLS.has(row.url)),
+    [allRows],
+  );
   const hasIndexingEvidence = indexingRecords.size > 0 || apiInspectionRecords.size > 0;
   const counts = useMemo(() => ({
     indexed: publicRows.filter((row) => row.statusEvidence.startsWith('Search Console') && INDEXED_STATUSES.has(row.status)).length,
@@ -409,6 +441,70 @@ export function AdminSeoIndexingRecovery({ publicPages }: { publicPages: PublicC
         {metric('Discovered · request review candidates', manualCandidates.length, 'Top 10 discovered-not-indexed URLs for owner review; no request is sent.')}
         {metric('Intentionally excluded routes', counts.intentionalExclusions, 'Local noindex policy unless the imported Search Console row confirms it.')}
       </div>
+
+      <article className={panel}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold">Phase 3 publication monitoring</h3>
+            <p className="mt-1 text-[10px] leading-4 text-[#819087]">
+              Baseline: 107 indexed, 28 not indexed, 1 unverified and 10 intentionally excluded.
+              {' '}Phase 3 package copy published at {PHASE_3_PUBLISHED_AT}. This panel is read-only and does not submit indexing requests.
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 overflow-auto rounded-xl border border-[#304135]">
+          <table className="w-full min-w-[940px] text-left text-[10px]">
+            <thead className="sticky top-0 bg-[#18231C] text-[#A9B8AD]">
+              <tr>
+                {['URL', 'Before publication', 'After URL Inspection', 'Google canonical', 'Last crawl', 'Fresh post-publication evidence'].map((column) =>
+                  <th key={column} className="px-3 py-2 font-semibold">{column}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {phase4MonitoringRows.map((row) => {
+                const postPublication = apiInspectionRecords.get(row.url);
+                const beforeStatus = indexingRecords.get(row.url)?.status;
+                const isPhase3Package = row.url.startsWith(`${ORIGIN}/catalogue/`) &&
+                  [
+                    'advertising-distribution-package', 'ai-chatbot-development-package', 'application-modernization-package',
+                    'digital-transformation-consulting-package', 'enterprise-technology-consulting-package',
+                    'google-business-profile-management-package', 'it-infrastructure-monitoring-package',
+                    'it-strategy-consulting-package', 'local-business-promotion-package',
+                    'local-seo-multi-location-seo-services-package', 'managed-technology-services-package',
+                    'market-research-intelligence-package', 'marketing-consultation-growth-strategy-package',
+                    'meta-ads-performance-marketing-package', 'mobile-app-development-package',
+                    'saas-development-package', 'security-monitoring-package',
+                    'software-testing-quality-assurance-package', 'vulnerability-assessment-package',
+                  ].some((slug) => row.url.endsWith(`/${slug}`));
+                const crawlIsFresh = Boolean(postPublication?.lastCrawl &&
+                  Date.parse(postPublication.lastCrawl) >= Date.parse(PHASE_3_PUBLISHED_AT));
+                return (
+                  <tr key={row.url} className="border-t border-[#304135] align-top">
+                    <td className="max-w-64 break-all px-3 py-2">
+                      <a href={row.url} target="_blank" rel="noreferrer" className="text-[#89DDAA] hover:underline">{row.url}</a>
+                    </td>
+                    <td className="max-w-56 px-3 py-2 text-[#A9B8AD]">
+                      {isPhase3Package ? 'Duplicate, Google chose different canonical' : beforeStatus || 'Unverified'}
+                    </td>
+                    <td className="max-w-56 px-3 py-2 text-[#D7E3D9]">
+                      {postPublication?.status ?? 'Not inspected in this session'}
+                    </td>
+                    <td className="max-w-56 break-all px-3 py-2 text-[#A9B8AD]">
+                      {postPublication?.googleCanonical || 'Not supplied'}
+                    </td>
+                    <td className="px-3 py-2 text-[#A9B8AD]">
+                      {postPublication?.lastCrawl || 'Not supplied'}
+                    </td>
+                    <td className="max-w-56 px-3 py-2 text-[#A9B8AD]">
+                      {postPublication ? (crawlIsFresh ? 'Fresh crawl evidence' : 'Stale or pre-publication crawl evidence') : 'No post-publication URL Inspection result'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </article>
 
       <article className={panel}>
         <div className="flex flex-wrap items-start justify-between gap-3">

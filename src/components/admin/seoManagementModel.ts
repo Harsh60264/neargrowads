@@ -151,6 +151,16 @@ export const CONFIGURED_SEO_REDIRECTS: ConfiguredSeoRedirect[] = [
     statusCode: 301,
   },
   {
+    source: '/partners',
+    destination: 'https://www.neargrowads.com/partners/localdrop',
+    statusCode: 308,
+  },
+  {
+    source: '/partners/',
+    destination: 'https://www.neargrowads.com/partners/localdrop',
+    statusCode: 308,
+  },
+  {
     source: '/',
     destination: 'https://www.neargrowads.com/',
     statusCode: 308,
