@@ -10,6 +10,10 @@ import {
 } from './server/cashfreePaymentRoutes.ts';
 import { createCustomerAuthHandlers } from './server/customerAuthRoutes.ts';
 import {
+  customerAuthSupabaseRequest,
+  resolveCustomerAuthSupabaseConfiguration,
+} from './server/customerAuthSupabase.ts';
+import {
   enrichCashfreeAdminOrders,
   isCashfreeProductionCheckoutReady,
   readCashfreeGatewayReadiness,
@@ -15406,9 +15410,12 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   });
 
   const customerAuth = createCustomerAuthHandlers({
-    supabaseUrl: () => process.env.SUPABASE_URL,
-    authRequest: supabaseAuthRequest,
+    supabaseUrl: () => resolveCustomerAuthSupabaseConfiguration(process.env).url,
+    authRequest: (pathname, init, accessToken) =>
+      customerAuthSupabaseRequest(pathname, init, accessToken, process.env),
     databaseRequest: supabaseAdminRequest,
+    ordersEnabled: () =>
+      !resolveCustomerAuthSupabaseConfiguration(process.env).usesProductionPreview,
     allowRequest: (req, action, res) => {
       const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
       const limits: Record<string, { maxRequests: number; windowMs: number }> = {

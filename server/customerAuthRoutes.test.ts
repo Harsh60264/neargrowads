@@ -174,3 +174,23 @@ test('orders are scoped to the verified account email and normalized to app reco
     }],
   });
 });
+
+test('does not use a staging service-role database for Production-authenticated Preview orders', async () => {
+  let databaseReads = 0;
+  const handlers = createCustomerAuthHandlers({
+    supabaseUrl: () => 'https://project.supabase.co',
+    authRequest: async () => responseWith(session),
+    databaseRequest: async () => {
+      databaseReads += 1;
+      return responseWith([]);
+    },
+    ordersEnabled: () => false,
+    allowRequest: () => true,
+  });
+  const res = new TestResponse();
+
+  await handlers.orders(request(undefined, { authorization: 'Bearer access-token' }), res);
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(databaseReads, 0);
+});

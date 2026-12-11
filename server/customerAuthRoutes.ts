@@ -22,6 +22,7 @@ export interface CustomerAuthDependencies {
   supabaseUrl(): string | undefined;
   authRequest(pathname: string, init?: RequestInit, accessToken?: string): Promise<Response>;
   databaseRequest(pathname: string, init?: RequestInit): Promise<Response>;
+  ordersEnabled?(): boolean;
   allowRequest(
     req: CustomerAuthRequest,
     action: string,
@@ -286,6 +287,10 @@ export function createCustomerAuthHandlers(deps: CustomerAuthDependencies): {
     orders: async (req: CustomerAuthRequest, res: CustomerAuthResponse): Promise<void> => {
       prepare(res);
       if (!deps.allowRequest(req, 'orders', res)) return;
+      if (deps.ordersEnabled && !deps.ordersEnabled()) {
+        res.status(503).json({ message: 'Your orders are temporarily unavailable.' });
+        return;
+      }
       const accessToken = readBearerToken(req);
       if (!accessToken) {
         res.status(401).json({ message: 'Sign in to view your orders.' });
