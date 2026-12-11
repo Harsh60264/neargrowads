@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "trailingSlash": false,
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "crons": [
@@ -136,6 +137,16 @@
       "source": "/gmb-audit/",
       "destination": "https://www.neargrowads.com/gmb-audit",
       "statusCode": 301
+    },
+    {
+      "source": "/partners",
+      "destination": "https://www.neargrowads.com/partners/localdrop",
+      "statusCode": 308
+    },
+    {
+      "source": "/partners/",
+      "destination": "https://www.neargrowads.com/partners/localdrop",
+      "statusCode": 308
     },
     {
       "source": "/",
