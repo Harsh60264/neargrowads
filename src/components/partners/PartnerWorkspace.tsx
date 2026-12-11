@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   BarChart3,
+  BookOpenText,
   CalendarDays,
   Camera,
   Check,
@@ -18,6 +19,7 @@ import {
   FileCheck2,
   Gauge,
   HandCoins,
+  House,
   LayoutDashboard,
   LifeBuoy,
   Layers,
@@ -26,6 +28,7 @@ import {
   MailCheck,
   MapPin,
   Menu,
+  MessageCircle,
   Megaphone,
   Package,
   Pencil,
@@ -41,6 +44,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { PartnerProfile } from './partnerTypes';
+import { NearGrowLogo } from '../brand/NearGrowLogo';
 import { PartnerLocationCapture } from './PartnerLocationCapture';
 import { buildPartnerWorkspaceActivity } from './partnerWorkspaceActivity';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
@@ -349,6 +353,12 @@ function getInitials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || '').join('') || 'P';
 }
 
+function PartnerAvatar({ profile, className }: { profile: PartnerProfile; className: string }) {
+  return profile.avatarUrl
+    ? <img className={className} src={profile.avatarUrl} alt="" />
+    : <span className={className} aria-hidden="true">{getInitials(profile.fullName)}</span>;
+}
+
 function DashboardSection({ data, onNavigate }: {
   data: PartnerWorkspaceData;
   onNavigate: (section: SectionId) => void;
@@ -435,9 +445,13 @@ function DashboardSection({ data, onNavigate }: {
             </table></div>
             <div className="nwg-delivery-cards">{recent.map((proof) => {
               return <article className="nwg-delivery-card" key={proof.id}>
-                <div><strong>{proof.business_name || campaignName(data, proof.campaign_id)}</strong><StatusPill status={proof.status} /></div>
-                <small>{proof.delivery_address || 'Address not provided in legacy record'} · {formatDate(proof.submitted_at)}</small>
-                {proof.status === 'approved' && <b>{formatNumber(proof.coins)} NGA Coins earned</b>}
+                <strong className="nwg-delivery-business">{proof.business_name || campaignName(data, proof.campaign_id)}</strong>
+                <address>{proof.delivery_address || 'Address not provided in legacy record'}</address>
+                <small className="nwg-delivery-date">Submitted {formatDate(proof.submitted_at)}</small>
+                <div className="nwg-delivery-meta">
+                  <StatusPill status={proof.status} />
+                  <b>{proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins earned` : proof.status === 'pending' ? 'Coins after approval' : 'No coins awarded'}</b>
+                </div>
                 {proof.latitude !== null && proof.longitude !== null && <a className="nwg-photo-link"
                   href={`https://www.google.com/maps?q=${proof.latitude},${proof.longitude}`} target="_blank" rel="noreferrer">View location</a>}
                 <a className="nwg-photo-link" href={proof.photoUrl} target="_blank" rel="noreferrer">View private proof photo</a>
@@ -1230,6 +1244,10 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   };
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (navigator.userAgent.includes('NearGrowAndroid/') && !location) {
+      setError('Share your current location before submitting delivery proof.');
+      return;
+    }
     if (deliveryAddress.trim().length < 3 || !photoDataUrl) {
       setError('Enter the delivery location, and capture or choose a proof photo.');
       return;
@@ -1340,7 +1358,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               }}>Cancel correction</button>
             </div>}
             <div className="nwg-location-picker nwg-delivery-location">
-              <label>Current Delivery Location <span className="nwg-required">*</span>
+              <label><span className="nwg-location-label">Current Delivery Location <span className="nwg-required">*</span></span>
                 <textarea required minLength={3} maxLength={500} value={deliveryAddress}
                   onChange={(event) => {
                     setDeliveryAddress(event.target.value);
@@ -1351,7 +1369,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               <button type="button" className="nwg-location-button" onClick={captureLocation} disabled={locationLoading}>
                 <LocateFixed size={16} />{locationLoading ? 'Detecting address…' : location ? 'Refresh Location' : 'Use My Location'}
               </button>
-              <small>Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.</small>
+              <small role="status" aria-live="polite">{locationLoading ? 'Requesting GPS location…' : 'Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.'}</small>
             </div>
             {locationError && <p className="nwg-feedback is-error" role="alert">{locationError}</p>}
             {location && <section className="nwg-location-confirmation" aria-label="GPS location evidence">
@@ -1370,30 +1388,30 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
                 loading="lazy" referrerPolicy="no-referrer" />
               <small>© OpenStreetMap contributors</small>
             </section>}
+            <p className="nwg-camera-instructions">Take a clear photo of the completed in-store handover. Camera controls stay available before and after capture.</p>
             <div className="nwg-camera-frame">
               {photoDataUrl ? <img src={photoDataUrl} alt="Captured partner proof preview" /> :
                 cameraStream ? <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview" /> :
                   <div className="nwg-camera-placeholder">
-                    <Camera size={30} /><strong>Live camera</strong>
-                    <span>Take a clear photo of the completed in-store handover.</span>
+                    <Camera size={30} /><strong>Camera preview</strong>
                   </div>}
               <canvas ref={canvasRef} className="nwg-hidden-canvas" />
               {cameraStream && <span className="nwg-live-label"><span />Live camera</span>}
               {photoDataUrl && <span className="nwg-live-label nwg-captured-label"><Check size={14} />Captured photo</span>}
-              <div className="nwg-camera-actions">
-                {!photoDataUrl && !cameraStream && <button type="button" className="nwg-button nwg-button-secondary" onClick={() => void startCamera()}>
-                  <Camera size={16} />Start live camera
-                </button>}
-                {cameraStream && <button type="button" className="nwg-button nwg-button-primary" onClick={capturePhoto}>
-                  <Camera size={16} />Capture photo
-                </button>}
-                {photoDataUrl && <button type="button" className="nwg-button nwg-button-secondary"
-                  onClick={() => { setPhotoDataUrl(''); setCameraError(''); }}><Camera size={16} />Retake photo</button>}
-                <label className="nwg-button nwg-button-secondary nwg-file-label"><Upload size={15} />Use photo
-                  <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
-                    onChange={(event) => void choosePhoto(event.target.files?.[0])} />
-                </label>
-              </div>
+            </div>
+            <div className="nwg-camera-actions">
+              {!photoDataUrl && !cameraStream && <button type="button" className="nwg-button nwg-button-secondary" onClick={() => void startCamera()}>
+                <Camera size={16} />Start live camera
+              </button>}
+              {cameraStream && <button type="button" className="nwg-button nwg-button-primary" onClick={capturePhoto}>
+                <Camera size={16} />Capture photo
+              </button>}
+              {photoDataUrl && <button type="button" className="nwg-button nwg-button-secondary"
+                onClick={() => { setPhotoDataUrl(''); setCameraError(''); }}><Camera size={16} />Retake photo</button>}
+              <label className="nwg-button nwg-button-secondary nwg-file-label"><Upload size={15} />Use photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
+                  onChange={(event) => void choosePhoto(event.target.files?.[0])} />
+              </label>
             </div>
             {cameraError && <p className="nwg-feedback is-error" role="alert">{cameraError}</p>}
             <label>Additional note (optional)<textarea value={note} maxLength={200}
@@ -1407,7 +1425,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
                   ? 'Deliver anywhere. One card is reserved on submit; 1,000 NGA Coins are credited only after approval.'
                   : 'No unreserved WildCards are available. Request a restock before submitting.'}</span>
               <button type="submit" className="nwg-button nwg-button-primary"
-                disabled={busy || deliveryAddress.trim().length < 3 ||
+                disabled={busy || (navigator.userAgent.includes('NearGrowAndroid/') && !location) || deliveryAddress.trim().length < 3 ||
                   !photoDataUrl || (!correctingProofId && data.inventory.available <= 0)}>
                 <Send size={15} />{busy ? 'Submitting…' : correctingProofId ? 'Correct and resubmit' : 'Submit Delivery Proof'}
               </button>
@@ -1423,21 +1441,34 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               setFilter(event.target.value); setShowAllHistory(false);
             }}>
               <option value="all">All deliveries</option><option value="pending">Pending</option>
-              <option value="approved">Approved</option><option value="needs_correction">Needs correction</option>
+              <option value="approved">Approved</option><option value="rejected">Rejected</option>
+              <option value="needs_correction">Needs correction</option>
               <option value="correction_requested">Correction requested</option>
             </select>} />
           {history.length ? <div className="nwg-proof-history">
             {visibleHistory.map((proof) => {
+              const rewardLabel = proof.status === 'approved'
+                ? `${formatNumber(proof.coins)} NGA Coins`
+                : proof.status === 'pending'
+                  ? 'Reward after approval'
+                  : 'No coins awarded';
               return <button type="button" key={proof.id} className="nwg-proof-history-row" onClick={() => setSelectedProof(proof)}>
-                <img src={proof.photoUrl} alt="" loading="lazy" />
-                <span className="nwg-proof-history-copy">
-                  <strong>{proof.id.slice(0, 8).toUpperCase()}</strong>
-                  <span>{proof.business_name || campaignName(data, proof.campaign_id)}</span>
-                  <small>{proof.delivery_address || 'Address not provided in legacy record'}</small>
-                  <small><CalendarDays size={13} />{formatDate(proof.submitted_at)}</small>
+                <span className="nwg-proof-history-thumb">
+                  <img src={proof.photoUrl} alt="" loading="lazy" />
                 </span>
-                <span className="nwg-proof-history-status"><StatusPill status={proof.status} />
-                  <small>{proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins` : 'No coins yet'}</small></span><ArrowRight size={17} />
+                <span className="nwg-proof-history-heading">
+                  <strong>Delivery ID: {proof.id.slice(0, 8).toUpperCase()}</strong>
+                  <span>{proof.business_name || campaignName(data, proof.campaign_id)}</span>
+                </span>
+                <small className="nwg-proof-history-address">
+                  {proof.delivery_address || 'Address not provided in legacy record'}
+                </small>
+                <small className="nwg-proof-history-date"><CalendarDays size={13} />{formatDate(proof.submitted_at)}</small>
+                <span className="nwg-proof-history-status">
+                  <StatusPill status={proof.status} />
+                  <small className="nwg-proof-history-reward">{rewardLabel}</small>
+                </span>
+                <ArrowRight size={17} />
               </button>;
             })}
           </div> : <EmptyState icon={FileCheck2} title="No proof history yet"
@@ -1514,10 +1545,15 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   );
 }
 
-function EarningsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefresh: () => Promise<void> }) {
+function EarningsSection({ data, onRefresh, onNavigate }: {
+  data: PartnerWorkspaceData;
+  onRefresh: () => Promise<void>;
+  onNavigate: (section: SectionId) => void;
+}) {
   const [query, setQuery] = useState('');
   const [withdrawalAmount, setWithdrawalAmount] = useState('');
   const [withdrawalFormOpen, setWithdrawalFormOpen] = useState(false);
+  const [activityTab, setActivityTab] = useState<'deliveries' | 'ledger'>('ledger');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -1551,8 +1587,8 @@ function EarningsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRe
 
   return (
     <section className="nwg-screen nwg-earnings-screen" aria-labelledby="partner-workspace-page-title">
-      <PageHeading eyebrow="Earnings & progress" title="Earnings & Progress"
-        description="Track your NGA Coins, withdrawal progress, pending approvals, and coin activity." />
+      <PageHeading eyebrow="Activity" title="Activity"
+        description="Your deliveries and coin transactions." />
       <section className="nwg-balance-strip">
         <div className="nwg-balance-total"><span><Coins size={27} /></span><div><strong>NGA Coins Balance</strong>
           <p>{formatNumber(balance)} <small>Available</small></p></div></div>
@@ -1562,7 +1598,11 @@ function EarningsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRe
         <strong className="nwg-balance-percent">{progress}%</strong>
         <div className="nwg-withdraw-action">
           <button type="button" className="nwg-button nwg-button-light" disabled={busy}
-            onClick={() => setWithdrawalFormOpen(true)}><Upload size={16} />Withdraw Coins</button>
+            onClick={() => setWithdrawalFormOpen(true)}><Upload size={16} />Withdraw</button>
+          <button type="button" className="nwg-withdrawal-history-link"
+            onClick={() => document.getElementById('nwg-withdrawal-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            Withdrawal history <ArrowRight size={14} />
+          </button>
           <small>Minimum {formatNumber(goal)} NGA Coins</small>
         </div>
       </section>
@@ -1585,6 +1625,73 @@ function EarningsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRe
           onClick={() => { setWithdrawalFormOpen(false); setWithdrawalAmount(''); }}>Cancel</button>
       </form>}
       {(error || message) && <p className={`nwg-feedback${error ? ' is-error' : ''}`} role={error ? 'alert' : 'status'}>{error || message}</p>}
+      <div className="nwg-activity-tabs" role="tablist" aria-label="Partner activity">
+        <button type="button" role="tab" aria-selected={activityTab === 'deliveries'}
+          className={activityTab === 'deliveries' ? 'is-active' : ''} onClick={() => setActivityTab('deliveries')}>
+          <Package size={17} />Deliveries
+        </button>
+        <button type="button" role="tab" aria-selected={activityTab === 'ledger'}
+          className={activityTab === 'ledger' ? 'is-active' : ''} onClick={() => setActivityTab('ledger')}>
+          <Coins size={17} />Coin ledger
+        </button>
+      </div>
+      {activityTab === 'deliveries' ? (
+        <section className="nwg-card nwg-activity-deliveries" role="tabpanel">
+          <CardHeading icon={Package} title="Deliveries"
+            description="Server-reviewed proof submissions and their latest status." />
+          {data.proofs.length ? <div className="nwg-activity-delivery-list">
+            {data.proofs.slice(0, 10).map((proof) => (
+              <article className="nwg-activity-delivery-row" key={proof.id}>
+                <span className="nwg-icon-box"><Package size={17} /></span>
+                <span><strong>{proof.business_name || campaignName(data, proof.campaign_id)}</strong>
+                  <small>{proof.delivery_address || 'Address not provided'} · {formatDate(proof.submitted_at)}</small>
+                  <StatusPill status={proof.status} />
+                </span>
+                <span className="nwg-activity-delivery-result">
+                  {proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins` : 'Awaiting review'}
+                  {proof.photoUrl && <a className="nwg-photo-link" href={proof.photoUrl} target="_blank" rel="noreferrer">View proof</a>}
+                </span>
+              </article>
+            ))}
+          </div> : <EmptyState icon={FileCheck2} title="No deliveries yet"
+            detail="Submitted proof and administrator review decisions will appear here." />}
+          <button type="button" className="nwg-link-button" onClick={() => onNavigate('proof')}>
+            Open delivery proof <ArrowRight size={15} />
+          </button>
+        </section>
+      ) : (
+      <>
+      <section className="nwg-card nwg-table-card nwg-ledger-card">
+        <CardHeading icon={Coins} title="Coin Ledger" description="A record of your recent coin activity."
+          trailing={<label className="nwg-search"><Search size={16} /><input type="search" value={query}
+            onChange={(event) => setQuery(event.target.value)} placeholder="Search by campaign or note…" /></label>} />
+        {filteredLedger.length ? <>
+          <div className="nwg-table-scroll"><table className="nwg-table">
+          <thead><tr><th>Date & time</th><th>Activity</th><th>Campaign / reference</th><th>Coins</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody>{filteredLedger.slice(0, 15).map((entry) => <tr key={entry.id}>
+            <td>{formatDate(entry.created_at)}</td><td className={entry.amount >= 0 ? 'nwg-positive' : 'nwg-negative'}>
+              {entry.amount >= 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}{entry.entry_type === 'adjustment' ? 'administrator adjustment' : entry.entry_type}</td>
+            <td>{entry.reference || campaignName(data, entry.campaign_id)}</td>
+            <td className={entry.amount < 0 ? 'nwg-negative' : 'nwg-positive'}>{entry.amount > 0 ? '+' : ''}{formatNumber(entry.amount)}</td>
+            <td><StatusPill status={entry.status} /></td><td>{entry.notes || '—'}</td>
+          </tr>)}</tbody>
+        </table></div>
+          <div className="nwg-ledger-cards">{filteredLedger.slice(0, 15).map((entry) => (
+            <article className="nwg-ledger-card-row" key={entry.id}>
+              <div><strong>{entry.entry_type === 'adjustment' ? 'Administrator adjustment' : entry.entry_type}</strong>
+                <StatusPill status={entry.status} /></div>
+              <p>{entry.reference || campaignName(data, entry.campaign_id)}</p>
+              <small>{formatDate(entry.created_at)}{entry.notes ? ` · ${entry.notes}` : ''}</small>
+              <b className={entry.amount < 0 ? 'nwg-negative' : 'nwg-positive'}>
+                {entry.amount > 0 ? '+' : ''}{formatNumber(entry.amount)} NGA Coins
+              </b>
+            </article>
+          ))}</div>
+        </> : <EmptyState icon={Coins} title={query ? 'No matching ledger entries' : 'No coin activity yet'}
+          detail={query ? 'Try another search term.' : 'Approved proof rewards and withdrawal activity will appear here.'} />}
+      </section>
+      </>
+      )}
       <div className="nwg-earnings-metrics">
         <MetricCard icon={Coins} label="Total Earned" value={formatNumber(data.coinSummary.totalEarned)} detail="Approved earnings" />
         <MetricCard icon={ArrowUp} label="Total Withdrawn" value={formatNumber(data.coinSummary.totalWithdrawn)} detail="Successfully transferred" />
@@ -1616,34 +1723,20 @@ function EarningsSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRe
           </div>
         </section>
       </div>
-      <section className="nwg-card nwg-table-card nwg-ledger-card">
-        <CardHeading icon={Coins} title="Coin Ledger" description="A record of your recent coin activity."
-          trailing={<label className="nwg-search"><Search size={16} /><input type="search" value={query}
-            onChange={(event) => setQuery(event.target.value)} placeholder="Search by campaign or note…" /></label>} />
-        {filteredLedger.length ? <>
-          <div className="nwg-table-scroll"><table className="nwg-table">
-          <thead><tr><th>Date & time</th><th>Activity</th><th>Campaign / reference</th><th>Coins</th><th>Status</th><th>Notes</th></tr></thead>
-          <tbody>{filteredLedger.slice(0, 15).map((entry) => <tr key={entry.id}>
-            <td>{formatDate(entry.created_at)}</td><td className={entry.amount >= 0 ? 'nwg-positive' : 'nwg-negative'}>
-              {entry.amount >= 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}{entry.entry_type === 'adjustment' ? 'administrator adjustment' : entry.entry_type}</td>
-            <td>{entry.reference || campaignName(data, entry.campaign_id)}</td>
-            <td className={entry.amount < 0 ? 'nwg-negative' : 'nwg-positive'}>{entry.amount > 0 ? '+' : ''}{formatNumber(entry.amount)}</td>
-            <td><StatusPill status={entry.status} /></td><td>{entry.notes || '—'}</td>
-          </tr>)}</tbody>
-        </table></div>
-          <div className="nwg-ledger-cards">{filteredLedger.slice(0, 15).map((entry) => (
-            <article className="nwg-ledger-card-row" key={entry.id}>
-              <div><strong>{entry.entry_type === 'adjustment' ? 'Administrator adjustment' : entry.entry_type}</strong>
-                <StatusPill status={entry.status} /></div>
-              <p>{entry.reference || campaignName(data, entry.campaign_id)}</p>
-              <small>{formatDate(entry.created_at)}{entry.notes ? ` · ${entry.notes}` : ''}</small>
-              <b className={entry.amount < 0 ? 'nwg-negative' : 'nwg-positive'}>
-                {entry.amount > 0 ? '+' : ''}{formatNumber(entry.amount)} NGA Coins
-              </b>
+      <section id="nwg-withdrawal-history" className="nwg-card nwg-withdrawal-history">
+        <CardHeading icon={Wallet} title="Withdrawal history"
+          description="Requests and their latest server-reviewed status." />
+        {data.withdrawals.length ? <div className="nwg-withdrawal-history-list">
+          {data.withdrawals.map((withdrawal) => (
+            <article key={withdrawal.id} className="nwg-withdrawal-history-row">
+              <span className="nwg-icon-box"><Wallet size={17} /></span>
+              <span><strong>{formatNumber(withdrawal.amount)} NGA Coins</strong>
+                <small>{formatDate(withdrawal.created_at)}{withdrawal.reference ? ` · ${withdrawal.reference}` : ''}</small></span>
+              <StatusPill status={withdrawal.status} />
             </article>
-          ))}</div>
-        </> : <EmptyState icon={Coins} title={query ? 'No matching ledger entries' : 'No coin activity yet'}
-          detail={query ? 'Try another search term.' : 'Approved proof rewards and withdrawal activity will appear here.'} />}
+          ))}
+        </div> : <EmptyState icon={Wallet} title="No withdrawal requests yet"
+          detail="Submitted requests will appear here after the server records them." />}
       </section>
     </section>
   );
@@ -1661,8 +1754,53 @@ function ProfileSection({ data, onProfileUpdated }: {
   const [currentLocation, setCurrentLocation] = useState<PartnerLocationSubmission | null>(data.user.currentLocation);
   const initialCurrentLocation = useRef(data.user.currentLocation);
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarDraft, setAvatarDraft] = useState('');
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const chooseAvatar = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG, or WebP photo up to 2 MB.');
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      return;
+    }
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        setError('The selected profile photo could not be read.');
+        return;
+      }
+      setAvatarDraft(reader.result);
+    };
+    reader.onerror = () => setError('The selected profile photo could not be read.');
+    reader.readAsDataURL(file);
+  };
+  const saveAvatar = async () => {
+    if (!avatarDraft) return;
+    setAvatarBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await partnerApi<{ user: PartnerProfile }>('/api/partners/profile/photo', {
+        method: 'POST',
+        body: JSON.stringify({ photoDataUrl: avatarDraft }),
+      });
+      onProfileUpdated(response.user);
+      setAvatarDraft('');
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      setMessage('Profile photo saved.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Your profile photo could not be saved.');
+    } finally { setAvatarBusy(false); }
+  };
+  const cancelAvatar = () => {
+    setAvatarDraft('');
+    if (avatarInputRef.current) avatarInputRef.current.value = '';
+    setError('');
+  };
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true); setError(''); setMessage('');
@@ -1693,26 +1831,56 @@ function ProfileSection({ data, onProfileUpdated }: {
       <PageHeading eyebrow="Profile & support" title={`Profile & Support — ${data.user.fullName.split(/\s+/)[0]}`}
         description="Manage your partner profile, get help, and follow the independent WildCard delivery guide." />
       <div className="nwg-profile-top">
-        <section className="nwg-card nwg-profile-summary">
-          <span className="nwg-profile-avatar" aria-hidden="true">{getInitials(data.user.fullName)}</span>
-          <div><h2>{data.user.fullName}</h2><p>Partner ID: {data.user.id.slice(0, 8).toUpperCase()}
-            <span className="nwg-separator">|</span><StatusPill status={data.user.status} /></p>
-            <div className="nwg-profile-location-details">
-              <span>Registration location: {data.user.registrationLocation?.address || 'Location not set'}</span>
-              <span>Current location: {data.user.currentLocation?.address || 'Location not set'}</span>
-              <span>State / Union Territory: {data.user.state || 'Not set yet'}</span>
-              <span>Preferred delivery areas: {data.user.preferredDeliveryAreas.length
-                ? data.user.preferredDeliveryAreas.join(', ')
-                : 'Not specified'}</span>
+        <div className="nwg-profile-details">
+          <section className="nwg-card nwg-profile-summary">
+            <PartnerAvatar profile={data.user} className="nwg-profile-avatar" />
+            <div><h2>{data.user.fullName}</h2><p>Partner ID: {data.user.id.slice(0, 8).toUpperCase()}
+              <span className="nwg-separator">|</span><StatusPill status={data.user.status} /></p>
+              <div className="nwg-profile-location-details">
+                <span>Registration location: {data.user.registrationLocation?.address || 'Location not set'}</span>
+                <span>Current location: {data.user.currentLocation?.address || 'Location not set'}</span>
+                <span>State / Union Territory: {data.user.state || 'Not set yet'}</span>
+                <span>Preferred delivery areas: {data.user.preferredDeliveryAreas.length
+                  ? data.user.preferredDeliveryAreas.join(', ')
+                  : 'Not specified'}</span>
+              </div>
             </div>
+          </section>
+          <div className="nwg-profile-edit-row">
+            <button className="nwg-button nwg-button-secondary" type="button" onClick={() => { setEditing((current) => !current); setError(''); }}>
+              <Pencil size={15} />{editing ? 'Cancel edit' : 'Edit profile'}
+            </button>
           </div>
-          <button className="nwg-button nwg-button-secondary" type="button" onClick={() => { setEditing((current) => !current); setError(''); }}>
-            <Pencil size={15} />{editing ? 'Cancel edit' : 'Edit profile'}
-          </button>
-        </section>
+        </div>
         {editing ? <section className="nwg-card nwg-edit-profile">
           <h2>Edit partner profile</h2>
           <form className="nwg-form" onSubmit={(event) => void saveProfile(event)}>
+            <div className="nwg-avatar-editor">
+              <PartnerAvatar
+                profile={avatarDraft ? { ...data.user, avatarUrl: avatarDraft } : data.user}
+                className="nwg-profile-avatar"
+              />
+              <div className="nwg-avatar-actions">
+                <label className="nwg-button nwg-button-secondary" htmlFor="partner-avatar-file">
+                  <Upload size={15} />Choose photo
+                </label>
+                <input
+                  ref={avatarInputRef}
+                  id="partner-avatar-file"
+                  className="nwg-avatar-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => chooseAvatar(event.target.files?.[0])}
+                />
+                {avatarDraft && <>
+                  <button type="button" className="nwg-button nwg-button-primary" disabled={avatarBusy} onClick={() => void saveAvatar()}>
+                    <Check size={15} />{avatarBusy ? 'Saving…' : 'Save'}
+                  </button>
+                  <button type="button" className="nwg-button nwg-button-secondary" disabled={avatarBusy} onClick={cancelAvatar}>Cancel</button>
+                </>}
+              </div>
+              <small>JPEG, PNG, or WebP · maximum 2 MB</small>
+            </div>
             <div className="nwg-form-two">
               <label>Full name<input required autoComplete="name" maxLength={80} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
               <label>Mobile number<input required type="tel" autoComplete="tel" maxLength={24} value={mobileNumber} onChange={(event) => setMobileNumber(event.target.value)} /></label>
@@ -1795,11 +1963,15 @@ export function PartnerWorkspace({
   profile,
   logoutError,
   onLogout,
+  onNavigate,
+  onOpenChat,
   busy,
 }: {
   profile: PartnerProfile;
   logoutError: string;
   onLogout: () => void;
+  onNavigate: (path: string) => void;
+  onOpenChat: () => void;
   busy: boolean;
 }) {
   const [section, setSection] = useState<SectionId>('dashboard');
@@ -1935,13 +2107,17 @@ export function PartnerWorkspace({
               <Menu aria-hidden="true" size={19} />
             </button>
             <div className="partner-workspace-topline-brand">
-              <span className="partner-preview-app-name">NearGrow <strong>WildCard</strong></span>
-              <span className="partner-preview-app-caption">Partner workspace</span>
+              <NearGrowLogo size="sm" className="partner-workspace-logo-light" />
+              <NearGrowLogo size="sm" variant="dark" className="partner-workspace-logo-dark" />
             </div>
+            <button type="button" className="partner-workspace-ask-neo" onClick={onOpenChat}>
+              <MessageCircle aria-hidden="true" size={16} /><span>Ask Neo</span>
+            </button>
             <div className="partner-workspace-account">
-              <span className="partner-workspace-account-avatar" aria-hidden="true">
-                {getInitials(workspace?.user.fullName || profile.fullName)}
-              </span>
+              <PartnerAvatar
+                profile={workspace?.user || profile}
+                className="partner-workspace-account-avatar"
+              />
               <span className="partner-workspace-account-copy">
                 <strong>{workspace?.user.fullName || profile.fullName}</strong>
                 <small>Delivery partner</small>
@@ -1972,7 +2148,8 @@ export function PartnerWorkspace({
               {section === 'dashboard' && <DashboardSection data={workspace} onNavigate={setSection} />}
               {section === 'inventory' && <IndependentInventorySection data={workspace} onNavigate={setSection} onRefresh={refreshWorkspace} />}
               {section === 'proof' && <ProofSection data={workspace} onRefresh={refreshWorkspace} />}
-              {section === 'earnings' && <EarningsSection data={workspace} onRefresh={refreshWorkspace} />}
+              {section === 'earnings' && <EarningsSection data={workspace} onRefresh={refreshWorkspace}
+                onNavigate={selectSection} />}
               {section === 'profile' && <ProfileSection data={workspace} onProfileUpdated={(user) => {
                 setWorkspace((current) => current ? { ...current, user } : current);
               }} />}
@@ -1980,6 +2157,14 @@ export function PartnerWorkspace({
           </main>
         </div>
       </div>
+      <nav className="partner-app-bottom-nav" aria-label="App navigation">
+        <button type="button" onClick={() => onNavigate('/')}><House size={20} /><span>Home</span></button>
+        <button type="button" onClick={() => onNavigate('/services')}><Package size={20} /><span>Explore</span></button>
+        <button type="button" onClick={() => onNavigate('/blog')}><BookOpenText size={20} /><span>Insights</span></button>
+        <button type="button" className="active" aria-current="page" onClick={() => selectSection('profile')}>
+          <UserRound size={20} /><span>Account</span>
+        </button>
+      </nav>
     </div>
   );
 }

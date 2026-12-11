@@ -253,6 +253,25 @@ test('profile updates require the authenticated partner and state filters requir
   assert.doesNotMatch(adminDetailRoute, /app_metadata|access_token|encrypted_password/);
 });
 
+test('partner photo uploads validate the image and bind storage and database paths to the active partner', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const photoRouteStart = server.indexOf("app.post('/api/partners/profile/photo'");
+  const photoRoute = server.slice(photoRouteStart, server.indexOf("app.post('/api/partners/reverse-geocode'", photoRouteStart));
+  assert.match(photoRoute, /isSameOriginRequest\(req\)/);
+  assert.match(photoRoute, /requirePartnerSession\(req, res\)/);
+  assert.match(photoRoute, /parsePartnerProofPhoto\(req\.body\?\.photoDataUrl\)/);
+  assert.match(photoRoute, /createPartnerProofPhoto\(profile\.id/);
+  assert.match(photoRoute, /subdirectory: 'avatars'/);
+  assert.match(photoRoute, /partner_profiles\?id=eq\.\$\{encodeURIComponent\(profile\.id\)\}/);
+  assert.match(photoRoute, /removePartnerProofPhoto\(newAvatarPath\)/);
+  assert.doesNotMatch(photoRoute, /req\.body\?\.avatar_path/);
+  assert.match(server, /const \{ avatarPath, \.\.\.safeProfile \} = profile/);
+
+  const migration = readFileSync(new URL('../supabase/migrations/20261129190000_partner_profile_avatar.sql', import.meta.url), 'utf8');
+  assert.match(migration, /add column if not exists avatar_path text/);
+  assert.match(migration, /avatar_path like id::text \|\| '\/avatars\/%'/);
+});
+
 test('partner location migration keeps private data nullable and admin searches use authenticated email and areas', () => {
   const migration = readFileSync(new URL('../supabase/migrations/20261205120000_partner_registration_location_details.sql', import.meta.url), 'utf8');
   assert.match(migration, /add column registration_location_address text/);

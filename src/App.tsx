@@ -67,6 +67,10 @@ type PublicTheme = PublicWebsiteThemeMode;
 
 function getSessionTheme(key = 'neargrow-theme'): PublicTheme {
   try {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('native_shell') === '2') {
+      return query.get('native_theme') === 'dark' ? 'dark' : 'light';
+    }
     const storedTheme = window.sessionStorage.getItem(key);
     if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
     return key === 'neargrow-admin-theme' && window.sessionStorage.getItem('neargrow-theme') === 'dark'
@@ -691,7 +695,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       return <LocalDropPage onNavigate={navigate} onBusinessModeChange={setLocalDropBusinessMode} />;
     }
     if (['/partners/portal-preview', '/partners/dashboard', '/partners/recovery', '/partners/register', '/partners/login'].includes(currentPath)) {
-      return <PartnerAuthPage onNavigate={navigate} />;
+      return <PartnerAuthPage onNavigate={navigate} onOpenChat={() => setChatOpen(true)} />;
     }
     if (currentPath === '/privacy-policy') {
       return <PrivacyPolicy onNavigate={navigate} siteContent={siteContent} />;
@@ -798,7 +802,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onModalOpenChange={setWildcardLaunchOpen}
               />
             )}
-            {!isBlogArticleRoute && (
+            {!isPartnerAuthRoute && !isBlogArticleRoute && (
               <Header
                 currentPath={currentPath}
                 onNavigate={navigate}
@@ -845,7 +849,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onOpenChat={() => setChatOpen(true)}
               />
             )}
-            {!isBlogArticleRoute && !isCmsPreview && !hidePartnerAuthAssistants && !hideLocalDropAssistants && !wildcardLaunchOpen && (
+            {!isBlogArticleRoute && !isCmsPreview &&
+              (!hidePartnerAuthAssistants || normalizedCurrentPath === '/partners/dashboard') &&
+              !hideLocalDropAssistants && !wildcardLaunchOpen && (
               <ChatbotWidget
                 siteContent={siteContent}
                 siteContentLoaded={siteContentLoaded}

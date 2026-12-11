@@ -17,7 +17,10 @@ export function getPartnerAuthInitialMode(pathname: string): AuthMode {
   return 'login';
 }
 
-export function PartnerAuthPage({ onNavigate }: { onNavigate: (path: string) => void }) {
+export function PartnerAuthPage({ onNavigate, onOpenChat }: {
+  onNavigate: (path: string) => void;
+  onOpenChat: () => void;
+}) {
   const [mode, setMode] = useState<AuthMode>(() => getPartnerAuthInitialMode(window.location.pathname));
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
   const [checking, setChecking] = useState(true);
@@ -222,7 +225,8 @@ export function PartnerAuthPage({ onNavigate }: { onNavigate: (path: string) => 
   if (profile && !isLoginRoute) {
     return (
       <Suspense fallback={<section className="grid min-h-[60vh] place-items-center"><LoaderCircle className="h-6 w-6 animate-spin" aria-label="Loading partner workspace" /></section>}>
-        <PartnerWorkspace profile={profile} logoutError={error} onLogout={() => void logout()} busy={busy} />
+        <PartnerWorkspace profile={profile} logoutError={error} onLogout={() => void logout()}
+          onNavigate={onNavigate} onOpenChat={onOpenChat} busy={busy} />
       </Suspense>
     );
   }
