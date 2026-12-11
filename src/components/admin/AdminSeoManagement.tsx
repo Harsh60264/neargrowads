@@ -18,8 +18,9 @@ import {
   type SitemapPageResult,
 } from './seoManagementModel';
 import { AdminSeoSearchPerformance } from './AdminSeoSearchPerformance';
+import { AdminSeoIndexingRecovery } from './AdminSeoIndexingRecovery';
 
-type SeoTab = 'overview' | 'pages' | 'services' | 'blogs' | 'catalogue' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'activity';
+type SeoTab = 'overview' | 'pages' | 'services' | 'blogs' | 'catalogue' | 'sitemap' | 'redirects' | 'technical' | 'search' | 'indexing-recovery' | 'activity';
 
 const TABS: Array<{ id: SeoTab; label: string }> = [
   { id: 'overview', label: 'SEO Overview' },
@@ -31,6 +32,7 @@ const TABS: Array<{ id: SeoTab; label: string }> = [
   { id: 'redirects', label: 'Redirects' },
   { id: 'technical', label: 'Technical Issues' },
   { id: 'search', label: 'Search Performance' },
+  { id: 'indexing-recovery', label: 'Indexing Recovery' },
   { id: 'activity', label: 'SEO Activity History' },
 ];
 
@@ -1350,6 +1352,12 @@ export function AdminSeoManagement({ onNavigate }: { onNavigate: (path: string) 
             <p className="mt-2 text-xs leading-5 text-[#A9B8AD]">New enquiries can store the enquiry page, first landing page, referring domain, and available first-touch UTM values in the existing Leads Database. Older records or unavailable browser attribution display Not recorded and are not backfilled. CRM lead counts and consent-gated GA4 events are separate; zero GA4 events does not mean zero enquiries.</p>
           </article>
         </div>
+      )}
+
+      {activeTab === 'indexing-recovery' && (
+        <AdminSeoIndexingRecovery
+          publicPages={pageRows.map(({ path, name, source }) => ({ path, name, source }))}
+        />
       )}
 
       {activeTab === 'activity' && (

@@ -90,6 +90,8 @@ import {
   type PlannedBlogCategoryAssignment,
 } from './src/data/blogCategoryTaxonomy';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
+import { buildBlogBreadcrumbStructuredData } from './src/data/blogBreadcrumbStructuredData';
+import { shouldNoindexPublicPath } from './src/data/publicSeoPolicy';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
   DEFAULT_ADMIN_CMS_THEME_ASSIGNMENTS,
@@ -6473,10 +6475,10 @@ async function resolvePublicPageMetadata(
 }> {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
   if (normalized === '/admin' || normalized.startsWith('/admin/')) {
-    return { found: true, title: 'Admin | NearGrow Ads', description: 'Administrative workspace.', image: '', noindex: true };
+    return { found: true, title: 'Admin | NearGrow Ads', description: 'Administrative workspace.', image: '', noindex: shouldNoindexPublicPath(normalized) };
   }
   if (normalized === '/thank-you') {
-    return { found: true, title: 'Thank You | NearGrow Ads', description: 'Thank you for contacting NearGrow Ads.', image: '', noindex: true };
+    return { found: true, title: 'Thank You | NearGrow Ads', description: 'Thank you for contacting NearGrow Ads.', image: '', noindex: shouldNoindexPublicPath(normalized) };
   }
   const staticSeoPages = {
     '/': 'home',
@@ -6499,7 +6501,7 @@ async function resolvePublicPageMetadata(
       '/privacy-policy': 'Privacy Policy | NearGrow Ads',
       '/terms-and-conditions': 'Terms and Conditions | NearGrow Ads',
     };
-    return { found: true, title: titles[normalized], description: 'NearGrow Ads website information.', image: '', noindex: normalized === '/privacy-policy' || normalized === '/terms-and-conditions' };
+    return { found: true, title: titles[normalized], description: 'NearGrow Ads website information.', image: '', noindex: shouldNoindexPublicPath(normalized) };
   }
   if (normalized === '/partners/localdrop') {
     return {
@@ -6524,7 +6526,7 @@ async function resolvePublicPageMetadata(
       title: partnerAuthPageTitle,
       description: 'Sign in or create a NearGrow WildCard delivery partner account.',
       image: '',
-      noindex: true,
+      noindex: shouldNoindexPublicPath(normalized),
     };
   }
   const serviceMatch = normalized.match(/^\/services\/([a-z0-9-]+)$/);
@@ -6585,7 +6587,8 @@ async function loadPublicInitialRenderData(
     siteContent: await readSiteContent(),
   };
 
-  if (normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/')) {
+  if (normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/') ||
+    normalized.startsWith('/services/')) {
     initialData.blogPosts = sortBlogPostsByPublicationDate(
       (await readBlogPosts()).filter((post) => post.status === 'published'),
     );
@@ -6694,7 +6697,7 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
       };
       rendered = rendered.replace(
         '</head>',
-        `<script type="application/ld+json">${serializePublicRenderData(articleSchema)}</script></head>`,
+        `<script type="application/ld+json">${serializePublicRenderData(articleSchema)}</script><script type="application/ld+json">${serializePublicRenderData(buildBlogBreadcrumbStructuredData(origin, canonicalUrl, article.title))}</script></head>`,
       );
     }
     const serviceMatch = pathname.match(/^\/services\/([a-z0-9-]+)$/);

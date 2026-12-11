@@ -35,6 +35,7 @@ import type { BlogCategory } from './data/blogCategories';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from './data/siteContent';
 import { publicMedia } from './data/publicMedia';
 import { resolveCanonicalPageOrigin } from './data/siteCanonical';
+import { shouldNoindexPublicPath } from './data/publicSeoPolicy';
 import { captureFirstTouchCampaign } from './data/leadTracking';
 import { PublicActivityTracker } from './components/PublicActivityTracker';
 import { MarketingAnalyticsConsent } from './components/MarketingAnalyticsConsent';
@@ -411,7 +412,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       ['name', 'twitter:title', seo.title],
       ['name', 'twitter:description', seo.description],
       ['name', 'twitter:image', new URL(socialImage, `${siteOrigin.replace(/\/+$/, '')}/`).href],
-      ['name', 'robots', currentPath.startsWith('/admin') || currentPath === '/thank-you' || (normalizedPath.startsWith('/partners/') && normalizedPath !== '/partners/localdrop') || isCmsPreview ? 'noindex, nofollow' : 'index, follow'],
+      ['name', 'robots', shouldNoindexPublicPath(normalizedPath, isCmsPreview) ? 'noindex, nofollow' : 'index, follow'],
     ] as const;
     const previousMeta = metaEntries.map(([attribute, name, content]) => {
       const selector = `meta[${attribute}="${name}"]`;
@@ -707,7 +708,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       const slug = currentPath.replace('/services/', '');
       const service = SERVICES.find((s) => s.slug === slug);
       if (service) {
-        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} initialPublishedServices={websiteServices} initialCaseStudies={initialData?.caseStudies} />;
+        return <ServiceDetailPage service={service} onNavigate={navigate} siteContent={siteContent} theme={theme} initialPublishedServices={websiteServices} initialCaseStudies={initialData?.caseStudies} relatedBlogPosts={blogPosts} />;
       }
       return <ManagedWebsiteServiceDetailPage slug={slug} onNavigate={navigate} theme={theme} siteContent={siteContent} initialService={websiteServices?.find((item) => item.slug === slug)} initialServices={websiteServices} previewDrafts={isServicePortfolioPreview} />;
     }

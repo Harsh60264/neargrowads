@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ServiceItem } from '../../data/servicesData';
 import type { CaseStudy } from '../../data/caseStudiesData';
+import type { BlogPost } from '../../data/blogData';
 import { resolveWebsiteServiceImage, type WebsiteService } from '../../data/websiteServices';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import { followPublicDestination, isSafePublicDestination } from '../../data/publicLinks';
@@ -272,6 +273,7 @@ interface ServiceDetailPageProps {
   theme: 'light' | 'dark';
   initialPublishedServices?: WebsiteService[];
   initialCaseStudies?: CaseStudy[];
+  relatedBlogPosts?: BlogPost[];
 }
 
 export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
@@ -281,6 +283,7 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
   theme,
   initialPublishedServices,
   initialCaseStudies,
+  relatedBlogPosts = [],
 }) => {
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [managedService, setManagedService] = useState<WebsiteService | null>(
@@ -364,6 +367,9 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
   const relatedCaseStudy = publishedCaseStudies.find((study) => study.serviceSlug === service.slug);
 
   const relatedServicesList = publishedServices.filter((item) => service.relatedServices.includes(item.slug));
+  const relatedArticles = relatedBlogPosts.filter((post) =>
+    post.relatedServiceSlug === service.slug && (post.status === undefined || post.status === 'published'),
+  );
   const serviceImage = managedService ? resolveWebsiteServiceImage(managedService, theme) : null;
   const hasServiceImage = Boolean(serviceImage?.backgroundEnabled && serviceImage.url);
   const primaryCtaDestination = service.primaryCtaLink && isSafePublicDestination(service.primaryCtaLink)
@@ -678,6 +684,29 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
           </div>
         </div>
       </section>
+      {relatedArticles.length > 0 && (
+        <section className="border-t border-[#E5E9E4] bg-white py-12 sm:py-14">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-xl font-bold text-[#171A17]">Related reading</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {relatedArticles.map((post) => (
+                <a
+                  key={post.slug}
+                  href={`/blog/${encodeURIComponent(post.slug)}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigate(`/blog/${encodeURIComponent(post.slug)}`);
+                  }}
+                  className="rounded-xl border border-[#E5E9E4] bg-[#F7F9F6] p-4 transition hover:border-[#3EA259]"
+                >
+                  <h3 className="text-sm font-bold text-[#171A17]">{post.title}</h3>
+                  <p className="mt-2 text-xs leading-5 text-[#626A63]">{post.excerpt}</p>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
       <section className="border-t border-[#E5E9E4] bg-white py-10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div>

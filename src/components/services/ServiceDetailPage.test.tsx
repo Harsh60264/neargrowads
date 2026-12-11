@@ -3,6 +3,7 @@ import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ManagedWebsiteServiceDetailPage, ServiceDetailPage } from './ServiceDetailPage';
 import { SERVICES } from '../../data/servicesData';
+import { BLOG_POSTS } from '../../data/blogData';
 import type { WebsiteService } from '../../data/websiteServices';
 
 function toPublishedService(service: (typeof SERVICES)[number], displayOrder: number): WebsiteService {
@@ -40,6 +41,7 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
         theme="light"
         initialPublishedServices={publishedServices}
         initialCaseStudies={[]}
+        relatedBlogPosts={BLOG_POSTS}
       />,
     );
 
@@ -66,7 +68,32 @@ test('all published service pages render crawlable breadcrumbs, consultation CTA
     } else {
       assert.doesNotMatch(markup, /href="\/gmb-audit"/);
     }
+
+    if (service.slug === 'ai-automation') {
+      assert.match(markup, /href="\/blog\/practical-ai-automation-for-small-business"/);
+      assert.match(markup, /Pragmatic AI Automation for Small Businesses: What Actually Works Today/);
+    } else {
+      assert.doesNotMatch(markup, /href="\/blog\/practical-ai-automation-for-small-business"/);
+    }
   }
+});
+
+test('service pages omit related article links for unpublished posts', () => {
+  const service = SERVICES.find((item) => item.slug === 'ai-automation');
+  const article = BLOG_POSTS.find((post) => post.slug === 'practical-ai-automation-for-small-business');
+  assert.ok(service);
+  assert.ok(article);
+  const markup = renderToStaticMarkup(
+    <ServiceDetailPage
+      service={service}
+      onNavigate={() => undefined}
+      theme="light"
+      initialPublishedServices={SERVICES.map(toPublishedService)}
+      initialCaseStudies={[]}
+      relatedBlogPosts={[{ ...article, status: 'draft' }]}
+    />,
+  );
+  assert.doesNotMatch(markup, /href="\/blog\/practical-ai-automation-for-small-business"/);
 });
 
 test('managed service pages link to the published package catalogue', () => {
