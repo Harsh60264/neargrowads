@@ -76,6 +76,7 @@ export function PartnerLocationCapture({
       : null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -94,8 +95,10 @@ export function PartnerLocationCapture({
   const updateManualAddress = (nextAddress: string) => {
     setAddress(nextAddress);
     setError('');
+    setStatus('');
     const trimmed = nextAddress.trim();
     if (!trimmed) {
+      setCapturedGps(null);
       onChange(null);
       return;
     }
@@ -112,6 +115,7 @@ export function PartnerLocationCapture({
 
   const detectLocation = () => {
     setError('');
+    setStatus('');
     if (consentRequired && !consent) {
       setError('Agree to share your location once before detection.');
       return;
@@ -121,10 +125,12 @@ export function PartnerLocationCapture({
       return;
     }
     setBusy(true);
+    setStatus('Requesting device location…');
     navigator.geolocation.getCurrentPosition(async (position) => {
       if (![position.timestamp, position.coords.latitude, position.coords.longitude, position.coords.accuracy]
         .every(Number.isFinite)) {
         setBusy(false);
+        setStatus('');
         setError('Your device returned invalid GPS data. Retry or enter your location manually.');
         return;
       }
@@ -134,11 +140,22 @@ export function PartnerLocationCapture({
         accuracyMeters: position.coords.accuracy,
         capturedAt: new Date(position.timestamp).toISOString(),
       };
-      setCapturedGps(capture);
       if (capture.accuracyMeters <= 0 || capture.accuracyMeters > 50_000) {
         setBusy(false);
+        setStatus('GPS captured, but its accuracy is too low to use.');
         setError('The GPS accuracy is too low to use. Retry from a clearer location or enter your address manually.');
         return;
+      }
+      setCapturedGps(capture);
+      setStatus('GPS acquired. Looking up the address…');
+      const existingAddress = address.trim();
+      if (existingAddress.length >= 3) {
+        onChange({
+          address: existingAddress,
+          ...capture,
+          source: 'gps_manual',
+          components: null,
+        });
       }
       try {
         const response = await fetch(endpoint, {
@@ -172,9 +189,11 @@ export function PartnerLocationCapture({
         };
         setAddress(detected.address);
         onChange(detected);
+        setStatus('Address resolved. Review the location and save your profile.');
         const detectedState = normalizeDetectedIndianState(detected.components?.state);
         if (detectedState) onDetectedState?.(detectedState);
       } catch (reason) {
+        setStatus('GPS coordinates were captured, but the address could not be resolved. Enter or correct the address below.');
         setError(reason instanceof Error
           ? reason.message
           : 'Address detection failed. Retry or enter your location manually.');
@@ -183,26 +202,40 @@ export function PartnerLocationCapture({
       }
     }, (reason) => {
       setBusy(false);
+      setStatus('');
       setError(reason.code === reason.PERMISSION_DENIED
-        ? 'Location permission was denied. Enable location access in your browser settings or enter your location manually.'
+        ? 'Location permission was denied. Allow location access in Android Settings or this browser\'s site settings, then retry; you can also enter your location manually.'
         : reason.code === reason.TIMEOUT
-          ? 'Location detection timed out. Retry or enter your location manually.'
-          : 'Your location could not be detected. Check your device settings or enter it manually.');
+          ? 'GPS acquisition timed out. Retry from a place with a clearer signal, or enter your location manually.'
+          : 'Device location services may be off or your position is unavailable. Check Android Location and retry, or enter your location manually.');
     }, {
-      enableHighAccuracy: true,
+      enableHighAccuracy: false,
       maximumAge: 0,
-      timeout: 15_000,
+      timeout: 25_000,
     });
   };
 
-  const details = value?.components
+  const hasGps = capturedGps !== null || (
+    value?.latitude !== null && value?.latitude !== undefined &&
+    value.longitude !== null && value.longitude !== undefined
+  );
+  const locationForDisplay = capturedGps ?? (value && value.latitude !== null &&
+    value.longitude !== null && value.accuracyMeters !== null && value.capturedAt !== null
+    ? {
+        latitude: value.latitude,
+        longitude: value.longitude,
+        accuracyMeters: value.accuracyMeters,
+        capturedAt: value.capturedAt,
+      }
+    : null);
+  const displayedCoordinatesMatchValue = value !== null && locationForDisplay !== null &&
+    locationForDisplay.latitude === value.latitude && locationForDisplay.longitude === value.longitude;
+  const details = displayedCoordinatesMatchValue && value.components
     ? COMPONENTS.flatMap(([key, label]) => value.components?.[key]
       ? [`${label}: ${value.components[key]}`]
       : [])
     : [];
-  const detectedByGps = value?.source === 'gps_reverse_geocoded';
-  const hasGps = value?.latitude !== null && value?.latitude !== undefined &&
-    value.longitude !== null && value.longitude !== undefined;
+  const detectedByGps = displayedCoordinatesMatchValue && value?.source === 'gps_reverse_geocoded';
 
   return (
     <section className={`partner-location-capture${className ? ` ${className}` : ''}`} aria-labelledby={`${idPrefix}-heading`}>
@@ -237,14 +270,17 @@ export function PartnerLocationCapture({
       <small className="partner-location-help">
         {helperText}
       </small>
+      {status && <small className="partner-location-help" role="status">{status}</small>}
       {error && <p className="partner-location-error" role="alert">{error}</p>}
-      {value && (
+      {(value || capturedGps) && (
         <div className="partner-location-result" role="status">
-          <strong><MapPin size={15} aria-hidden="true" />{detectedByGps ? 'Location detected' : 'Location entered manually'}</strong>
-          <span>{value.address}</span>
+          <strong><MapPin size={15} aria-hidden="true" />{detectedByGps
+            ? 'Location detected'
+            : hasGps ? 'GPS coordinates captured' : 'Location entered manually'}</strong>
+          <span>{address || 'Address not resolved. Enter or correct the address above.'}</span>
           {details.length > 0 && <small>{details.join(' · ')}</small>}
-          {hasGps && value.accuracyMeters !== null && (
-            <small>GPS: {value.latitude?.toFixed(5)}, {value.longitude?.toFixed(5)} · Accuracy ±{Math.round(value.accuracyMeters)} m</small>
+          {locationForDisplay && (
+            <small>GPS: {locationForDisplay.latitude.toFixed(5)}, {locationForDisplay.longitude.toFixed(5)} · Accuracy ±{Math.round(locationForDisplay.accuracyMeters)} m</small>
           )}
         </div>
       )}

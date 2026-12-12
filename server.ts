@@ -9,6 +9,10 @@ import {
   createCashfreeWebhookHandler,
 } from './server/cashfreePaymentRoutes.ts';
 import {
+  createAppCashfreeOrderHandler,
+  createAppCustomerOrdersHandler,
+} from './server/appCashfreeRoutes.ts';
+import {
   enrichCashfreeAdminOrders,
   isCashfreeProductionCheckoutReady,
   readCashfreeGatewayReadiness,
@@ -3767,6 +3771,7 @@ interface PartnerProfile {
   id: string;
   email: string;
   fullName: string;
+  avatarPath?: string;
   mobileNumber: string;
   state: string | null;
   preferredDeliveryAreas: string[];
@@ -4140,7 +4145,7 @@ function partnerLocationColumns(
 async function readPartnerProfile(userId: string): Promise<PartnerProfile | undefined> {
   const query = new URLSearchParams({
     id: `eq.${userId}`,
-    select: 'id,email,full_name,mobile_number,state,preferred_delivery_areas,status,registration_location_address,registration_location_latitude,registration_location_longitude,registration_location_accuracy_meters,registration_location_captured_at,registration_location_address_source,registration_location_components,current_location_address,current_location_latitude,current_location_longitude,current_location_accuracy_meters,current_location_captured_at,current_location_address_source,current_location_components',
+    select: 'id,email,full_name,avatar_path,mobile_number,state,preferred_delivery_areas,status,registration_location_address,registration_location_latitude,registration_location_longitude,registration_location_accuracy_meters,registration_location_captured_at,registration_location_address_source,registration_location_components,current_location_address,current_location_latitude,current_location_longitude,current_location_accuracy_meters,current_location_captured_at,current_location_address_source,current_location_components',
     limit: '1',
   });
   const rows = await readSupabaseJson<Array<Record<string, unknown>>>(
@@ -4153,6 +4158,14 @@ async function readPartnerProfile(userId: string): Promise<PartnerProfile | unde
   const preferredDeliveryAreas = normalizePreferredDeliveryAreas(row?.preferred_delivery_areas);
   const registrationLocation = row ? readStoredPartnerLocation(row, 'registration') : undefined;
   const currentLocation = row ? readStoredPartnerLocation(row, 'current') : undefined;
+  const avatarPrefix = `${String(row?.id || '')}/avatars/`;
+  const rawAvatarPath = typeof row?.avatar_path === 'string' && row.avatar_path.startsWith(avatarPrefix)
+    ? row.avatar_path
+    : undefined;
+  const avatarPath = rawAvatarPath &&
+    /^[0-9a-f-]{36}\.(?:jpg|png|webp)$/i.test(rawAvatarPath.slice(avatarPrefix.length))
+    ? rawAvatarPath
+    : undefined;
   if (!row || typeof row.id !== 'string' || typeof row.email !== 'string' ||
     typeof row.full_name !== 'string' || typeof row.mobile_number !== 'string' ||
     (row.state !== null && row.state !== undefined && !state) ||
@@ -4168,6 +4181,7 @@ async function readPartnerProfile(userId: string): Promise<PartnerProfile | unde
     preferredDeliveryAreas,
     registrationLocation,
     currentLocation,
+    ...(avatarPath ? { avatarPath } : {}),
     status: row.status as PartnerProfile['status'],
   };
 }
@@ -4561,6 +4575,18 @@ async function getPartnerProofPhotoUrl(objectPath: string): Promise<string> {
   return `${baseUrl}/storage/v1${signedPath.startsWith('/storage/v1/') ? signedPath.slice('/storage/v1'.length) : signedPath}`;
 }
 
+async function partnerProfileForResponse(
+  profile: PartnerProfile,
+  avatarUrl?: string,
+): Promise<Omit<PartnerProfile, 'avatarPath'> & { avatarUrl?: string }> {
+  const { avatarPath, ...safeProfile } = profile;
+  if (!avatarPath) return safeProfile;
+  return {
+    ...safeProfile,
+    avatarUrl: avatarUrl || await getPartnerProofPhotoUrl(avatarPath),
+  };
+}
+
 interface PartnerProofRevisionRecord {
   id: string;
   proof_id: string;
@@ -4887,7 +4913,7 @@ async function loadPartnerWorkspace(profile: PartnerProfile): Promise<Record<str
     corrections: correctionsByHandover.get(handover.id) || [],
   })));
   return {
-    user: profile,
+    user: await partnerProfileForResponse(profile),
     campaigns: campaignViews,
     proofs: proofViews,
     stockHistory: movements,
@@ -7659,7 +7685,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       if (!sessions[0]?.expires_at) throw new Error('Supabase did not return the partner session expiry.');
       setPartnerSessionCookie(req, res, sessionId, userId, sessions[0].expires_at);
       partnerLoginAttempts.delete(clientIp);
-      res.json({ authenticated: true, user: profile });
+      res.json({ authenticated: true, user: await partnerProfileForResponse(profile) });
     } catch (error) {
       if (error instanceof SupabaseRequestError && ['PGRST205', '42P01', '42703'].includes(error.code || '')) {
         res.status(503).json({ message: 'Partner account access is not available until the partner SQL migration is applied.' });
@@ -7674,7 +7700,10 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     res.setHeader('Cache-Control', 'no-store');
     try {
       const profile = await authenticatePartnerSession(req);
-      res.json({ authenticated: Boolean(profile), ...(profile ? { user: profile } : {}) });
+      res.json({
+        authenticated: Boolean(profile),
+        ...(profile ? { user: await partnerProfileForResponse(profile) } : {}),
+      });
     } catch (error) {
       if (error instanceof SupabaseRequestError && ['PGRST205', '42P01', '42703'].includes(error.code || '')) {
         res.status(503).json({ authenticated: false, message: 'Partner account access is not available until the partner SQL migration is applied.' });
@@ -7738,10 +7767,61 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       ));
       const updatedProfile = await readPartnerProfile(profile.id);
       if (!updatedProfile) throw new Error('The saved partner profile could not be read back.');
-      res.json({ user: updatedProfile });
+      res.json({ user: await partnerProfileForResponse(updatedProfile) });
     } catch (error) {
       console.error('[NearGrow Ads] Partner profile update failed:', error);
       res.status(503).json({ message: 'Your profile could not be saved. Please try again.' });
+    }
+  });
+
+  app.post('/api/partners/profile/photo', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ message: 'Profile photos must be uploaded from this website.' });
+      return;
+    }
+    const profile = await requirePartnerSession(req, res);
+    if (!profile) return;
+    const photo = parsePartnerProofPhoto(req.body?.photoDataUrl);
+    if (!photo) {
+      res.status(400).json({ message: 'Choose a valid JPEG, PNG, or WebP profile photo up to 2 MB.' });
+      return;
+    }
+
+    let newAvatarPath: string | undefined;
+    let profileUpdated = false;
+    try {
+      newAvatarPath = await createPartnerProofPhoto(profile.id, photo.contentType, photo.bytes, {
+        subdirectory: 'avatars',
+      });
+      const avatarUrl = await getPartnerProofPhotoUrl(newAvatarPath);
+      await readSupabaseJson<unknown>(await supabaseAdminRequest(
+        `rest/v1/partner_profiles?id=eq.${encodeURIComponent(profile.id)}`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ avatar_path: newAvatarPath }),
+        },
+      ));
+      profileUpdated = true;
+      res.json({
+        user: await partnerProfileForResponse({ ...profile, avatarPath: newAvatarPath }, avatarUrl),
+      });
+      if (profile.avatarPath) {
+        void removePartnerProofPhoto(profile.avatarPath).catch((error: unknown) => {
+          console.error('[NearGrow Ads] Previous partner avatar cleanup failed:', error);
+        });
+      }
+    } catch (error) {
+      if (newAvatarPath && !profileUpdated) {
+        try {
+          await removePartnerProofPhoto(newAvatarPath);
+        } catch (cleanupError) {
+          console.error('[NearGrow Ads] Failed partner avatar upload cleanup failed:', cleanupError);
+        }
+      }
+      console.error('[NearGrow Ads] Partner profile photo update failed:', error);
+      res.status(503).json({ message: 'Your profile photo could not be saved. Your previous photo is unchanged.' });
     }
   });
 
@@ -7975,6 +8055,14 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     }
   });
 
+  app.post(['/api/partners/proofs', '/api/partners/proofs/:proofId/resubmit'], (req, res, next) => {
+    if (req.get('user-agent')?.includes('NearGrowAndroid/') &&
+        (!Number.isFinite(req.body?.latitude) || !Number.isFinite(req.body?.longitude))) {
+      res.status(400).json({ message: 'Share your current location with the proof.' });
+      return;
+    }
+    next();
+  });
   app.post('/api/partners/proofs', async (req: Request, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
     if (!isSameOriginRequest(req)) {
@@ -15447,6 +15535,34 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     databaseRequest: supabaseAdminRequest,
     allowOrder: (req, res) => serviceOrderRateLimit(req as Request, res as Response),
   }));
+
+  const appCashfreeOrder = createCashfreeOrderHandler({
+    getConfig: () => getCashfreeConfig(),
+    getReadiness: cashfreeGatewayReadiness,
+    getReturnUrl: (orderReference) => {
+      const returnUrl = new URL('/catalogue', canonicalSiteOrigin());
+      returnUrl.searchParams.set('cashfree_order_id', orderReference);
+      return returnUrl.toString();
+    },
+    readPublishedPackages: () => readServicePackages(true),
+    databaseRequest: supabaseAdminRequest,
+    allowOrder: () => true,
+  });
+  const appCustomerRouteDependencies = {
+    authRequest: (pathname: string, accessToken: string) =>
+      supabaseAuthRequest(pathname, { method: 'GET' }, accessToken),
+    databaseRequest: (pathname: string) => supabaseAdminRequest(pathname),
+    allowRequest: (
+      req: Parameters<typeof serviceOrderRateLimit>[0],
+      _action: 'cashfree-order' | 'orders',
+      res: Parameters<typeof serviceOrderRateLimit>[1],
+    ) => serviceOrderRateLimit(req, res),
+  };
+  app.post('/api/app/cashfree/orders', createAppCashfreeOrderHandler(
+    appCustomerRouteDependencies,
+    appCashfreeOrder,
+  ));
+  app.get('/api/app/account/orders', createAppCustomerOrdersHandler(appCustomerRouteDependencies));
 
   app.post('/api/partners/localdrop/cashfree/orders', createCashfreeOrderHandler({
     getConfig: () => getCashfreeConfig(),

@@ -2151,6 +2151,227 @@ html[data-theme='dark'] .partner-workspace :is(input, select, textarea) {
   .partner-workspace .nwg-profile-top {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.partner-workspace .nwg-camera-instructions {
+  margin: 0 0 8px;
+  color: var(--nwg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.partner-workspace .nwg-location-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.partner-workspace .nwg-camera-actions {
+  position: static;
+  z-index: auto;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.partner-workspace .nwg-camera-actions .nwg-button {
+  min-height: 40px;
+}
+
+.partner-workspace .nwg-proof-history-row {
+  grid-template-columns: 85px minmax(0, 1fr) auto 17px;
+  grid-template-rows: auto auto auto auto;
+  grid-template-areas:
+    "thumb heading heading arrow"
+    "address address address address"
+    "date date date date"
+    "status status status status";
+  align-items: start;
+  gap: 7px 11px;
+}
+
+.partner-workspace .nwg-proof-history-thumb {
+  grid-area: thumb;
+  display: block;
+  min-width: 0;
+}
+
+.partner-workspace .nwg-proof-history-thumb img {
+  display: block;
+  width: 85px;
+  height: 77px;
+  border-radius: 8px;
+  background: var(--nwg-elevated);
+  object-fit: cover;
+}
+
+.partner-workspace .nwg-proof-history-heading {
+  grid-area: heading;
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.partner-workspace .nwg-proof-history-heading strong,
+.partner-workspace .nwg-proof-history-heading > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.partner-workspace .nwg-proof-history-heading strong {
+  color: var(--nwg-ink);
+  font-size: 11px;
+}
+
+.partner-workspace .nwg-proof-history-heading > span {
+  color: var(--nwg-muted);
+  font-size: 10px;
+}
+
+.partner-workspace .nwg-proof-history-address {
+  grid-area: address;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--nwg-ink);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.partner-workspace .nwg-proof-history-date {
+  grid-area: date;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: var(--nwg-muted);
+  font-size: 10px;
+  text-align: left;
+}
+
+.partner-workspace .nwg-proof-history-status {
+  grid-area: status;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.partner-workspace .nwg-proof-history-reward {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--nwg-muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.partner-workspace .nwg-proof-history-row > svg:last-child {
+  grid-area: arrow;
+  justify-self: end;
+}
+
+.partner-workspace .nwg-profile-avatar,
+.partner-workspace .partner-workspace-account-avatar {
+  overflow: hidden;
+  object-fit: cover;
+}
+
+.partner-workspace .nwg-avatar-editor {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  border-bottom: 1px solid var(--nwg-line);
+  padding-bottom: 13px;
+}
+
+.partner-workspace .nwg-avatar-editor > small {
+  grid-column: 2;
+  color: var(--nwg-muted);
+  font-size: 10px;
+}
+
+.partner-workspace .nwg-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.partner-workspace .nwg-avatar-actions > label {
+  cursor: pointer;
+}
+
+.partner-workspace .nwg-avatar-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 520px) {
+  .partner-workspace .nwg-proof-history-row {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-areas:
+      "thumb heading"
+      "address address"
+      "date date"
+      "status status";
+    gap: 7px 10px;
+    padding: 12px 0;
+  }
+
+  .partner-workspace .nwg-proof-history-thumb img {
+    width: 64px;
+    height: 64px;
+  }
+
+  .partner-workspace .nwg-proof-history-heading {
+    align-self: center;
+  }
+
+  .partner-workspace .nwg-proof-history-row > svg:last-child {
+    display: none;
+  }
+
+  .partner-workspace .nwg-camera-frame {
+    min-height: 185px;
+    max-height: 270px;
+    aspect-ratio: 1.6;
+  }
+
+  .partner-workspace .nwg-camera-actions .nwg-button,
+  .partner-workspace .nwg-camera-actions .nwg-file-label {
+    min-height: 42px;
+  }
+
+  .partner-workspace .nwg-avatar-editor {
+    grid-template-columns: 45px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .partner-workspace .nwg-avatar-actions .nwg-button {
+    min-height: 38px;
+    padding-inline: 8px;
+    font-size: 10px;
+  }
 
   .partner-workspace .nwg-dashboard-stats {
     gap: 8px;
@@ -2787,5 +3008,61 @@ html[data-theme='light'] .partner-workspace .nwg-active-campaign .nwg-empty-inve
   .partner-workspace .nwg-handover-actions {
     justify-content: flex-start;
     width: 100%;
+  }
+}
+
+.partner-workspace .nwg-camera-actions {
+  position: static;
+  z-index: auto;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-top: 10px;
+  padding: 0;
+  transform: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.partner-workspace .nwg-proof-history-row {
+  grid-template-rows: auto auto auto auto;
+  grid-template-areas:
+    "thumb heading heading arrow"
+    "address address address address"
+    "date date date date"
+    "status status status status";
+  align-items: start;
+  gap: 7px 11px;
+}
+
+@media (max-width: 520px) {
+  .partner-workspace .nwg-proof-history-row {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-areas:
+      "thumb heading"
+      "address address"
+      "date date"
+      "status status";
+    gap: 7px 10px;
+  }
+
+  .partner-workspace .nwg-proof-history-row > svg:last-child {
+    display: none;
+  }
+
+  .partner-workspace .nwg-camera-actions {
+    position: static;
+    max-width: 100%;
+    margin-top: 10px;
+    padding: 0;
+    background: transparent;
+  }
+}
+
+@media (max-width: 720px) {
+  .partner-workspace .partner-preview-mobile-tabs {
+    display: none;
   }
 }

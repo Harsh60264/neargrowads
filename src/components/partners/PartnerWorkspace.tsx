@@ -349,6 +349,12 @@ function getInitials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || '').join('') || 'P';
 }
 
+function PartnerAvatar({ profile, className }: { profile: PartnerProfile; className: string }) {
+  return profile.avatarUrl
+    ? <img className={className} src={profile.avatarUrl} alt="" />
+    : <span className={className} aria-hidden="true">{getInitials(profile.fullName)}</span>;
+}
+
 function DashboardSection({ data, onNavigate }: {
   data: PartnerWorkspaceData;
   onNavigate: (section: SectionId) => void;
@@ -1230,6 +1236,10 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   };
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (navigator.userAgent.includes('NearGrowAndroid/') && !location) {
+      setError('Share your current location before submitting delivery proof.');
+      return;
+    }
     if (deliveryAddress.trim().length < 3 || !photoDataUrl) {
       setError('Enter the delivery location, and capture or choose a proof photo.');
       return;
@@ -1340,7 +1350,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               }}>Cancel correction</button>
             </div>}
             <div className="nwg-location-picker nwg-delivery-location">
-              <label>Current Delivery Location <span className="nwg-required">*</span>
+              <label><span className="nwg-location-label">Current Delivery Location <span className="nwg-required">*</span></span>
                 <textarea required minLength={3} maxLength={500} value={deliveryAddress}
                   onChange={(event) => {
                     setDeliveryAddress(event.target.value);
@@ -1351,7 +1361,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               <button type="button" className="nwg-location-button" onClick={captureLocation} disabled={locationLoading}>
                 <LocateFixed size={16} />{locationLoading ? 'Detecting address…' : location ? 'Refresh Location' : 'Use My Location'}
               </button>
-              <small>Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.</small>
+              <small role="status" aria-live="polite">{locationLoading ? 'Requesting GPS location…' : 'Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.'}</small>
             </div>
             {locationError && <p className="nwg-feedback is-error" role="alert">{locationError}</p>}
             {location && <section className="nwg-location-confirmation" aria-label="GPS location evidence">
@@ -1370,30 +1380,30 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
                 loading="lazy" referrerPolicy="no-referrer" />
               <small>© OpenStreetMap contributors</small>
             </section>}
+            <p className="nwg-camera-instructions">Take a clear photo of the completed in-store handover. Camera controls stay available before and after capture.</p>
             <div className="nwg-camera-frame">
               {photoDataUrl ? <img src={photoDataUrl} alt="Captured partner proof preview" /> :
                 cameraStream ? <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview" /> :
                   <div className="nwg-camera-placeholder">
-                    <Camera size={30} /><strong>Live camera</strong>
-                    <span>Take a clear photo of the completed in-store handover.</span>
+                    <Camera size={30} /><strong>Camera preview</strong>
                   </div>}
               <canvas ref={canvasRef} className="nwg-hidden-canvas" />
               {cameraStream && <span className="nwg-live-label"><span />Live camera</span>}
               {photoDataUrl && <span className="nwg-live-label nwg-captured-label"><Check size={14} />Captured photo</span>}
-              <div className="nwg-camera-actions">
-                {!photoDataUrl && !cameraStream && <button type="button" className="nwg-button nwg-button-secondary" onClick={() => void startCamera()}>
-                  <Camera size={16} />Start live camera
-                </button>}
-                {cameraStream && <button type="button" className="nwg-button nwg-button-primary" onClick={capturePhoto}>
-                  <Camera size={16} />Capture photo
-                </button>}
-                {photoDataUrl && <button type="button" className="nwg-button nwg-button-secondary"
-                  onClick={() => { setPhotoDataUrl(''); setCameraError(''); }}><Camera size={16} />Retake photo</button>}
-                <label className="nwg-button nwg-button-secondary nwg-file-label"><Upload size={15} />Use photo
-                  <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
-                    onChange={(event) => void choosePhoto(event.target.files?.[0])} />
-                </label>
-              </div>
+            </div>
+            <div className="nwg-camera-actions">
+              {!photoDataUrl && !cameraStream && <button type="button" className="nwg-button nwg-button-secondary" onClick={() => void startCamera()}>
+                <Camera size={16} />Start live camera
+              </button>}
+              {cameraStream && <button type="button" className="nwg-button nwg-button-primary" onClick={capturePhoto}>
+                <Camera size={16} />Capture photo
+              </button>}
+              {photoDataUrl && <button type="button" className="nwg-button nwg-button-secondary"
+                onClick={() => { setPhotoDataUrl(''); setCameraError(''); }}><Camera size={16} />Retake photo</button>}
+              <label className="nwg-button nwg-button-secondary nwg-file-label"><Upload size={15} />Use photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
+                  onChange={(event) => void choosePhoto(event.target.files?.[0])} />
+              </label>
             </div>
             {cameraError && <p className="nwg-feedback is-error" role="alert">{cameraError}</p>}
             <label>Additional note (optional)<textarea value={note} maxLength={200}
@@ -1407,7 +1417,7 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
                   ? 'Deliver anywhere. One card is reserved on submit; 1,000 NGA Coins are credited only after approval.'
                   : 'No unreserved WildCards are available. Request a restock before submitting.'}</span>
               <button type="submit" className="nwg-button nwg-button-primary"
-                disabled={busy || deliveryAddress.trim().length < 3 ||
+                disabled={busy || (navigator.userAgent.includes('NearGrowAndroid/') && !location) || deliveryAddress.trim().length < 3 ||
                   !photoDataUrl || (!correctingProofId && data.inventory.available <= 0)}>
                 <Send size={15} />{busy ? 'Submitting…' : correctingProofId ? 'Correct and resubmit' : 'Submit Delivery Proof'}
               </button>
@@ -1423,21 +1433,34 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               setFilter(event.target.value); setShowAllHistory(false);
             }}>
               <option value="all">All deliveries</option><option value="pending">Pending</option>
-              <option value="approved">Approved</option><option value="needs_correction">Needs correction</option>
+              <option value="approved">Approved</option><option value="rejected">Rejected</option>
+              <option value="needs_correction">Needs correction</option>
               <option value="correction_requested">Correction requested</option>
             </select>} />
           {history.length ? <div className="nwg-proof-history">
             {visibleHistory.map((proof) => {
+              const rewardLabel = proof.status === 'approved'
+                ? `${formatNumber(proof.coins)} NGA Coins`
+                : proof.status === 'pending'
+                  ? 'Reward after approval'
+                  : 'No coins awarded';
               return <button type="button" key={proof.id} className="nwg-proof-history-row" onClick={() => setSelectedProof(proof)}>
-                <img src={proof.photoUrl} alt="" loading="lazy" />
-                <span className="nwg-proof-history-copy">
-                  <strong>{proof.id.slice(0, 8).toUpperCase()}</strong>
-                  <span>{proof.business_name || campaignName(data, proof.campaign_id)}</span>
-                  <small>{proof.delivery_address || 'Address not provided in legacy record'}</small>
-                  <small><CalendarDays size={13} />{formatDate(proof.submitted_at)}</small>
+                <span className="nwg-proof-history-thumb">
+                  <img src={proof.photoUrl} alt="" loading="lazy" />
                 </span>
-                <span className="nwg-proof-history-status"><StatusPill status={proof.status} />
-                  <small>{proof.status === 'approved' ? `${formatNumber(proof.coins)} NGA Coins` : 'No coins yet'}</small></span><ArrowRight size={17} />
+                <span className="nwg-proof-history-heading">
+                  <strong>Delivery ID: {proof.id.slice(0, 8).toUpperCase()}</strong>
+                  <span>{proof.business_name || campaignName(data, proof.campaign_id)}</span>
+                </span>
+                <small className="nwg-proof-history-address">
+                  {proof.delivery_address || 'Address not provided in legacy record'}
+                </small>
+                <small className="nwg-proof-history-date"><CalendarDays size={13} />{formatDate(proof.submitted_at)}</small>
+                <span className="nwg-proof-history-status">
+                  <StatusPill status={proof.status} />
+                  <small className="nwg-proof-history-reward">{rewardLabel}</small>
+                </span>
+                <ArrowRight size={17} />
               </button>;
             })}
           </div> : <EmptyState icon={FileCheck2} title="No proof history yet"
@@ -1661,8 +1684,53 @@ function ProfileSection({ data, onProfileUpdated }: {
   const [currentLocation, setCurrentLocation] = useState<PartnerLocationSubmission | null>(data.user.currentLocation);
   const initialCurrentLocation = useRef(data.user.currentLocation);
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarDraft, setAvatarDraft] = useState('');
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const chooseAvatar = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG, or WebP photo up to 2 MB.');
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      return;
+    }
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        setError('The selected profile photo could not be read.');
+        return;
+      }
+      setAvatarDraft(reader.result);
+    };
+    reader.onerror = () => setError('The selected profile photo could not be read.');
+    reader.readAsDataURL(file);
+  };
+  const saveAvatar = async () => {
+    if (!avatarDraft) return;
+    setAvatarBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await partnerApi<{ user: PartnerProfile }>('/api/partners/profile/photo', {
+        method: 'POST',
+        body: JSON.stringify({ photoDataUrl: avatarDraft }),
+      });
+      onProfileUpdated(response.user);
+      setAvatarDraft('');
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      setMessage('Profile photo saved.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Your profile photo could not be saved.');
+    } finally { setAvatarBusy(false); }
+  };
+  const cancelAvatar = () => {
+    setAvatarDraft('');
+    if (avatarInputRef.current) avatarInputRef.current.value = '';
+    setError('');
+  };
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true); setError(''); setMessage('');
@@ -1693,26 +1761,56 @@ function ProfileSection({ data, onProfileUpdated }: {
       <PageHeading eyebrow="Profile & support" title={`Profile & Support — ${data.user.fullName.split(/\s+/)[0]}`}
         description="Manage your partner profile, get help, and follow the independent WildCard delivery guide." />
       <div className="nwg-profile-top">
-        <section className="nwg-card nwg-profile-summary">
-          <span className="nwg-profile-avatar" aria-hidden="true">{getInitials(data.user.fullName)}</span>
-          <div><h2>{data.user.fullName}</h2><p>Partner ID: {data.user.id.slice(0, 8).toUpperCase()}
-            <span className="nwg-separator">|</span><StatusPill status={data.user.status} /></p>
-            <div className="nwg-profile-location-details">
-              <span>Registration location: {data.user.registrationLocation?.address || 'Location not set'}</span>
-              <span>Current location: {data.user.currentLocation?.address || 'Location not set'}</span>
-              <span>State / Union Territory: {data.user.state || 'Not set yet'}</span>
-              <span>Preferred delivery areas: {data.user.preferredDeliveryAreas.length
-                ? data.user.preferredDeliveryAreas.join(', ')
-                : 'Not specified'}</span>
+        <div className="nwg-profile-details">
+          <section className="nwg-card nwg-profile-summary">
+            <PartnerAvatar profile={data.user} className="nwg-profile-avatar" />
+            <div><h2>{data.user.fullName}</h2><p>Partner ID: {data.user.id.slice(0, 8).toUpperCase()}
+              <span className="nwg-separator">|</span><StatusPill status={data.user.status} /></p>
+              <div className="nwg-profile-location-details">
+                <span>Registration location: {data.user.registrationLocation?.address || 'Location not set'}</span>
+                <span>Current location: {data.user.currentLocation?.address || 'Location not set'}</span>
+                <span>State / Union Territory: {data.user.state || 'Not set yet'}</span>
+                <span>Preferred delivery areas: {data.user.preferredDeliveryAreas.length
+                  ? data.user.preferredDeliveryAreas.join(', ')
+                  : 'Not specified'}</span>
+              </div>
             </div>
+          </section>
+          <div className="nwg-profile-edit-row">
+            <button className="nwg-button nwg-button-secondary" type="button" onClick={() => { setEditing((current) => !current); setError(''); }}>
+              <Pencil size={15} />{editing ? 'Cancel edit' : 'Edit profile'}
+            </button>
           </div>
-          <button className="nwg-button nwg-button-secondary" type="button" onClick={() => { setEditing((current) => !current); setError(''); }}>
-            <Pencil size={15} />{editing ? 'Cancel edit' : 'Edit profile'}
-          </button>
-        </section>
+        </div>
         {editing ? <section className="nwg-card nwg-edit-profile">
           <h2>Edit partner profile</h2>
           <form className="nwg-form" onSubmit={(event) => void saveProfile(event)}>
+            <div className="nwg-avatar-editor">
+              <PartnerAvatar
+                profile={avatarDraft ? { ...data.user, avatarUrl: avatarDraft } : data.user}
+                className="nwg-profile-avatar"
+              />
+              <div className="nwg-avatar-actions">
+                <label className="nwg-button nwg-button-secondary" htmlFor="partner-avatar-file">
+                  <Upload size={15} />Choose photo
+                </label>
+                <input
+                  ref={avatarInputRef}
+                  id="partner-avatar-file"
+                  className="nwg-avatar-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => chooseAvatar(event.target.files?.[0])}
+                />
+                {avatarDraft && <>
+                  <button type="button" className="nwg-button nwg-button-primary" disabled={avatarBusy} onClick={() => void saveAvatar()}>
+                    <Check size={15} />{avatarBusy ? 'Saving…' : 'Save'}
+                  </button>
+                  <button type="button" className="nwg-button nwg-button-secondary" disabled={avatarBusy} onClick={cancelAvatar}>Cancel</button>
+                </>}
+              </div>
+              <small>JPEG, PNG, or WebP · maximum 2 MB</small>
+            </div>
             <div className="nwg-form-two">
               <label>Full name<input required autoComplete="name" maxLength={80} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
               <label>Mobile number<input required type="tel" autoComplete="tel" maxLength={24} value={mobileNumber} onChange={(event) => setMobileNumber(event.target.value)} /></label>
@@ -1939,9 +2037,10 @@ export function PartnerWorkspace({
               <span className="partner-preview-app-caption">Partner workspace</span>
             </div>
             <div className="partner-workspace-account">
-              <span className="partner-workspace-account-avatar" aria-hidden="true">
-                {getInitials(workspace?.user.fullName || profile.fullName)}
-              </span>
+              <PartnerAvatar
+                profile={workspace?.user || profile}
+                className="partner-workspace-account-avatar"
+              />
               <span className="partner-workspace-account-copy">
                 <strong>{workspace?.user.fullName || profile.fullName}</strong>
                 <small>Delivery partner</small>

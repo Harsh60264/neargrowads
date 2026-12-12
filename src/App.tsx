@@ -67,6 +67,10 @@ type PublicTheme = PublicWebsiteThemeMode;
 
 function getSessionTheme(key = 'neargrow-theme'): PublicTheme {
   try {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('native_shell') === '2') {
+      return query.get('native_theme') === 'dark' ? 'dark' : 'light';
+    }
     const storedTheme = window.sessionStorage.getItem(key);
     if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
     return key === 'neargrow-admin-theme' && window.sessionStorage.getItem('neargrow-theme') === 'dark'
@@ -798,7 +802,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onModalOpenChange={setWildcardLaunchOpen}
               />
             )}
-            {!isBlogArticleRoute && (
+            {!isPartnerAuthRoute && !isBlogArticleRoute && (
               <Header
                 currentPath={currentPath}
                 onNavigate={navigate}

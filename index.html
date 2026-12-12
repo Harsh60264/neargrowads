@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <script>
       try {
-        const sessionTheme = sessionStorage.getItem('neargrow-theme');
-        document.documentElement.dataset.theme = sessionTheme === 'dark' ? 'dark' : 'light';
+        const nativeThemeParams = new URLSearchParams(window.location.search);
+        if (nativeThemeParams.get('native_shell') === '2') {
+          document.documentElement.dataset.theme = nativeThemeParams.get('native_theme') === 'dark' ? 'dark' : 'light';
+        } else {
+          const sessionTheme = sessionStorage.getItem('neargrow-theme');
+          document.documentElement.dataset.theme = sessionTheme === 'dark' ? 'dark' : 'light';
+        }
       } catch {
         document.documentElement.dataset.theme = 'light';
       }
