@@ -189,35 +189,36 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         })),
       });
 
-      router.get('/team-members', async (req, res) => {
-        if (!deps.authorize(req, res, 'view')) return;
-        try {
-          const members = await readRows(queryPath('admin_users', {
-            status: filter('active'),
-            order: 'username.asc',
-            limit: '300',
-          }, 'id,username,email'));
-          res.json({
-            teamMembers: members.flatMap((member) => {
-              if (typeof member.id !== 'string') return [];
-              const name = typeof member.username === 'string' && member.username.trim()
-                ? member.username.trim()
-                : typeof member.email === 'string' ? member.email : '';
-              return name ? [{ id: member.id, name }] : [];
-            }),
-          });
-        } catch (error) {
-          console.error('[NearGrow Ads] Client workspace team list failed.', {
-            errorName: error instanceof Error ? error.name : 'UnknownError',
-          });
-          jsonFailure(res, 503, 'Active team members could not be loaded.');
-        }
-      });
     } catch (error) {
       console.error('[NearGrow Ads] Admin client workspace list failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       jsonFailure(res, 503, 'Client businesses could not be loaded. Please retry.');
+    }
+  });
+
+  router.get('/team-members', async (req, res) => {
+    if (!deps.authorize(req, res, 'view')) return;
+    try {
+      const members = await readRows(queryPath('admin_users', {
+        status: filter('active'),
+        order: 'username.asc',
+        limit: '300',
+      }, 'id,username,email'));
+      res.json({
+        teamMembers: members.flatMap((member) => {
+          if (typeof member.id !== 'string') return [];
+          const name = typeof member.username === 'string' && member.username.trim()
+            ? member.username.trim()
+            : typeof member.email === 'string' ? member.email : '';
+          return name ? [{ id: member.id, name }] : [];
+        }),
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Client workspace team list failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      jsonFailure(res, 503, 'Active team members could not be loaded.');
     }
   });
 
