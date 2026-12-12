@@ -43,6 +43,7 @@ import './components/marketingAnalyticsConsent.css';
 import { ArrowLeft } from 'lucide-react';
 import type { PublicInitialRenderData } from './ssr/publicRenderData';
 import { readAdminAuthRoute } from './components/admin/adminAuthCallback';
+import { isPartnerFlowPath } from './components/partners/partnerRoutePolicy';
 import {
   readMarketingAnalyticsConsent,
   saveMarketingAnalyticsConsent,
@@ -643,6 +644,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     if (currentPath === '/admin/case-studies' || currentPath === '/admin/case-studies/') {
       return <AdminPage {...adminThemeControls} section="caseStudies" onNavigate={navigate} />;
     }
+    if (currentPath === '/admin/client-workspace' || currentPath === '/admin/client-workspace/') {
+      return <AdminPage {...adminThemeControls} section="clientWorkspace" onNavigate={navigate} />;
+    }
     if (currentPath === '/admin/services' || currentPath === '/admin/services/') {
       return <AdminPage {...adminThemeControls} section="servicesManagement" onNavigate={navigate} />;
     }
@@ -766,15 +770,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const isBlogArticleRoute = Boolean(blogArticleSlug && blogPosts.some((post) =>
     post.slug === blogArticleSlug && post.status !== 'draft'));
   const hideLocalDropAssistants = normalizedCurrentPath === '/partners/localdrop' && localDropBusinessMode;
-  const isPartnerAuthRoute = [
-    '/partners/portal-preview',
-    '/partners/dashboard',
-    '/partners/login',
-    '/partners/register',
-    '/partners/recovery',
-  ].includes(normalizedCurrentPath);
+  const isPartnerAuthRoute = isPartnerFlowPath(normalizedCurrentPath);
   const isPublicPage = !isCmsPreview && !isPartnerAuthRoute;
-  const hidePartnerAuthAssistants = ['/partners/login', '/partners/register', '/partners/dashboard'].includes(normalizedCurrentPath);
+  const hidePartnerAuthAssistants = isPartnerAuthRoute;
 
   return (
     <>

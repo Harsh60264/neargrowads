@@ -115,6 +115,7 @@ const sectionLabels: Record<AdminSection, string> = {
   team: 'Team & Mentors',
   categories: 'Categories',
   deliveryTeam: 'Delivery Team',
+  clientWorkspace: 'Client Workspace',
   securityMonitoring: 'Security Monitoring',
   settings: 'Settings',
 };

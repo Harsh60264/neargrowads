@@ -62,6 +62,7 @@ const AdminSecurityMonitoring = lazy(() => import('./AdminSecurityMonitoring').t
 const AdminSeoManagement = lazy(() => import('./AdminSeoManagement').then((module) => ({ default: module.AdminSeoManagement })));
 const AdminDeliveryTeam = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.AdminDeliveryTeam })));
 const DeliveryTeamOverviewWidget = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.DeliveryTeamOverviewWidget })));
+const AdminClientWorkspace = lazy(() => import('./AdminClientWorkspace').then((module) => ({ default: module.AdminClientWorkspace })));
 
 type LeadStatus = 'new' | 'reviewed' | 'contacted';
 
@@ -97,7 +98,7 @@ interface AdminSession {
     email: string;
     role: 'owner' | 'super_admin' | 'custom_admin';
     status: 'pending' | 'active' | 'disabled';
-    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'securityMonitoring' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
+    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'securityMonitoring' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
     isPrimaryOwner: boolean;
     username?: string;
     mustChangePassword?: boolean;
@@ -192,7 +193,7 @@ export function shouldRefreshLeads({
 }
 
 export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, onSiteContentSaved, theme = 'dark', onToggleTheme = () => {} }: {
-  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'securityMonitoring' | 'settings' | 'serviceStore' | 'seo';
+  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'securityMonitoring' | 'settings' | 'serviceStore' | 'seo';
   blogMode?: 'list' | 'editor';
   isNewBlog?: boolean;
   onNavigate?: (path: string) => void;
@@ -1048,6 +1049,8 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               setSessionExpired(true);
               broadcastAdminSessionEvent('expired');
             }} />
+          : section === 'clientWorkspace'
+            ? <AdminClientWorkspace canCreate={hasAction('clientWorkspace', 'create')} canEdit={hasAction('clientWorkspace', 'edit')} canPublish={hasAction('clientWorkspace', 'publish')} />
           : section === 'securityMonitoring'
             ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} sessionExpired={sessionExpired} onSessionExpired={() => {
               setSessionExpired(true);
@@ -1068,6 +1071,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             : section === 'servicesManagement' ? 'servicesManagement'
             : section === 'categories' ? 'categories'
             : section === 'deliveryTeam' ? 'deliveryTeam'
+            : section === 'clientWorkspace' ? 'clientWorkspace'
             : section === 'securityMonitoring' ? 'securityMonitoring'
             : section === 'seo' ? 'seo'
             : section === 'settings' ? 'settings'
@@ -1143,6 +1147,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
                 {deliveryTeamOverview.pendingRequests > 0 && <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] text-amber-200" title="Requests awaiting review">{deliveryTeamOverview.pendingRequests}R</span>}
               </span>}
             </button>}
+            {hasView('clientWorkspace') && <button type="button" onClick={() => navigate('/admin/client-workspace')} title="Client Workspace" aria-current={activeSection === 'clientWorkspace' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'clientWorkspace' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><BriefcaseBusiness className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Client Workspace</span></button>}
             {canViewSecurityMonitoring && <button type="button" onClick={() => navigate('/admin/security-monitoring')} title="Security Monitoring" aria-current={activeSection === 'securityMonitoring' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'securityMonitoring' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><ShieldAlert className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Security Monitoring</span></button>}
             {hasView('settings') && <button type="button" onClick={() => navigate('/admin/settings')} title="Settings" aria-current={activeSection === 'settings' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'settings' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><ShieldCheck className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Settings</span></button>}
           </nav>
@@ -1170,7 +1175,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           <header className={`admin-workspace-header${section === 'deliveryTeam' ? ' admin-delivery-team-header' : ''}${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? ' admin-delivery-profile-header' : ''} flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9E3] pb-6`}>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#78907D]">NearGrow Ads · CMS</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'seo' ? 'SEO Management' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'clientWorkspace' ? 'Client Workspace' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'seo' ? 'SEO Management' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
               <p className="mt-1 text-sm text-[#778178]">{section === 'leads' ? 'Review consultation requests, contact submissions, and new business inquiries.' : section === 'serviceStore' ? 'Create and manage the service packages shown in the public Catalogue.' : section === 'mascot' ? 'Manage NEO’s appearance and size across your website.' : section === 'deliveryTeam' ? 'Manage WildCard delivery partners, campaigns, physical stock, proofs and NGA Coins.' : section ? 'Manage this section in your NearGrow Ads workspace.' : 'Manage your website and keep up with new enquiries.'}</p>
             </div>
             <div className="flex items-center gap-2">

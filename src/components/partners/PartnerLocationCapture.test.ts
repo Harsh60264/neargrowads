@@ -17,6 +17,8 @@ test('profile GPS supports approximate location and gives distinct retry guidanc
   assert.match(source, /reason\.code === reason\.PERMISSION_DENIED/);
   assert.match(source, /reason\.code === reason\.TIMEOUT/);
   assert.match(source, /Device location services may be off or your position is unavailable/);
+  assert.match(source, /locationServicesOff && hasNativeLocationSettings\(\)/);
+  assert.match(source, /Open Location settings/);
 });
 
 test('manual address correction retains valid captured coordinates', () => {

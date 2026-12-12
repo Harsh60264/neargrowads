@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import type { PartnerProfile } from './partnerTypes';
 import { PartnerLocationCapture } from './PartnerLocationCapture';
+import { hasNativeLocationSettings, openNativeAppSettings, openNativeLocationSettings } from './nativeLocationSettings';
 import { buildPartnerWorkspaceActivity } from './partnerWorkspaceActivity';
 import { INDIAN_STATES_AND_UNION_TERRITORIES } from '../../../shared/indianStates';
 import type { PartnerLocationSubmission } from '../../../shared/partnerLocation';
@@ -1097,6 +1098,9 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   const [locationSource, setLocationSource] = useState<'gps_reverse_geocoded' | 'gps_manual' | 'manual_no_gps'>('manual_no_gps');
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [locationServicesOff, setLocationServicesOff] = useState(false);
+  const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+  const retryLocationRef = useRef<() => void>(() => {});
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1160,6 +1164,8 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
   const captureLocation = () => {
     setError('');
     setLocationError('');
+    setLocationServicesOff(false);
+    setLocationPermissionDenied(false);
     setLocation(null);
     setLocationToken('');
     setLocationSource('manual_no_gps');
@@ -1213,10 +1219,21 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
             ? 'Your device could not determine a location. Check device location services and retry, or enter the address manually.'
             : 'Location capture timed out. Retry or enter the address manually.';
         setLocationError(message);
+        setLocationServicesOff(reason.code === reason.POSITION_UNAVAILABLE);
+        setLocationPermissionDenied(reason.code === reason.PERMISSION_DENIED);
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     );
   };
+  useEffect(() => {
+    retryLocationRef.current = captureLocation;
+  });
+  useEffect(() => {
+    if (!locationServicesOff && !locationPermissionDenied) return;
+    const retryAfterSettings = () => retryLocationRef.current();
+    window.addEventListener('neargrow-location-settings-return', retryAfterSettings);
+    return () => window.removeEventListener('neargrow-location-settings-return', retryAfterSettings);
+  }, [locationServicesOff, locationPermissionDenied]);
   const beginCorrection = (proof: PartnerProof) => {
     setCorrectingProofId(proof.id);
     setBusinessName(proof.business_name);
@@ -1364,6 +1381,18 @@ function ProofSection({ data, onRefresh }: { data: PartnerWorkspaceData; onRefre
               <small role="status" aria-live="polite">{locationLoading ? 'Requesting GPS location…' : 'Location is captured only when requested. Coordinates are sent to OpenStreetMap Nominatim to resolve the address and stored with this proof.'}</small>
             </div>
             {locationError && <p className="nwg-feedback is-error" role="alert">{locationError}</p>}
+            {locationServicesOff && hasNativeLocationSettings() && <button type="button"
+              className="nwg-button nwg-button-secondary" onClick={() => {
+                if (openNativeLocationSettings()) setLocationError('Turn on Location in Android settings, return here, and tap Use My Location to retry.');
+              }}>
+              <LocateFixed size={15} />Open Location settings
+            </button>}
+            {locationPermissionDenied && hasNativeLocationSettings() && <button type="button"
+              className="nwg-button nwg-button-secondary" onClick={() => {
+                if (openNativeAppSettings()) setLocationError('Allow location permission in Android app settings, return here, and tap Use My Location to retry.');
+              }}>
+              <LocateFixed size={15} />Open app permission settings
+            </button>}
             {location && <section className="nwg-location-confirmation" aria-label="GPS location evidence">
               <div className="nwg-location-confirmation-heading">
                 <CheckCircle2 size={18} />
@@ -2046,6 +2075,10 @@ export function PartnerWorkspace({
                 <small>Delivery partner</small>
               </span>
             </div>
+            <button type="button" className="partner-workspace-help"
+              onClick={() => selectSection('profile')} aria-label="Open partner Help and Support">
+              <CircleHelp aria-hidden="true" size={16} /><span>Help</span>
+            </button>
             <button type="button" onClick={onLogout} disabled={busy} className="partner-workspace-logout">
               <LogOut aria-hidden="true" size={15} /> Log out
             </button>

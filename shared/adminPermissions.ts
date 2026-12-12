@@ -10,6 +10,7 @@ export const ADMIN_SECTION_ACTIONS = {
   team: ['view', 'create', 'edit', 'delete'],
   categories: ['view', 'create', 'edit', 'delete'],
   deliveryTeam: ['view', 'create', 'edit'],
+  clientWorkspace: ['view', 'create', 'edit', 'publish'],
   securityMonitoring: ['view', 'edit'],
   settings: ['view'],
 } as const;
@@ -61,6 +62,7 @@ export const DEFAULT_SUPER_ADMIN_PERMISSIONS: AdminPermissions = {
   blogs: { view: true, create: true, edit: true, delete: true, publish: true },
   team: { view: true, create: true, edit: true, delete: true },
   categories: { view: true, create: true, edit: true, delete: true },
+  clientWorkspace: { view: true, create: true, edit: true, publish: true },
   settings: { view: true },
 };
 

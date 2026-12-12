@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LocateFixed, MapPin, RefreshCw } from 'lucide-react';
 import type { PartnerLocation, PartnerLocationComponents, PartnerLocationSubmission } from '../../../shared/partnerLocation';
 import { normalizeDetectedIndianState } from '../../../shared/indianStates';
+import { hasNativeLocationSettings, openNativeAppSettings, openNativeLocationSettings } from './nativeLocationSettings';
 
 interface PartnerLocationCaptureProps {
   idPrefix: string;
@@ -78,6 +79,9 @@ export function PartnerLocationCapture({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [locationServicesOff, setLocationServicesOff] = useState(false);
+  const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+  const retryLocation = useRef<() => void>(() => {});
 
   useEffect(() => {
     setAddress(value?.address ?? '');
@@ -116,6 +120,8 @@ export function PartnerLocationCapture({
   const detectLocation = () => {
     setError('');
     setStatus('');
+    setLocationServicesOff(false);
+    setLocationPermissionDenied(false);
     if (consentRequired && !consent) {
       setError('Agree to share your location once before detection.');
       return;
@@ -208,12 +214,23 @@ export function PartnerLocationCapture({
         : reason.code === reason.TIMEOUT
           ? 'GPS acquisition timed out. Retry from a place with a clearer signal, or enter your location manually.'
           : 'Device location services may be off or your position is unavailable. Check Android Location and retry, or enter your location manually.');
+      setLocationServicesOff(reason.code === reason.POSITION_UNAVAILABLE);
+      setLocationPermissionDenied(reason.code === reason.PERMISSION_DENIED);
     }, {
       enableHighAccuracy: false,
       maximumAge: 0,
       timeout: 25_000,
     });
   };
+  useEffect(() => {
+    retryLocation.current = detectLocation;
+  });
+  useEffect(() => {
+    if (!locationServicesOff && !locationPermissionDenied) return;
+    const retryAfterSettings = () => retryLocation.current();
+    window.addEventListener('neargrow-location-settings-return', retryAfterSettings);
+    return () => window.removeEventListener('neargrow-location-settings-return', retryAfterSettings);
+  }, [locationServicesOff, locationPermissionDenied]);
 
   const hasGps = capturedGps !== null || (
     value?.latitude !== null && value?.latitude !== undefined &&
@@ -267,6 +284,20 @@ export function PartnerLocationCapture({
         {busy ? <RefreshCw size={15} className="is-spinning" aria-hidden="true" /> : <LocateFixed size={15} aria-hidden="true" />}
         {busy ? 'Detecting location…' : detectedByGps ? refreshButtonLabel : detectButtonLabel}
       </button>
+      {locationServicesOff && hasNativeLocationSettings() && (
+        <button className="partner-location-detect" type="button" onClick={() => {
+          if (openNativeLocationSettings()) setStatus('Turn on Location in Android settings, return here, and retry location detection.');
+        }}>
+          <LocateFixed size={15} aria-hidden="true" />Open Location settings
+        </button>
+      )}
+      {locationPermissionDenied && hasNativeLocationSettings() && (
+        <button className="partner-location-detect" type="button" onClick={() => {
+          if (openNativeAppSettings()) setStatus('Allow location permission in Android app settings, return here, and retry detection.');
+        }}>
+          <LocateFixed size={15} aria-hidden="true" />Open app permission settings
+        </button>
+      )}
       <small className="partner-location-help">
         {helperText}
       </small>

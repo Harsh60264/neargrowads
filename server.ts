@@ -12,6 +12,8 @@ import {
   createAppCashfreeOrderHandler,
   createAppCustomerOrdersHandler,
 } from './server/appCashfreeRoutes.ts';
+import { createClientWorkspaceRouter } from './server/clientWorkspaceRoutes.ts';
+import { createClientWorkspaceAdminRouter } from './server/clientWorkspaceAdminRoutes.ts';
 import {
   enrichCashfreeAdminOrders,
   isCashfreeProductionCheckoutReady,
@@ -266,6 +268,7 @@ const __dirname = path.dirname(__filename);
 
 // In-memory rate limiting map: IP -> timestamp[]
 const rateLimitMap = new Map<string, number[]>();
+const clientWorkspaceAttempts = new Map<string, number[]>();
 const websiteActivityIpLimiter = new WebsiteActivityRateLimiter();
 const websiteActivityVisitorLimiter = new WebsiteActivityRateLimiter();
 const partnerReverseGeocoder = new PartnerReverseGeocoding(fetch, Date.now, undefined, async () => {
@@ -1818,6 +1821,25 @@ function serviceOrderRateLimit(req: Request, res: Response): boolean {
   }
   attempts.push(now);
   serviceOrderAttempts.set(clientIp, attempts);
+  return true;
+}
+
+function clientWorkspaceRateLimit(req: Request, res: Response): boolean {
+  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const recentAttempts = (clientWorkspaceAttempts.get(clientIp) || [])
+    .filter((timestamp) => now - timestamp < 60_000);
+  if (recentAttempts.length >= 120) {
+    res.status(429).json({ message: 'Too many workspace requests. Please wait a moment and try again.' });
+    return false;
+  }
+  recentAttempts.push(now);
+  clientWorkspaceAttempts.set(clientIp, recentAttempts);
+  if (clientWorkspaceAttempts.size > 10_000) {
+    for (const [ip, timestamps] of clientWorkspaceAttempts) {
+      if (!timestamps.some((timestamp) => now - timestamp < 60_000)) clientWorkspaceAttempts.delete(ip);
+    }
+  }
   return true;
 }
 
@@ -5338,6 +5360,58 @@ function requiredAdminPermission(req: Request): AdminPermissionRule | undefined 
   if (/^\/delivery-team\/proofs\/[0-9a-f-]+\/review$/i.test(pathName) && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
   if (/^\/delivery-team\/requests\/(campaign|damage|withdrawal)\/[0-9a-f-]+\/review$/i.test(pathName) && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
   if (pathName === '/delivery-team/settings' && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
+  if (pathName === '/client-workspace/businesses' && req.method === 'GET') return { section: 'clientWorkspace', action: 'view' };
+  if (pathName === '/client-workspace/businesses' && req.method === 'POST') return { section: 'clientWorkspace', action: 'create' };
+  if (pathName === '/client-workspace/team-members' && req.method === 'GET') return { section: 'clientWorkspace', action: 'view' };
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.method === 'GET' ? 'view' : 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/memberships$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.method === 'POST' ? 'create' : 'view' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/memberships\/[0-9a-f-]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/services$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.method === 'POST' ? 'create' : 'view' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/services\/[^/]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/projects$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.method === 'POST'
+      ? req.body?.publicationState === 'published' ? 'publish' : 'create'
+      : 'view' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/projects\/[0-9a-f-]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.body?.publicationState === 'published' ? 'publish' : 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/items$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.method === 'POST'
+      ? req.body?.publicationState === 'published' ? 'publish' : 'create'
+      : 'view' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/items\/[0-9a-f-]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.body?.publicationState === 'published' ? 'publish' : 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/items\/[0-9a-f-]+\/versions$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.body?.requestApproval === true ? 'publish' : 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/upload-url$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: 'create' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/[0-9a-f-]+\/url$/i.test(pathName) && req.method === 'GET') {
+    return { section: 'clientWorkspace', action: 'view' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/[0-9a-f-]+\/complete$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/[0-9a-f-]+$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: req.body?.publicationState === 'published' ? 'publish' : 'edit' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/support\/[0-9a-f-]+\/replies$/i.test(pathName)) {
+    return { section: 'clientWorkspace', action: 'edit' };
+  }
   const serviceStoreAction = serviceStoreAdminAction(pathName, req.method);
   if (serviceStoreAction) return { section: 'serviceStore', action: serviceStoreAction };
   if (pathName === '/uploads/sign' || pathName === '/uploads/complete') {
@@ -15563,6 +15637,45 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     appCashfreeOrder,
   ));
   app.get('/api/app/account/orders', createAppCustomerOrdersHandler(appCustomerRouteDependencies));
+  app.use('/api/app/client-workspace', createClientWorkspaceRouter({
+    authRequest: (pathname, accessToken) =>
+      supabaseAuthRequest(pathname, { method: 'GET' }, accessToken),
+    databaseRequest: supabaseAdminRequest,
+    storageRequest: supabaseAdminRequest,
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    allowRequest: clientWorkspaceRateLimit,
+  }));
+  app.use('/api/admin/client-workspace', createClientWorkspaceAdminRouter({
+    databaseRequest: supabaseAdminRequest,
+    storageRequest: supabaseAdminRequest,
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    authorize: (req, res, action) => {
+      const identity = currentAdmin(res);
+      if (!identity) {
+        res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+        return undefined;
+      }
+      if (!hasPermission(identity, 'clientWorkspace', action)) {
+        res.status(403).json({ message: `Your role does not have permission to ${action} client workspaces.` });
+        return undefined;
+      }
+      return { id: identity.id };
+    },
+    findAuthUserByEmail: async (email) => {
+      const user = await findSupabaseUserByEmail(email);
+      return user ? {
+        id: user.id,
+        email: user.email,
+        emailConfirmed: Boolean(user.email_confirmed_at),
+      } : undefined;
+    },
+    readPublishedServices: async () => (await readWebsiteServices(false)).map((service) => ({
+      slug: service.slug,
+      title: service.title,
+    })),
+    writeAudit: (actorId, action, targetId, details) =>
+      writeAdminAudit(actorId, action, 'clientWorkspace', targetId, details),
+  }));
 
   app.post('/api/partners/localdrop/cashfree/orders', createCashfreeOrderHandler({
     getConfig: () => getCashfreeConfig(),
