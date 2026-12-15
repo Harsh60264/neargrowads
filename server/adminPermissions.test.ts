@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   ADMIN_SECTION_ACTIONS,
   DEFAULT_SUPER_ADMIN_PERMISSIONS,
+  hasAdminPermission,
   satisfiesAdminPermissionRule,
   validateAdminPermissions,
   type AdminPermissionRule,
@@ -14,6 +15,7 @@ test('permission matrix matches supported actions and includes Page Content publ
   assert.deepEqual(ADMIN_SECTION_ACTIONS.dashboard, ['view']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.securityMonitoring, ['view', 'edit']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.deliveryTeam, ['view', 'create', 'edit']);
+  assert.deepEqual(ADMIN_SECTION_ACTIONS.nearbyListings, ['view', 'create', 'edit', 'publish']);
 });
 
 test('server permission validation accepts supported Page Content publishing and rejects invented actions', () => {
@@ -31,6 +33,7 @@ test('Super Admin defaults include normal content actions but exclude Security M
   assert.equal(DEFAULT_SUPER_ADMIN_PERMISSIONS.blogs?.publish, true);
   assert.equal(DEFAULT_SUPER_ADMIN_PERMISSIONS.securityMonitoring, undefined);
   assert.equal(DEFAULT_SUPER_ADMIN_PERMISSIONS.deliveryTeam, undefined);
+  assert.deepEqual(DEFAULT_SUPER_ADMIN_PERMISSIONS.nearbyListings, { view: true, create: true, edit: true, publish: true });
 });
 
 test('Page Content publishing is permission-gated and privileged routes remain protected', () => {
@@ -58,6 +61,49 @@ test('Delivery Team mutations require explicit permission and remain excluded fr
   assert.match(server, /if \(section === 'deliveryTeam'\)[\s\S]*?canAccessDeliveryTeam\(identity, action\)/);
   assert.match(adminPage, /hasView\('deliveryTeam'\).*navigate\('\/admin\/delivery-team'\)/);
   assert.match(adminPage, /hasAction\('deliveryTeam', 'edit'\)/);
+});
+
+test('Explore Nearby has independent sidebar and API permissions from Client Workspace', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const adminPage = readFileSync(new URL('../src/components/admin/AdminPage.tsx', import.meta.url), 'utf8');
+  const permissionMapStart = server.indexOf('function requiredAdminPermission(');
+  const permissionMapEnd = server.indexOf('async function writeAdminAudit(', permissionMapStart);
+  const permissionMap = server.slice(permissionMapStart, permissionMapEnd);
+  const nearbyRouteStart = server.indexOf("app.use('/api/admin/nearby-listings'");
+  const nearbyRouteEnd = server.indexOf("app.use('/api/app/client-workspace'", nearbyRouteStart);
+  const nearbyRoute = server.slice(nearbyRouteStart, nearbyRouteEnd);
+
+  assert.match(permissionMap, /pathName === '\/nearby-listings' && req\.method === 'GET'\) return \{ section: 'nearbyListings', action: 'view' \}/);
+  assert.match(permissionMap, /pathName === '\/nearby-listings' && req\.method === 'POST'\)[\s\S]*?section: 'nearbyListings'/);
+  const nearbyPatchStart = permissionMap.indexOf("if (/^\\/nearby-listings\\/[0-9a-f-]+$/i.test(pathName) && req.method === 'PATCH') {");
+  assert.ok(nearbyPatchStart >= 0);
+  assert.match(permissionMap.slice(nearbyPatchStart, nearbyPatchStart + 300), /section: 'nearbyListings'/);
+  assert.match(nearbyRoute, /hasPermission\(identity, 'nearbyListings', action\)/);
+  assert.match(nearbyRoute, /hasPermission\(identity, 'nearbyListings', contentAction\)[\s\S]*hasPermission\(identity, 'nearbyListings', 'publish'\)/);
+  assert.match(nearbyRoute, /writeAdminAudit\(actorId, action, 'nearbyListings', undefined, \{ \.\.\.details, listingId: targetId \}\)/);
+  assert.match(adminPage, /hasNearbyAction\('view'\).*navigate\('\/admin\/explore-nearby'\)/);
+  assert.match(adminPage, /AdminNearbyListings canCreate=\{hasNearbyAction\('create'\)\}/);
+  assert.equal(hasAdminPermission({
+    role: 'custom_admin',
+    permissions: { clientWorkspace: { view: true, create: true, edit: true, publish: true } },
+  }, { section: 'nearbyListings', action: 'view' }), true);
+  assert.equal(hasAdminPermission({
+    role: 'custom_admin',
+    permissions: {
+      clientWorkspace: { view: true, create: true, edit: true, publish: true },
+      nearbyListings: { view: false },
+    },
+  }, { section: 'nearbyListings', action: 'view' }), false);
+});
+
+test('Client Workspace order reads require view permission', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const permissionMapStart = server.indexOf('function requiredAdminPermission(');
+  const permissionMapEnd = server.indexOf('async function writeAdminAudit(', permissionMapStart);
+  const permissionMap = server.slice(permissionMapStart, permissionMapEnd);
+
+  assert.match(permissionMap, /pathName === '\/client-workspace\/orders' && req\.method === 'GET'\) return \{ section: 'clientWorkspace', action: 'view' \}/);
+  assert.match(server, /writeAdminAudit\(actorId, action, 'clientWorkspace', undefined, \{ \.\.\.details, workspaceRecordId: targetId \}\)/);
 });
 
 test('SEO analytics endpoints are explicitly primary-owner-gated without allowing unknown admin APIs', () => {

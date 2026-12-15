@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import {
+  ClientWorkspaceOrderLinkError,
+  linkVerifiedClientOrdersToWorkspace,
+} from './clientWorkspaceOrderSync.ts';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedFileTypes = new Set([
@@ -80,6 +84,12 @@ function parseUuid(value: unknown): string | undefined {
   return typeof value === 'string' && uuidPattern.test(value) ? value : undefined;
 }
 
+function publicTeamMemberName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const name = value.trim();
+  return name && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name) ? name : undefined;
+}
+
 function errorStatus(value: unknown): number {
   if (!isRecord(value) || typeof value.code !== 'string') return 503;
   if (value.code === '42501') return 403;
@@ -92,7 +102,12 @@ function errorStatus(value: unknown): number {
 export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependencies): Router {
   const router = Router();
 
-  async function identity(req: Request, res: Response): Promise<string | undefined> {
+  async function identity(
+    req: Request,
+    res: Response,
+    linkPaidOrders = false,
+    onPaidOrdersChecked?: (linkedCount: number) => void,
+  ): Promise<string | undefined> {
     res.setHeader('Cache-Control', 'no-store');
     if (!deps.allowRequest(req, res)) return undefined;
     const match = /^Bearer\s+([^\s]+)$/i.exec(req.header('Authorization') || '');
@@ -101,16 +116,11 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
       return undefined;
     }
 
+    let response: globalThis.Response;
+    let user: unknown;
     try {
-      const response = await deps.authRequest('user', match[1]);
-      const user = await responseJson(response);
-      const userId = isRecord(user) ? parseUuid(user.id) : undefined;
-      if (!response.ok || !userId) {
-        sendFailure(res, response.status === 401 ? 401 : 503,
-          response.status === 401 ? 'Your session expired. Sign in again.' : 'The account service is temporarily unavailable.');
-        return undefined;
-      }
-      return userId;
+      response = await deps.authRequest('user', match[1]);
+      user = await responseJson(response);
     } catch (error) {
       console.error('[NearGrow Ads] Client workspace identity verification failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
@@ -118,6 +128,69 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
       sendFailure(res, 503, 'The account service is temporarily unavailable.');
       return undefined;
     }
+    const userId = isRecord(user) ? parseUuid(user.id) : undefined;
+    if (!response.ok || !userId) {
+      sendFailure(res, response.status === 401 ? 401 : 503,
+        response.status === 401 ? 'Your session expired. Sign in again.' : 'The account service is temporarily unavailable.');
+      return undefined;
+    }
+
+    const email = isRecord(user) && typeof user.email === 'string'
+      ? user.email.trim().toLowerCase()
+      : '';
+    if (linkPaidOrders && isRecord(user) && typeof user.email_confirmed_at === 'string' &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      try {
+        const eligibleOrdersResponse = await deps.databaseRequest(
+          `rest/v1/service_orders?${new URLSearchParams({
+            select: 'id',
+            customer_email: restFilter(email),
+            payment_status: restFilter('paid'),
+            provider_mode: restFilter('live'),
+            limit: '1',
+          }).toString()}`,
+        );
+        const eligiblePayload = await responseJson(eligibleOrdersResponse);
+        const eligibleOrders = asRows(eligiblePayload);
+        if (!eligibleOrdersResponse.ok || !eligibleOrders) {
+          const eligibleError = eligiblePayload;
+          const eligibleErrorCode = isRecord(eligibleError) && typeof eligibleError.code === 'string'
+            ? eligibleError.code
+            : undefined;
+          const eligibleErrorMessage = isRecord(eligibleError) && typeof eligibleError.message === 'string'
+            ? eligibleError.message.slice(0, 240)
+            : undefined;
+          throw new ClientWorkspaceOrderLinkError(
+            eligibleOrdersResponse.status,
+            eligibleErrorCode,
+            eligibleErrorMessage,
+          );
+        }
+        if (eligibleOrders.length === 0) {
+          onPaidOrdersChecked?.(0);
+          return userId;
+        }
+        const linkedCount = await linkVerifiedClientOrdersToWorkspace(
+          { databaseRequest: deps.databaseRequest },
+          userId,
+          email,
+        );
+        onPaidOrdersChecked?.(linkedCount);
+      } catch (error) {
+        console.error('[NearGrow Ads] Verified Client Workspace purchases could not be linked.', {
+          ...(error instanceof ClientWorkspaceOrderLinkError
+            ? {
+              upstreamStatus: error.upstreamStatus,
+              ...(error.databaseErrorCode ? { databaseErrorCode: error.databaseErrorCode } : {}),
+            ...(error.databaseErrorMessage ? { databaseErrorMessage: error.databaseErrorMessage } : {}),
+            }
+            : { errorName: error instanceof Error ? error.name : 'UnknownError' }),
+        });
+        sendFailure(res, 503, 'A server error prevented checking verified purchases. This is not a result saying no eligible paid purchase was found. Please retry or contact support.');
+        return undefined;
+      }
+    }
+    return userId;
   }
 
   async function rows(path: string): Promise<Record<string, unknown>[]> {
@@ -162,7 +235,10 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
   }
 
   router.get('/businesses', async (req, res) => {
-    const userId = await identity(req, res);
+    let verifiedOrderCount: number | null = null;
+    const userId = await identity(req, res, true, (linkedCount) => {
+      verifiedOrderCount = linkedCount;
+    });
     if (!userId) return;
     try {
       const records = await rows(queryPath('client_business_memberships', {
@@ -176,7 +252,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         if (!isRecord(business) || typeof business.id !== 'string' || typeof business.name !== 'string') return [];
         return [{ id: business.id, name: business.name, logoAvailable: typeof business.logo_path === 'string' }];
       });
-      res.json({ businesses });
+      res.json({ businesses, verifiedOrderCount });
     } catch (error) {
       console.error('[NearGrow Ads] Client workspace business list failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
@@ -211,10 +287,11 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         replies,
         notifications,
         preferences,
+        orderLinks,
       ] = await Promise.all([
         rows(queryPath('client_business_services', { business_id: businessFilter, order: 'service_name.asc' }, 'id,service_slug,service_name')),
         rows(queryPath('client_projects', { business_id: businessFilter, publication_state: restFilter('published'), order: 'updated_at.desc', limit: '200' }, 'id,service_slug,title,description,status,updated_at,updated_by')),
-        rows(queryPath('client_work_items', { business_id: businessFilter, publication_state: restFilter('published'), order: 'updated_at.desc', limit: '500' }, 'id,project_id,service_slug,service_name,kind,title,description,status,current_version,platform,scheduled_at,due_at,published_url,updated_at')),
+        rows(queryPath('client_work_items', { business_id: businessFilter, publication_state: restFilter('published'), order: 'updated_at.desc', limit: '500' }, 'id,project_id,service_slug,service_name,kind,title,description,status,current_version,platform,scheduled_at,due_at,published_url,responsible_team_member,created_by,created_at,updated_at')),
         rows(queryPath('client_work_item_versions', { business_id: businessFilter, order: 'created_at.desc', limit: '1000' }, 'id,work_item_id,version_number,title,description,caption,scheduled_at,file_id,external_url,created_at')),
         rows(queryPath('client_approval_requests', { business_id: businessFilter, order: 'requested_at.desc', limit: '500' }, 'id,work_item_id,version_number,status,requested_at,decided_at')),
         rows(queryPath('client_files', { business_id: businessFilter, upload_state: restFilter('complete'), 'or': `(publication_state.eq.published,uploaded_by.eq.${userId})`, order: 'uploaded_at.desc', limit: '500' }, 'id,storage_path,name,category,publication_state,uploaded_by,uploaded_at,content_type,size_bytes')),
@@ -222,7 +299,55 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         rows(queryPath('client_support_replies', { business_id: businessFilter, is_internal: restFilter('false'), order: 'created_at.asc', limit: '1000' }, 'id,thread_id,author_user_id,message,created_at')),
         rows(queryPath('client_workspace_notifications', { business_id: businessFilter, recipient_user_id: restFilter(userId), order: 'created_at.desc', limit: '100' }, 'id,type,title,body,destination,is_read,created_at')),
         rows(queryPath('client_workspace_notification_preferences', { business_id: businessFilter, user_id: restFilter(userId), limit: '1' }, 'update_reminders,approval_reminders,support_reminders')),
+        rows(queryPath('client_workspace_orders', { business_id: businessFilter, order: 'linked_at.desc', limit: '100' }, 'service_order_id,linked_at')),
       ]);
+
+      const serviceOrderIds = orderLinks.map((link) => {
+        if (typeof link.service_order_id !== 'string' || !parseUuid(link.service_order_id)) {
+          throw new Error('A linked client order has an invalid service order ID.');
+        }
+        return link.service_order_id;
+      });
+      const serviceOrders = serviceOrderIds.length
+        ? await rows(queryPath('service_orders', {
+          id: `in.(${serviceOrderIds.join(',')})`,
+          order: 'created_at.desc',
+        }, 'id,order_reference,created_at,total_amount_paise,currency,payment_status,fulfillment_status,line_items'))
+        : [];
+      if (serviceOrders.length !== serviceOrderIds.length) {
+        throw new Error('A linked client order could not be loaded.');
+      }
+      const clientOrders = serviceOrders.map((order) => {
+        const amountPaise = Number(order.total_amount_paise);
+        if (typeof order.order_reference !== 'string' || !order.order_reference ||
+          typeof order.created_at !== 'string' || !order.created_at ||
+          !Number.isSafeInteger(amountPaise) || amountPaise < 1 ||
+          order.currency !== 'INR' ||
+          typeof order.payment_status !== 'string' || typeof order.fulfillment_status !== 'string' ||
+          !Array.isArray(order.line_items)) {
+          throw new Error('A linked client order record is incomplete.');
+        }
+        const lineItems = order.line_items;
+        const items = lineItems.flatMap((item) => isRecord(item) &&
+          typeof item.title === 'string' &&
+          typeof item.quantity === 'number' &&
+          Number.isSafeInteger(item.quantity) &&
+          item.quantity > 0
+          ? [{ title: item.title, quantity: item.quantity }]
+          : []);
+        if (items.length !== lineItems.length) {
+          throw new Error('A linked client order contains an invalid purchased service.');
+        }
+        return {
+          orderReference: order.order_reference,
+          createdAt: order.created_at,
+          amountPaise,
+          currency: order.currency,
+          paymentStatus: order.payment_status,
+          fulfillmentStatus: order.fulfillment_status,
+          items,
+        };
+      });
 
       const fileById = new Map(files.map((file) => [String(file.id), file]));
       const versionByItem = new Map<string, Record<string, unknown>[]>();
@@ -235,6 +360,20 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
       const pendingVersions = new Set(approvals
         .filter((approval) => approval.status === 'pending')
         .map((approval) => `${approval.work_item_id}:${approval.version_number}`));
+      const createdByIds = [...new Set(items.flatMap((item) =>
+        typeof item.created_by === 'string' && parseUuid(item.created_by) ? [item.created_by] : []))];
+      const teamUsers = createdByIds.length
+        ? await rows(queryPath('admin_users', {
+          id: `in.(${createdByIds.join(',')})`,
+        }, 'id,username'))
+        : [];
+      const teamNameById = new Map(teamUsers.flatMap((member) => {
+        if (typeof member.id !== 'string') return [];
+        const name = typeof member.username === 'string' && member.username.trim()
+          ? member.username.trim()
+          : '';
+        return name ? [[member.id, name] as const] : [];
+      }));
       const workspaceItems = await Promise.all(items.map(async (item) => {
         const itemVersions = versionByItem.get(String(item.id)) || [];
         const version = itemVersions.find((candidate) => candidate.version_number === item.current_version);
@@ -267,6 +406,10 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
           publishedUrl: typeof item.published_url === 'string' ? item.published_url : undefined,
           previewUrl,
           version: Number(item.current_version) || 0,
+          addedBy: typeof item.created_by === 'string'
+            ? teamNameById.get(item.created_by) || publicTeamMemberName(item.responsible_team_member) || 'NearGrow team'
+            : publicTeamMemberName(item.responsible_team_member) || 'NearGrow team',
+          addedAt: typeof item.created_at === 'string' ? item.created_at : String(item.updated_at),
         };
       }));
 
@@ -307,6 +450,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         businessName: String(business.name),
         businessLogo,
         services: services.map((service) => ({ slug: service.service_slug, name: service.service_name })),
+        orders: clientOrders,
         projects: projects.map((project) => ({
           id: String(project.id),
           serviceSlug: typeof project.service_slug === 'string' ? project.service_slug : undefined,

@@ -14,6 +14,8 @@ import {
 } from './server/appCashfreeRoutes.ts';
 import { createClientWorkspaceRouter } from './server/clientWorkspaceRoutes.ts';
 import { createClientWorkspaceAdminRouter } from './server/clientWorkspaceAdminRoutes.ts';
+import { syncVerifiedServiceOrderToClientWorkspace } from './server/clientWorkspaceOrderSync.ts';
+import { createNearbyListingsAdminRouter, createNearbyListingsRouter } from './server/nearbyListingsRoutes.ts';
 import {
   enrichCashfreeAdminOrders,
   isCashfreeProductionCheckoutReady,
@@ -868,6 +870,22 @@ function serviceCatalogueStorageMessage(error: unknown, fallback: string): strin
     return 'The Service Store could not connect to Supabase. Check the server-side Supabase URL and network connection, then retry.';
   }
   return fallback;
+}
+
+function websiteServiceStorageMessage(
+  error: unknown,
+  resource: 'services' | 'categories',
+): string {
+  if (error instanceof ServicePackageStorageError &&
+    ['PGRST204', 'PGRST205', '42P01', '42703'].includes(error.code || '')) {
+    return resource === 'categories'
+      ? 'Published service categories are unavailable. Apply supabase/migrations/20261218153000_expand_website_service_portfolio.sql and reload the database API schema.'
+      : 'Published website services are unavailable. Apply supabase/migrations/20261025100000_create_website_services_cms.sql and reload the database API schema.';
+  }
+  if (error instanceof TypeError) {
+    return 'Published services could not connect to Supabase. Check the server-side Supabase connection and retry.';
+  }
+  return 'Published services are temporarily unavailable.';
 }
 
 async function servicePackageResponse<T>(response: globalThis.Response): Promise<T> {
@@ -3904,6 +3922,20 @@ async function supabaseAdminRequest(pathname: string, init: RequestInit = {}): P
   });
 }
 
+async function supabasePublicDatabaseRequest(pathname: string): Promise<globalThis.Response> {
+  validateSupabaseProjectConfiguration(process.env);
+  const baseUrl = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!baseUrl || !anonKey) throw new Error('Public listing access is not configured on the server.');
+  return fetch(`${baseUrl.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '')}`, {
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      Accept: 'application/json',
+    },
+  });
+}
+
 async function supabaseAuthRequest(pathname: string, init: RequestInit = {}, accessToken?: string): Promise<globalThis.Response> {
   validateSupabaseProjectConfiguration(process.env);
   const baseUrl = process.env.SUPABASE_URL;
@@ -5361,7 +5393,15 @@ function requiredAdminPermission(req: Request): AdminPermissionRule | undefined 
   if (/^\/delivery-team\/requests\/(campaign|damage|withdrawal)\/[0-9a-f-]+\/review$/i.test(pathName) && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
   if (pathName === '/delivery-team/settings' && req.method === 'POST') return { section: 'deliveryTeam', action: 'edit' };
   if (pathName === '/client-workspace/businesses' && req.method === 'GET') return { section: 'clientWorkspace', action: 'view' };
+  if (pathName === '/nearby-listings' && req.method === 'GET') return { section: 'nearbyListings', action: 'view' };
+  if (pathName === '/nearby-listings' && req.method === 'POST') {
+    return { section: 'nearbyListings', action: req.body?.publicationState === 'published' ? 'publish' : 'create' };
+  }
+  if (/^\/nearby-listings\/[0-9a-f-]+$/i.test(pathName) && req.method === 'PATCH') {
+    return { section: 'nearbyListings', action: req.body?.publicationState === 'published' ? 'publish' : 'edit' };
+  }
   if (pathName === '/client-workspace/businesses' && req.method === 'POST') return { section: 'clientWorkspace', action: 'create' };
+  if (pathName === '/client-workspace/orders' && req.method === 'GET') return { section: 'clientWorkspace', action: 'view' };
   if (pathName === '/client-workspace/team-members' && req.method === 'GET') return { section: 'clientWorkspace', action: 'view' };
   if (/^\/client-workspace\/businesses\/[0-9a-f-]+$/i.test(pathName)) {
     return { section: 'clientWorkspace', action: req.method === 'GET' ? 'view' : 'edit' };
@@ -5399,6 +5439,9 @@ function requiredAdminPermission(req: Request): AdminPermissionRule | undefined 
   }
   if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/upload-url$/i.test(pathName)) {
     return { section: 'clientWorkspace', action: 'create' };
+  }
+  if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/[0-9a-f-]+$/i.test(pathName) && req.method === 'DELETE') {
+    return { section: 'clientWorkspace', action: 'edit' };
   }
   if (/^\/client-workspace\/businesses\/[0-9a-f-]+\/files\/[0-9a-f-]+\/url$/i.test(pathName) && req.method === 'GET') {
     return { section: 'clientWorkspace', action: 'view' };
@@ -14274,19 +14317,20 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       }
       return;
     }
+    let failedResource: 'services' | 'categories' = 'services';
     try {
-      const [services, categories] = await Promise.all([
-        readWebsiteServices(false),
-        readWebsiteServiceCategories(),
-      ]);
+      const services = await readWebsiteServices(false);
+      failedResource = 'categories';
+      const categories = await readWebsiteServiceCategories();
       res.json({ services, categories });
     } catch (error) {
       console.error('[NearGrow Ads] Public website services query failed.', {
         ...(error instanceof ServicePackageStorageError && error.code ? { code: error.code } : {}),
         ...(error instanceof ServicePackageStorageError ? { status: error.status } : {}),
+        resource: failedResource,
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
-      res.status(503).json({ message: 'Published services are temporarily unavailable.' });
+      res.status(503).json({ message: websiteServiceStorageMessage(error, failedResource) });
     }
   });
 
@@ -15637,6 +15681,70 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     appCashfreeOrder,
   ));
   app.get('/api/app/account/orders', createAppCustomerOrdersHandler(appCustomerRouteDependencies));
+  app.post('/api/app/location/reverse-geocode', async (req: Request, res: Response): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isSameOriginRequest(req) && req.get('X-NearGrow-Client') !== 'android') {
+      res.status(403).json({ message: 'Location lookup must be requested from the NearGrow Ads app or website.' });
+      return;
+    }
+    const capture = validateCustomerLocation(req.body);
+    if (!capture) {
+      res.status(400).json({ message: 'Capture a fresh location before looking up its address.' });
+      return;
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rateLimitKey = `customer:${clientIp}`;
+    if (!partnerReverseGeocodeRequestLimiter.allow(rateLimitKey, Date.now(), {
+      maxRequests: 4,
+      windowMs: 5 * 60_000,
+    })) {
+      res.status(429).json({ message: 'Location lookup is temporarily rate-limited. Wait before retrying.' });
+      return;
+    }
+    try {
+      const location = await partnerReverseGeocoder.reverseDetailed(rateLimitKey, capture.latitude, capture.longitude);
+      res.json({
+        address: location.address,
+        locality: location.components.locality || location.components.city || '',
+        provider: 'OpenStreetMap Nominatim',
+        attribution: '© OpenStreetMap contributors',
+      });
+    } catch (error) {
+      if (error instanceof ReverseGeocodeError) {
+        res.status(error.status).json({ message: error.message });
+        return;
+      }
+      console.error('[NearGrow Ads] Customer reverse geocoding failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(502).json({ message: 'The address service is temporarily unavailable. Retry or enter the address manually.' });
+    }
+  });
+  app.use('/api/nearby-listings', createNearbyListingsRouter({
+    publicDatabaseRequest: supabasePublicDatabaseRequest,
+  }));
+  app.use('/api/admin/nearby-listings', createNearbyListingsAdminRouter({
+    databaseRequest: supabaseAdminRequest,
+    authorize: (req, res, action) => {
+      const identity = currentAdmin(res);
+      if (!identity) {
+        res.status(401).json({ message: 'Your admin session has expired. Please sign in again.' });
+        return undefined;
+      }
+      const contentAction = req.method === 'POST' ? 'create' : 'edit';
+      const allowed = action === 'publish'
+        ? hasPermission(identity, 'nearbyListings', contentAction) &&
+          hasPermission(identity, 'nearbyListings', 'publish')
+        : hasPermission(identity, 'nearbyListings', action);
+      if (!allowed) {
+        res.status(403).json({ message: `Your role does not have permission to ${action} nearby listings.` });
+        return undefined;
+      }
+      return { id: identity.id };
+    },
+    writeAudit: (actorId, action, targetId, details) =>
+      writeAdminAudit(actorId, action, 'nearbyListings', undefined, { ...details, listingId: targetId }),
+  }));
   app.use('/api/app/client-workspace', createClientWorkspaceRouter({
     authRequest: (pathname, accessToken) =>
       supabaseAuthRequest(pathname, { method: 'GET' }, accessToken),
@@ -15674,7 +15782,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       title: service.title,
     })),
     writeAudit: (actorId, action, targetId, details) =>
-      writeAdminAudit(actorId, action, 'clientWorkspace', targetId, details),
+      writeAdminAudit(actorId, action, 'clientWorkspace', undefined, { ...details, workspaceRecordId: targetId }),
   }));
 
   app.post('/api/partners/localdrop/cashfree/orders', createCashfreeOrderHandler({
@@ -16046,7 +16154,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     mode: 'production',
     getConfig: () => getCashfreeConfig('production'),
     databaseRequest: supabaseAdminRequest,
-    onPaymentVerified: sendVerifiedLocalDropBusinessOrderEmail,
+    onPaymentVerified: async (order) => {
+      if (order.providerMode === 'live') {
+        await syncVerifiedServiceOrderToClientWorkspace(
+          { databaseRequest: supabaseAdminRequest },
+          order.id,
+        );
+      }
+      await sendVerifiedLocalDropBusinessOrderEmail(order);
+    },
   }));
 
   app.get('/api/admin/payment-settings', async (req: Request, res: Response): Promise<void> => {

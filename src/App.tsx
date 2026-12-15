@@ -44,6 +44,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { PublicInitialRenderData } from './ssr/publicRenderData';
 import { readAdminAuthRoute } from './components/admin/adminAuthCallback';
 import { isPartnerFlowPath } from './components/partners/partnerRoutePolicy';
+import { shouldRunPageTransition } from './data/adminNavigation';
 import {
   readMarketingAnalyticsConsent,
   saveMarketingAnalyticsConsent,
@@ -501,6 +502,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const handlePopState = () => {
       const nextPath = window.location.pathname || '/';
       if (nextPath === currentPath) return;
+      if (!shouldRunPageTransition(currentPath, nextPath)) {
+        setTransitionActive(false);
+        setCurrentPath(nextPath);
+        return;
+      }
       setTransitionId((current) => current + 1);
       setCurrentPath(nextPath);
     };
@@ -569,9 +575,14 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     window.history.pushState({}, '', historyPath);
     pendingNavigationHashRef.current = destination.hash.slice(1);
     if (pathChanged && !destination.hash) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!shouldRunPageTransition(currentPath, nextPath)) {
+      setTransitionActive(false);
+      setCurrentPath(nextPath);
+      return;
+    }
     setTransitionId((current) => current + 1);
     setCurrentPath(nextPath);
-  }, [isCmsPreview, isServicePortfolioPreview]);
+  }, [currentPath, isCmsPreview, isServicePortfolioPreview]);
 
   const updateMarketingConsent = useCallback((consent: Exclude<MarketingConsent, null>) => {
     saveMarketingAnalyticsConsent(consent);
@@ -646,6 +657,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     if (currentPath === '/admin/client-workspace' || currentPath === '/admin/client-workspace/') {
       return <AdminPage {...adminThemeControls} section="clientWorkspace" onNavigate={navigate} />;
+    }
+    if (currentPath === '/admin/explore-nearby' || currentPath === '/admin/explore-nearby/') {
+      return <AdminPage {...adminThemeControls} section="nearbyListings" onNavigate={navigate} />;
     }
     if (currentPath === '/admin/services' || currentPath === '/admin/services/') {
       return <AdminPage {...adminThemeControls} section="servicesManagement" onNavigate={navigate} />;
@@ -788,7 +802,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       >
         {isAdminRoute ? (
           <div className="flex-1" tabIndex={-1}>
-            <React.Suspense fallback={<div className="grid min-h-screen place-items-center text-sm text-[#B8C7BC]" aria-busy="true">Loading admin workspace…</div>}>
+            <React.Suspense fallback={<div className="admin-portal admin-route-loading min-h-screen p-5 sm:p-8" data-admin-theme={adminTheme} role="status" aria-busy="true">
+              <div className="mx-auto max-w-7xl space-y-5">
+                <div className="admin-loading-placeholder h-10 w-56 rounded-xl" />
+                <div className="admin-loading-placeholder h-24 rounded-2xl" />
+                <div className="admin-loading-placeholder h-52 rounded-2xl" />
+              </div>
+            </div>}>
               <RouteErrorBoundary key="admin">{renderCurrentView()}</RouteErrorBoundary>
             </React.Suspense>
           </div>

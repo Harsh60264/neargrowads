@@ -1,0 +1,148 @@
+.ng-cw-root {
+  --ng-cw-forest: #0f4c3a;
+  --ng-cw-emerald: #108951;
+  --ng-cw-emerald-hover: #0d6f41;
+  --ng-cw-emerald-soft: #ecfdf5;
+  --ng-cw-border: #e2e8f0;
+  color: #0f172a;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ng-cw-root > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ng-cw-heading {
+  text-wrap: balance;
+}
+
+.ng-cw-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.ng-cw-card {
+  border: 1px solid var(--ng-cw-border);
+  border-radius: 0.875rem;
+  background-color: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 4%), 0 1px 2px rgb(15 23 42 / 2%);
+}
+
+.ng-cw-section-banner {
+  border: 1px solid #d1fae5;
+  border-radius: 0.875rem;
+  background: linear-gradient(90deg, rgb(236 253 245 / 85%) 0%, #fff 62%);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+
+.ng-cw-table-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--ng-cw-border);
+  border-radius: 0.75rem;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ng-cw-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.ng-cw-table thead {
+  background-color: #f8fafc;
+}
+
+.ng-cw-table th {
+  padding: 0.75rem 1rem;
+  color: #64748b;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.ng-cw-table td {
+  padding: 0.875rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  color: #334155;
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+
+.ng-cw-table tbody tr:hover {
+  background-color: #fbfcfa;
+}
+
+.ng-cw-status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  background: #eef3ed;
+  padding: 0.25rem 0.625rem;
+  color: #526456;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ng-cw-status-pill[data-tone="green"] {
+  background: #e5f3e4;
+  color: #247345;
+}
+
+.ng-cw-status-pill[data-tone="amber"] {
+  background: #fff7e6;
+  color: #8a5a00;
+}
+
+.ng-cw-status-pill[data-tone="red"] {
+  background: #fff0ef;
+  color: #9c302a;
+}
+
+.ng-cw-cell-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ng-cw-root .ng-cw-scroll {
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ng-cw-root .ng-cw-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ng-cw-root .ng-cw-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ng-cw-root .ng-cw-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: #cbd5e1;
+}
+
+.ng-cw-root .ng-cw-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-cw-root *,
+  .ng-cw-root *::before,
+  .ng-cw-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

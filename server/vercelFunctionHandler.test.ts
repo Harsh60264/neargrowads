@@ -37,6 +37,33 @@ test('restores nested API path and preserves the original query string', () => {
   assert.equal(req.url, '/api/admin/session?filter=published&tag=one&tag=two');
 });
 
+test('restores the Nearby mobile and admin API paths through the shared Vercel rewrite', () => {
+  const requests = [
+    {
+      url: '/api/handler?__vercel_original_api_path=%2Fapi%2Fnearby-listings&kind=offer&area=Central',
+      expected: '/api/nearby-listings?kind=offer&area=Central',
+    },
+    {
+      url: `/api/handler?__vercel_original_api_path=${encodeURIComponent(`/api/nearby-listings/${'00000000-0000-4000-8000-000000000001'}`)}`,
+      expected: '/api/nearby-listings/00000000-0000-4000-8000-000000000001',
+    },
+    {
+      url: '/api/handler?__vercel_original_api_path=%2Fapi%2Fadmin%2Fnearby-listings',
+      expected: '/api/admin/nearby-listings',
+    },
+    {
+      url: `/api/handler?__vercel_original_api_path=${encodeURIComponent('/api/admin/nearby-listings/00000000-0000-4000-8000-000000000001')}`,
+      expected: '/api/admin/nearby-listings/00000000-0000-4000-8000-000000000001',
+    },
+  ];
+
+  for (const { url, expected } of requests) {
+    const req = { url };
+    assert.equal(restoreOriginalApiUrl(req), true);
+    assert.equal(req.url, expected);
+  }
+});
+
 test('restores the explicit sitemap rewrite path', () => {
   const req = {
     url: '/api/handler?__vercel_original_api_path=%2Fsitemap.xml',

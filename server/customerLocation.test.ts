@@ -64,6 +64,17 @@ test('unconsented rows omit location from the admin response', () => {
   assert.deepEqual(withCustomerLocation(row), { id: 'opaque-order-id' });
 });
 
+test('public app address lookup validates captured GPS and rate-limits reverse geocoding', () => {
+  const routeStart = serverSource.indexOf("app.post('/api/app/location/reverse-geocode'");
+  const routeEnd = serverSource.indexOf("app.use('/api/nearby-listings'", routeStart);
+  const route = serverSource.slice(routeStart, routeEnd);
+  assert.notEqual(routeStart, -1);
+  assert.match(route, /validateCustomerLocation\(req\.body\)/);
+  assert.match(route, /X-NearGrow-Client/);
+  assert.match(route, /maxRequests:\s*4/);
+  assert.match(route, /reverseDetailed\(rateLimitKey,\s*capture\.latitude,\s*capture\.longitude\)/);
+});
+
 test('enquiry submission persists the validated optional location and admin enquiry reads are protected', () => {
   const enquiryInsert = serverSource.slice(
     serverSource.indexOf('async function createServiceEnquiry'),

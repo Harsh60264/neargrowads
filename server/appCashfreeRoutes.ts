@@ -43,7 +43,7 @@ async function readCustomerIdentity(
   deps: AppCustomerRouteDependencies,
   req: CashfreeHttpRequest,
   res: CashfreeHttpResponse,
-): Promise<{ email: string } | undefined> {
+): Promise<{ email: string; emailConfirmed: boolean } | undefined> {
   const accessToken = readBearerToken(req);
   if (!accessToken) {
     res.status(401).json({ message: 'Sign in to continue.' });
@@ -60,7 +60,10 @@ async function readCustomerIdentity(
     });
     return undefined;
   }
-  return { email };
+  return {
+    email,
+    emailConfirmed: isRecord(user) && typeof user.email_confirmed_at === 'string',
+  };
 }
 
 export function createAppCashfreeOrderHandler(
@@ -71,7 +74,7 @@ export function createAppCashfreeOrderHandler(
     res.setHeader('Cache-Control', 'no-store');
     if (!deps.allowRequest(req, 'cashfree-order', res)) return;
 
-    let identity: { email: string } | undefined;
+    let identity: { email: string; emailConfirmed: boolean } | undefined;
     try {
       identity = await readCustomerIdentity(deps, req, res);
     } catch (error) {
@@ -104,9 +107,13 @@ export function createAppCustomerOrdersHandler(
     try {
       const identity = await readCustomerIdentity(deps, req, res);
       if (!identity) return;
+      if (!identity.emailConfirmed) {
+        res.status(403).json({ message: 'Verify your email address before viewing order history.' });
+        return;
+      }
 
       const query = new URLSearchParams({
-        select: 'order_reference,created_at,total_amount_paise,currency,payment_status,fulfillment_status,line_items',
+        select: 'id,order_reference,created_at,total_amount_paise,currency,payment_status,fulfillment_status,line_items',
         customer_email: `eq.${identity.email}`,
         order: 'created_at.desc',
         limit: '100',
@@ -116,6 +123,41 @@ export function createAppCustomerOrdersHandler(
       if (!response.ok || !Array.isArray(records)) {
         res.status(503).json({ message: 'Your orders are temporarily unavailable.' });
         return;
+      }
+
+      const orderIds = records.flatMap((record) =>
+        isRecord(record) && typeof record.id === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.id)
+          ? [record.id]
+          : []);
+      if (orderIds.length !== records.length) {
+        res.status(502).json({ message: 'The account service returned an invalid order record.' });
+        return;
+      }
+
+      const attemptsByOrder = new Map<string, { status: string; lastSeenAt: string }>();
+      if (orderIds.length > 0) {
+        const attemptQuery = new URLSearchParams({
+          select: 'service_order_id,payment_status,last_seen_at',
+          service_order_id: `in.(${orderIds.join(',')})`,
+          order: 'last_seen_at.desc',
+          limit: '500',
+        });
+        const attemptResponse = await deps.databaseRequest(`rest/v1/cashfree_payment_attempts?${attemptQuery}`);
+        const attemptRecords = await responseJson(attemptResponse);
+        if (!attemptResponse.ok || !Array.isArray(attemptRecords)) {
+          res.status(503).json({ message: 'Your payment attempt status is temporarily unavailable.' });
+          return;
+        }
+        for (const attempt of attemptRecords) {
+          if (!isRecord(attempt) || typeof attempt.service_order_id !== 'string' ||
+            typeof attempt.payment_status !== 'string' || typeof attempt.last_seen_at !== 'string' ||
+            attemptsByOrder.has(attempt.service_order_id)) continue;
+          attemptsByOrder.set(attempt.service_order_id, {
+            status: attempt.payment_status,
+            lastSeenAt: attempt.last_seen_at,
+          });
+        }
       }
 
       const orders = records.map((record): Record<string, unknown> | undefined => {
@@ -135,6 +177,7 @@ export function createAppCustomerOrdersHandler(
           item.quantity > 0
           ? [{ title: item.title, quantity: item.quantity }]
           : []);
+        const attempt = attemptsByOrder.get(String(record.id));
         return {
           orderReference: record.order_reference,
           createdAt: record.created_at,
@@ -143,6 +186,10 @@ export function createAppCustomerOrdersHandler(
           paymentStatus: record.payment_status,
           fulfillmentStatus: record.fulfillment_status,
           items,
+          ...(attempt ? {
+            paymentAttemptStatus: attempt.status,
+            paymentAttemptUpdatedAt: attempt.lastSeenAt,
+          } : {}),
         };
       });
       if (orders.some((order) => !order)) {

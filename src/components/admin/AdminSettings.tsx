@@ -116,6 +116,7 @@ const sectionLabels: Record<AdminSection, string> = {
   categories: 'Categories',
   deliveryTeam: 'Delivery Team',
   clientWorkspace: 'Client Workspace',
+  nearbyListings: 'Explore Nearby',
   securityMonitoring: 'Security Monitoring',
   settings: 'Settings',
 };

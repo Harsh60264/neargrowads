@@ -50,6 +50,7 @@ function dependencies(overrides: Partial<AppCustomerRouteDependencies> = {}): Ap
     authRequest: async () => new Response(JSON.stringify({
       id: 'customer-1',
       email: 'buyer@example.com',
+      email_confirmed_at: '2026-12-12T10:00:00.000Z',
     }), { status: 200 }),
     databaseRequest: async () => new Response(JSON.stringify([]), { status: 200 }),
     allowRequest: () => true,
@@ -106,17 +107,25 @@ test('Android Cashfree order creation rejects a different email before creating 
 });
 
 test('customer orders are queried only for the authenticated account and return safe fields', async () => {
-  let requestedPath = '';
+  const requestedPaths: string[] = [];
   const deps = dependencies({
     databaseRequest: async (path) => {
-      requestedPath = path;
+      requestedPaths.push(path);
+      if (path.includes('cashfree_payment_attempts')) {
+        return new Response(JSON.stringify([{
+          service_order_id: '00000000-0000-4000-8000-000000000001',
+          payment_status: 'FAILED',
+          last_seen_at: '2026-12-12T10:05:00.000Z',
+        }]), { status: 200 });
+      }
       return new Response(JSON.stringify([{
+        id: '00000000-0000-4000-8000-000000000001',
         order_reference: 'NGO-AAAAAAAAAAAAAAAAAAAAAAAA',
         created_at: '2026-12-12T10:00:00.000Z',
         total_amount_paise: 125000,
         currency: 'INR',
-        payment_status: 'paid',
-        fulfillment_status: 'pending',
+        payment_status: 'pending',
+        fulfillment_status: 'awaiting_payment',
         customer_email: 'private@example.com',
         line_items: [{ title: 'Local SEO', quantity: 1 }],
       }]), { status: 200 });
@@ -128,16 +137,42 @@ test('customer orders are queried only for the authenticated account and return 
   await handler(mockRequest('Bearer valid-token'), result.response);
 
   assert.equal(result.statusCode, 200);
-  assert.match(requestedPath, /customer_email=eq\.buyer%40example\.com/);
+  assert.match(requestedPaths[0], /customer_email=eq\.buyer%40example\.com/);
+  assert.equal(
+    new URL(requestedPaths[1], 'https://supabase.example').searchParams.get('service_order_id'),
+    'in.(00000000-0000-4000-8000-000000000001)',
+  );
   assert.deepEqual(result.body, {
     orders: [{
       orderReference: 'NGO-AAAAAAAAAAAAAAAAAAAAAAAA',
       createdAt: '2026-12-12T10:00:00.000Z',
       amountPaise: 125000,
       currency: 'INR',
-      paymentStatus: 'paid',
-      fulfillmentStatus: 'pending',
+      paymentStatus: 'pending',
+      fulfillmentStatus: 'awaiting_payment',
       items: [{ title: 'Local SEO', quantity: 1 }],
+      paymentAttemptStatus: 'FAILED',
+      paymentAttemptUpdatedAt: '2026-12-12T10:05:00.000Z',
     }],
+  });
+});
+
+test('customer order history requires a confirmed email identity', async () => {
+  const deps = dependencies({
+    authRequest: async () => new Response(JSON.stringify({
+      id: 'customer-1',
+      email: 'buyer@example.com',
+    }), { status: 200 }),
+    databaseRequest: async () => {
+      throw new Error('Unconfirmed accounts must not query orders.');
+    },
+  });
+  const result = mockResponse();
+
+  await createAppCustomerOrdersHandler(deps)(mockRequest('Bearer valid-token'), result.response);
+
+  assert.equal(result.statusCode, 403);
+  assert.deepEqual(result.body, {
+    message: 'Verify your email address before viewing order history.',
   });
 });

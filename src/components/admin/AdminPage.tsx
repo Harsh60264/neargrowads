@@ -1,4 +1,4 @@
-import { lazy, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NearGrowLogo } from '../brand/NearGrowLogo';
 import type { CustomerLocation } from '../../data/customerLocation';
 import type { DeliveryTeamOverview } from './AdminDeliveryTeam';
@@ -25,6 +25,7 @@ import {
   LayoutDashboard,
   LockKeyhole,
   LogOut,
+  MapPin,
   Mail,
   Menu,
   MessageCircle,
@@ -63,6 +64,7 @@ const AdminSeoManagement = lazy(() => import('./AdminSeoManagement').then((modul
 const AdminDeliveryTeam = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.AdminDeliveryTeam })));
 const DeliveryTeamOverviewWidget = lazy(() => import('./AdminDeliveryTeam').then((module) => ({ default: module.DeliveryTeamOverviewWidget })));
 const AdminClientWorkspace = lazy(() => import('./AdminClientWorkspace').then((module) => ({ default: module.AdminClientWorkspace })));
+const AdminNearbyListings = lazy(() => import('./AdminNearbyListings').then((module) => ({ default: module.AdminNearbyListings })));
 
 type LeadStatus = 'new' | 'reviewed' | 'contacted';
 
@@ -98,7 +100,7 @@ interface AdminSession {
     email: string;
     role: 'owner' | 'super_admin' | 'custom_admin';
     status: 'pending' | 'active' | 'disabled';
-    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'securityMonitoring' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
+    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'nearbyListings' | 'securityMonitoring' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
     isPrimaryOwner: boolean;
     username?: string;
     mustChangePassword?: boolean;
@@ -193,7 +195,7 @@ export function shouldRefreshLeads({
 }
 
 export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, onSiteContentSaved, theme = 'dark', onToggleTheme = () => {} }: {
-  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'securityMonitoring' | 'settings' | 'serviceStore' | 'seo';
+  section?: 'blog' | 'team' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'leads' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'nearbyListings' | 'securityMonitoring' | 'settings' | 'serviceStore' | 'seo';
   blogMode?: 'list' | 'editor';
   isNewBlog?: boolean;
   onNavigate?: (path: string) => void;
@@ -821,9 +823,9 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
 
   if (!session) {
     return (
-      <main className="min-h-screen grid place-items-center bg-[#F2F5F1] px-4">
+      <main className="admin-portal admin-session-loading grid min-h-screen place-items-center px-4" data-admin-theme={theme} aria-busy="true">
         {initialSessionCheckFailed ? (
-          <section className="w-full max-w-md rounded-2xl border border-[#DDE5DD] bg-white p-6 shadow-lg">
+          <section className="admin-session-card w-full max-w-md rounded-2xl border p-6 shadow-lg">
             <h1 className="text-lg font-semibold text-[#26372A]">Could not verify your admin session</h1>
             <p role="alert" className="mt-2 text-sm leading-6 text-[#657168]">{error}</p>
             <button type="button" onClick={() => {
@@ -844,7 +846,13 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             </button>
           </section>
         ) : (
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#D7E4D9] border-t-[#3EA259]" aria-label="Loading admin portal" />
+          <section className="admin-session-card flex w-full max-w-sm items-center gap-4 rounded-2xl border p-5 shadow-sm" role="status">
+            <NearGrowLogo variant={theme === 'dark' ? 'dark' : 'light'} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Checking your secure CMS session</p>
+              <div className="admin-loading-placeholder mt-3 h-2 w-full rounded-full" />
+            </div>
+          </section>
         )}
       </main>
     );
@@ -852,7 +860,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
 
   if (!session.authenticated && !sessionExpired) {
     return (
-      <main className="admin-portal admin-login relative isolate grid min-h-screen overflow-hidden px-4 py-6" data-admin-theme="dark">
+      <main className="admin-portal admin-login relative isolate grid min-h-screen overflow-hidden px-4 py-6" data-admin-theme={theme}>
         <div className="admin-login-glow admin-login-glow-top pointer-events-none absolute -right-32 -top-40 h-[34rem] w-[34rem] rounded-full opacity-45 blur-3xl" />
         <div className="admin-login-glow admin-login-glow-bottom pointer-events-none absolute -bottom-64 -left-28 h-[34rem] w-[34rem] rounded-full opacity-45 blur-3xl" />
         <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
@@ -981,7 +989,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
       /[^A-Za-z0-9]/.test(firstPasswordValues.newPassword),
     ].filter(Boolean).length;
     return (
-      <main className="admin-portal grid min-h-screen place-items-center px-4 py-8" data-admin-theme="dark">
+      <main className="admin-portal grid min-h-screen place-items-center px-4 py-8" data-admin-theme={theme}>
         <section className="w-full max-w-md rounded-3xl border border-[#304135] bg-[#19241D] p-6 text-[#ECF3EE] shadow-2xl sm:p-8">
           <NearGrowLogo variant={theme === 'dark' ? 'dark' : 'light'} size="md" />
           <h1 className="mt-8 text-xl font-bold">Complete password setup</h1>
@@ -1021,6 +1029,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
     const user = session.user;
     return Boolean(user && (user.role === 'owner' || user.permissions[key]?.[action]));
   };
+  const nearbyPermissionSection = session.user?.permissions.nearbyListings === undefined
+    ? 'clientWorkspace'
+    : 'nearbyListings';
+  const hasNearbyAction = (action: 'view' | 'create' | 'edit' | 'publish') =>
+    hasAction(nearbyPermissionSection, action);
   const canViewSecurityMonitoring = session.user?.isPrimaryOwner === true || session.user?.permissions.securityMonitoring?.view === true;
   const canEditSecurityMonitoring = session.user?.isPrimaryOwner === true || (
     session.user?.permissions.securityMonitoring?.view === true &&
@@ -1050,7 +1063,9 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               broadcastAdminSessionEvent('expired');
             }} />
           : section === 'clientWorkspace'
-            ? <AdminClientWorkspace canCreate={hasAction('clientWorkspace', 'create')} canEdit={hasAction('clientWorkspace', 'edit')} canPublish={hasAction('clientWorkspace', 'publish')} />
+            ? <AdminClientWorkspace canCreate={hasAction('clientWorkspace', 'create')} canEdit={hasAction('clientWorkspace', 'edit')} canPublish={hasAction('clientWorkspace', 'publish')} theme={theme} />
+            : section === 'nearbyListings'
+            ? <AdminNearbyListings canCreate={hasNearbyAction('create')} canEdit={hasNearbyAction('edit')} canPublish={hasNearbyAction('publish')} />
           : section === 'securityMonitoring'
             ? <AdminSecurityMonitoring isPrimaryOwner={session.user?.isPrimaryOwner === true} canManageAlerts={canEditSecurityMonitoring} sessionExpired={sessionExpired} onSessionExpired={() => {
               setSessionExpired(true);
@@ -1072,11 +1087,12 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
             : section === 'categories' ? 'categories'
             : section === 'deliveryTeam' ? 'deliveryTeam'
             : section === 'clientWorkspace' ? 'clientWorkspace'
+              : section === 'nearbyListings' ? 'nearbyListings'
             : section === 'securityMonitoring' ? 'securityMonitoring'
             : section === 'seo' ? 'seo'
             : section === 'settings' ? 'settings'
               : 'dashboard';
-  const sectionAllowed = (activeSection === 'securityMonitoring' ? canViewSecurityMonitoring : activeSection === 'seo' ? canAccessSeoManagement(session.user?.isPrimaryOwner) : hasView(activeSection)) &&
+  const sectionAllowed = (activeSection === 'securityMonitoring' ? canViewSecurityMonitoring : activeSection === 'seo' ? canAccessSeoManagement(session.user?.isPrimaryOwner) : activeSection === 'nearbyListings' ? hasNearbyAction('view') : hasView(activeSection)) &&
     !(section === 'blog' && blogMode === 'editor' && !(isNewBlog ? hasAction('blogs', 'create') : hasAction('blogs', 'edit')));
 
   const newCount = leads.filter((lead) => lead.status === 'new').length;
@@ -1084,7 +1100,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
   const contactedCount = leads.filter((lead) => lead.status === 'contacted').length;
 
   return (
-    <main className="admin-portal min-h-screen" data-admin-theme="dark" data-admin-ready="true">
+    <main className="admin-portal min-h-screen" data-admin-theme={theme} data-admin-ready="true">
       <div className="min-h-screen w-full max-w-full lg:flex" inert={sessionExpired}>
         <header className="flex items-center justify-between border-b border-white/10 bg-[#14251A] px-4 py-3 text-white lg:hidden">
           <a href="/" aria-label="NearGrow Ads home" className="flex min-w-0 items-center gap-3">
@@ -1148,6 +1164,7 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
               </span>}
             </button>}
             {hasView('clientWorkspace') && <button type="button" onClick={() => navigate('/admin/client-workspace')} title="Client Workspace" aria-current={activeSection === 'clientWorkspace' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'clientWorkspace' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><BriefcaseBusiness className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Client Workspace</span></button>}
+            {hasNearbyAction('view') && <button type="button" onClick={() => navigate('/admin/explore-nearby')} title="Explore Nearby" aria-current={activeSection === 'nearbyListings' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'nearbyListings' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><MapPin className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Explore Nearby</span></button>}
             {canViewSecurityMonitoring && <button type="button" onClick={() => navigate('/admin/security-monitoring')} title="Security Monitoring" aria-current={activeSection === 'securityMonitoring' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'securityMonitoring' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><ShieldAlert className="h-4 w-4 shrink-0 text-[#84D095]" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Security Monitoring</span></button>}
             {hasView('settings') && <button type="button" onClick={() => navigate('/admin/settings')} title="Settings" aria-current={activeSection === 'settings' ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activeSection === 'settings' ? 'bg-white/10 text-white' : 'text-[#B7C8BA] hover:bg-white/5 hover:text-white'} ${sidebarCollapsed ? 'lg:justify-center' : ''}`}><ShieldCheck className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? 'lg:sr-only' : ''}>Settings</span></button>}
           </nav>
@@ -1174,9 +1191,9 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
         <section className={`min-w-0 w-full max-w-full flex-1 px-4 py-6 transition-[margin] duration-200 sm:px-7 lg:px-10 lg:py-9 xl:px-12 ${sidebarCollapsed ? 'lg:ml-0' : ''}`}>
           <header className={`admin-workspace-header${section === 'deliveryTeam' ? ' admin-delivery-team-header' : ''}${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? ' admin-delivery-profile-header' : ''} flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E9E3] pb-6`}>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#78907D]">NearGrow Ads · CMS</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'clientWorkspace' ? 'Client Workspace' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'seo' ? 'SEO Management' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
-              <p className="mt-1 text-sm text-[#778178]">{section === 'leads' ? 'Review consultation requests, contact submissions, and new business inquiries.' : section === 'serviceStore' ? 'Create and manage the service packages shown in the public Catalogue.' : section === 'mascot' ? 'Manage NEO’s appearance and size across your website.' : section === 'deliveryTeam' ? 'Manage WildCard delivery partners, campaigns, physical stock, proofs and NGA Coins.' : section ? 'Manage this section in your NearGrow Ads workspace.' : 'Manage your website and keep up with new enquiries.'}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#78907D]">{section === 'clientWorkspace' ? 'Business Access and Client-Visible Delivery' : 'NearGrow Ads · CMS'}</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{section === 'leads' ? 'Leads & Inquiries' : section === 'serviceStore' ? 'Service Store' : section === 'team' ? 'Team & Mentors' : section === 'blog' ? 'Blog Management' : section === 'content' ? 'Page Content Manager' : section === 'mascot' ? 'NEO Mascot' : section === 'caseStudies' ? 'Case Studies' : section === 'servicesManagement' ? 'Services Management' : section === 'categories' ? 'Categories' : section === 'deliveryTeam' ? 'Delivery Team' : section === 'clientWorkspace' ? 'Client Workspace' : section === 'nearbyListings' ? 'Explore Nearby' : section === 'securityMonitoring' ? 'Security Monitoring' : section === 'seo' ? 'SEO Management' : section === 'settings' ? 'Settings' : 'Overview'}</h1>
+              <p className="mt-1 text-sm text-[#778178]">{section === 'leads' ? 'Review consultation requests, contact submissions, and new business inquiries.' : section === 'serviceStore' ? 'Create and manage the service packages shown in the public Catalogue.' : section === 'mascot' ? 'Manage NEO’s appearance and size across your website.' : section === 'deliveryTeam' ? 'Manage WildCard delivery partners, campaigns, physical stock, proofs and NGA Coins.' : section === 'clientWorkspace' ? 'Manage client businesses, enquiries, services, projects, orders and published updates.' : section ? 'Manage this section in your NearGrow Ads workspace.' : 'Manage your website and keep up with new enquiries.'}</p>
             </div>
             <div className="flex items-center gap-2">
               {themeToggle}
@@ -1197,7 +1214,15 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           {!sectionAllowed ? (
             <div role="alert" className="mt-8 rounded-2xl border border-rose-300/20 bg-rose-950/20 p-5 text-sm text-rose-200">Your administrator role does not include permission to view this section.</div>
           ) : moduleContent ? (
-            <div className={`${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? 'mt-0' : 'mt-6'} min-w-0`}>{moduleContent}</div>
+            <div className={`${section === 'deliveryTeam' && deliveryPartnerProfileOpen ? 'mt-0' : 'mt-6'} min-w-0`}>
+              <Suspense fallback={<div className="admin-section-loading" role="status" aria-busy="true">
+                <span className="admin-loading-placeholder h-5 w-40 rounded-md" />
+                <span className="admin-loading-placeholder h-24 rounded-2xl" />
+                <span className="admin-loading-placeholder h-36 rounded-2xl" />
+              </div>}>
+                {moduleContent}
+              </Suspense>
+            </div>
           ) : <>
           {!section && <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <section aria-labelledby="cms-welcome-title" className="admin-dashboard-welcome relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#13271B] via-[#1F5933] to-[#328148] p-6 text-white shadow-lg sm:p-8">

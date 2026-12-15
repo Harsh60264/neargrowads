@@ -87,10 +87,13 @@ function jsonFailure(res: Response, status: number, message: string): void {
   res.status(status).json({ message });
 }
 
-function signedUrl(supabaseUrl: string, rawUrl: unknown, expected: string): string {
+function signedUrl(supabaseUrl: string, rawUrl: unknown, expected: string, token?: unknown): string {
   if (typeof rawUrl !== 'string' || !rawUrl) throw new Error('Storage returned an invalid URL.');
   const base = new URL(supabaseUrl);
   const url = new URL(rawUrl.startsWith('http') ? rawUrl : `${base.origin}/storage/v1${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`);
+  if (typeof token === 'string' && token && !url.searchParams.has('token')) {
+    url.searchParams.set('token', token);
+  }
   if (url.origin !== base.origin || !url.pathname.endsWith(`/storage/v1/object/${expected}`) ||
     !url.searchParams.has('token')) {
     throw new Error('Storage returned an unexpected URL.');
@@ -118,8 +121,13 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       business_id: filter(businessId),
       service_slug: filter(serviceSlug),
       limit: '1',
-    }, 'service_slug'));
+    }, 'service_slug,service_name,assignment_source'));
     if (!assigned.length) return undefined;
+    if (assigned[0].assignment_source === 'purchase' &&
+      typeof assigned[0].service_slug === 'string' &&
+      typeof assigned[0].service_name === 'string') {
+      return { slug: assigned[0].service_slug, title: assigned[0].service_name };
+    }
     return (await deps.readPublishedServices()).find((service) => service.slug === serviceSlug);
   }
 
@@ -128,13 +136,13 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       id: filter(userId),
       status: filter('active'),
       limit: '1',
-    }, 'id,username,email'));
+    }, 'id,username'));
     const member = members[0];
     if (!member || typeof member.id !== 'string') return undefined;
     const name = typeof member.username === 'string' && member.username.trim()
       ? member.username.trim()
-      : typeof member.email === 'string' ? member.email : '';
-    return name ? { id: member.id, name } : undefined;
+      : 'NearGrow team';
+    return { id: member.id, name };
   }
 
   async function requireBusiness(
@@ -145,8 +153,16 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
   ): Promise<AdminActor | undefined> {
     const actor = deps.authorize(req, res, action);
     if (!actor) return undefined;
-    if (!await assertBusiness(businessId)) {
-      jsonFailure(res, 404, 'The business was not found.');
+    try {
+      if (!await assertBusiness(businessId)) {
+        jsonFailure(res, 404, 'The business was not found.');
+        return undefined;
+      }
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin business access check failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      jsonFailure(res, 503, 'Business access could not be verified. Please retry.');
       return undefined;
     }
     return actor;
@@ -197,6 +213,93 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     }
   });
 
+  router.get('/orders', async (req, res) => {
+    if (!deps.authorize(req, res, 'view')) return;
+    try {
+      const orders = await readRows(queryPath('service_orders', {
+        order: 'created_at.desc',
+        limit: '100',
+      }, 'id,order_reference,created_at,total_amount_paise,currency,payment_status,fulfillment_status,line_items'));
+      const orderIds = orders.flatMap((order) =>
+        typeof order.id === 'string' && parseUuid(order.id) ? [order.id] : []);
+      if (orderIds.length !== orders.length) {
+        jsonFailure(res, 502, 'The service order list contains an invalid record.');
+        return;
+      }
+
+      const [links, attempts] = orderIds.length
+        ? await Promise.all([
+          readRows(queryPath('client_workspace_orders', {
+            service_order_id: `in.(${orderIds.join(',')})`,
+          }, 'service_order_id,business_id')),
+          readRows(queryPath('cashfree_payment_attempts', {
+            service_order_id: `in.(${orderIds.join(',')})`,
+            order: 'last_seen_at.desc',
+            limit: '500',
+          }, 'service_order_id,payment_status,last_seen_at')),
+        ])
+        : [[], []];
+      const businessByOrder = new Map(links.flatMap((link) =>
+        typeof link.service_order_id === 'string' && typeof link.business_id === 'string'
+          ? [[link.service_order_id, link.business_id] as const]
+          : []));
+      const attemptByOrder = new Map<string, Record<string, unknown>>();
+      for (const attempt of attempts) {
+        if (typeof attempt.service_order_id === 'string' &&
+          typeof attempt.payment_status === 'string' &&
+          typeof attempt.last_seen_at === 'string' &&
+          !attemptByOrder.has(attempt.service_order_id)) {
+          attemptByOrder.set(attempt.service_order_id, attempt);
+        }
+      }
+
+      const result = orders.map((order) => {
+        const amountPaise = Number(order.total_amount_paise);
+        const attempt = attemptByOrder.get(String(order.id));
+        const lineItems = Array.isArray(order.line_items) ? order.line_items : [];
+        return {
+          id: String(order.id),
+          orderReference: String(order.order_reference),
+          createdAt: String(order.created_at),
+          amountPaise,
+          currency: String(order.currency),
+          paymentStatus: String(order.payment_status),
+          fulfillmentStatus: String(order.fulfillment_status),
+          ...(businessByOrder.has(String(order.id))
+            ? { businessId: businessByOrder.get(String(order.id)) }
+            : {}),
+          ...(typeof attempt?.payment_status === 'string'
+            ? {
+              paymentAttemptStatus: attempt.payment_status,
+              paymentAttemptUpdatedAt: String(attempt.last_seen_at),
+            }
+            : {}),
+          items: lineItems.flatMap((item) => isRecord(item) &&
+            typeof item.title === 'string' &&
+            typeof item.quantity === 'number' &&
+            Number.isSafeInteger(item.quantity) &&
+            item.quantity > 0
+            ? [{ title: item.title, quantity: item.quantity }]
+            : []),
+        };
+      });
+      if (result.some((order) =>
+        !order.orderReference || !order.createdAt || !Number.isSafeInteger(order.amountPaise) ||
+        order.amountPaise < 1 || order.currency !== 'INR' ||
+        !order.paymentStatus || !order.fulfillmentStatus)) {
+        jsonFailure(res, 502, 'The service order list contains an incomplete record.');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ orders: result });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin client workspace orders could not be loaded.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      jsonFailure(res, 503, 'Service orders could not be loaded. Please retry.');
+    }
+  });
+
   router.get('/team-members', async (req, res) => {
     if (!deps.authorize(req, res, 'view')) return;
     try {
@@ -204,14 +307,14 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         status: filter('active'),
         order: 'username.asc',
         limit: '300',
-      }, 'id,username,email'));
+      }, 'id,username'));
       res.json({
         teamMembers: members.flatMap((member) => {
           if (typeof member.id !== 'string') return [];
           const name = typeof member.username === 'string' && member.username.trim()
             ? member.username.trim()
-            : typeof member.email === 'string' ? member.email : '';
-          return name ? [{ id: member.id, name }] : [];
+            : 'NearGrow team';
+          return [{ id: member.id, name }];
         }),
       });
     } catch (error) {
@@ -320,11 +423,11 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         threads,
         replies,
       ] = await Promise.all([
-        readRows(queryPath('client_businesses', { id: businessFilter, limit: '1' }, 'id,name,status,logo_path,created_at,updated_at')),
+        readRows(queryPath('client_businesses', { id: businessFilter, limit: '1' }, 'id,name,status,logo_path,owner_email,created_at,updated_at')),
         readRows(queryPath('client_business_memberships', { business_id: businessFilter, order: 'created_at.asc' }, 'id,user_id,user_email,status,created_at')),
-        readRows(queryPath('client_business_services', { business_id: businessFilter, order: 'service_name.asc' }, 'id,service_slug,service_name,assigned_at,assigned_by')),
+        readRows(queryPath('client_business_services', { business_id: businessFilter, order: 'service_name.asc' }, 'id,service_slug,service_name,assignment_source,assigned_at,assigned_by')),
         readRows(queryPath('client_projects', { business_id: businessFilter, order: 'updated_at.desc' }, 'id,service_slug,title,description,responsible_team_member_id,responsible_team_member,status,publication_state,published_at,created_at,updated_at')),
-        readRows(queryPath('client_work_items', { business_id: businessFilter, order: 'updated_at.desc' }, 'id,project_id,service_slug,service_name,kind,title,description,internal_notes,status,publication_state,current_version,platform,scheduled_at,due_at,published_url,responsible_team_member_id,responsible_team_member,published_at,created_at,updated_at,updated_by')),
+        readRows(queryPath('client_work_items', { business_id: businessFilter, order: 'updated_at.desc' }, 'id,project_id,service_slug,service_name,kind,title,description,internal_notes,status,publication_state,current_version,platform,scheduled_at,due_at,published_url,responsible_team_member_id,responsible_team_member,published_at,created_by,created_at,updated_at,updated_by')),
         readRows(queryPath('client_work_item_versions', { business_id: businessFilter, order: 'created_at.desc' }, 'id,work_item_id,version_number,title,description,caption,scheduled_at,file_id,external_url,created_by,created_at')),
         readRows(queryPath('client_approval_requests', { business_id: businessFilter, order: 'requested_at.desc' }, 'id,work_item_id,version_id,version_number,status,requested_by,requested_at,decided_by,decided_at')),
         readRows(queryPath('client_approval_decisions', { business_id: businessFilter, order: 'decided_at.desc' }, 'id,approval_request_id,reviewer_user_id,decision,feedback,decided_at')),
@@ -452,6 +555,14 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     const actor = await requireBusiness(req, res, 'edit', businessId);
     if (!actor) return;
     try {
+      const assigned = await readRows(queryPath('client_business_services', {
+        business_id: filter(businessId), service_slug: filter(serviceSlug), limit: '1',
+      }, 'id,assignment_source'));
+      if (!assigned[0]) { jsonFailure(res, 404, 'The service assignment was not found.'); return; }
+      if (assigned[0].assignment_source === 'purchase') {
+        jsonFailure(res, 409, 'Purchased services remain linked to their service order.');
+        return;
+      }
       const response = await deps.databaseRequest(queryPath('client_business_services', {
         business_id: filter(businessId), service_slug: filter(serviceSlug),
       }, 'id'), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
@@ -606,6 +717,14 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     const platform = safeText(body?.platform ?? '', 120);
     const responsibleTeamMemberId = parseUuid(body?.responsibleTeamMemberId);
     const publishedUrl = body?.publishedUrl === undefined ? null : safeUrl(body.publishedUrl);
+    const attachmentFileIds = Array.isArray(body?.attachmentFileIds)
+      ? body.attachmentFileIds.flatMap((value) => typeof value === 'string' && parseUuid(value) ? [value] : [])
+      : [];
+    if (Array.isArray(body?.attachmentFileIds) &&
+      body.attachmentFileIds.length !== attachmentFileIds.length) {
+      jsonFailure(res, 400, 'One or more attachment selections are invalid.');
+      return;
+    }
     const versionBody = isRecord(body?.version) ? body.version : undefined;
     const versionTitle = versionBody ? safeText(versionBody.title ?? title, 200) : undefined;
     const versionDescription = versionBody ? safeText(versionBody.description ?? description, 6000) : undefined;
@@ -622,6 +741,16 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     }
     try {
       const service = serviceSlug ? await assignedService(businessId, serviceSlug) : undefined;
+      if (!serviceSlug) {
+        const assignedServices = await readRows(queryPath('client_business_services', {
+          business_id: filter(businessId),
+          limit: '1',
+        }, 'id'));
+        if (assignedServices.length) {
+          jsonFailure(res, 400, 'Choose an assigned service before saving this work update.');
+          return;
+        }
+      }
       if (serviceSlug && !service) { jsonFailure(res, 400, 'Assign a published service to this business before using it on work.'); return; }
       const teamMember = await activeTeamMember(responsibleTeamMemberId);
       if (!teamMember) { jsonFailure(res, 400, 'Choose an active team member.'); return; }
@@ -630,6 +759,17 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       }, 'id'))).length) {
         jsonFailure(res, 400, 'Choose a project from this business.');
         return;
+      }
+      if (attachmentFileIds.length) {
+        const attachedFiles = await readRows(queryPath('client_files', {
+          business_id: filter(businessId),
+          id: `in.(${attachmentFileIds.join(',')})`,
+        }, 'id,upload_state'));
+        if (attachedFiles.length !== attachmentFileIds.length ||
+          attachedFiles.some((file) => file.upload_state !== 'complete')) {
+          jsonFailure(res, 400, 'Choose completed files uploaded to this business.');
+          return;
+        }
       }
       const schedule = body?.scheduledAt ? new Date(String(body.scheduledAt)) : undefined;
       const due = body?.dueAt ? new Date(String(body.dueAt)) : undefined;
@@ -657,6 +797,24 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       const saved = rows(await responseJson(response));
       const item = saved?.[0];
       if (!response.ok || !item || typeof item.id !== 'string') { jsonFailure(res, 503, 'The work item could not be created.'); return; }
+      if (publicationState === 'published' && attachmentFileIds.length) {
+        const publishFiles = await deps.databaseRequest(queryPath('client_files', {
+          business_id: filter(businessId),
+          id: `in.(${attachmentFileIds.join(',')})`,
+        }, 'id'), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: JSON.stringify({
+            publication_state: 'published',
+            published_at: now,
+            published_by: actor.id,
+          }),
+        });
+        if (!publishFiles.ok) {
+          jsonFailure(res, 503, 'The work update was saved, but its attachments could not be published.');
+          return;
+        }
+      }
       if (kind === 'creative' && versionBody) {
         const initialVersion = await deps.databaseRequest('rest/v1/rpc/client_workspace_create_item_version', {
           method: 'POST',
@@ -698,6 +856,14 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     const actor = await requireBusiness(req, res, 'edit', businessId);
     if (!actor) return;
     const body = bodyRecord(req);
+    const attachmentFileIds = Array.isArray(body?.attachmentFileIds)
+      ? body.attachmentFileIds.flatMap((value): string[] => typeof value === 'string' && parseUuid(value) ? [value] : [])
+      : [];
+    if (Array.isArray(body?.attachmentFileIds) &&
+      body.attachmentFileIds.length !== attachmentFileIds.length) {
+      jsonFailure(res, 400, 'One or more attachment selections are invalid.');
+      return;
+    }
     const update: Record<string, unknown> = { updated_by: actor.id, updated_at: new Date().toISOString() };
     const fields: Array<[string, string, number]> = [
       ['title', 'title', 200], ['description', 'description', 6000],
@@ -712,6 +878,17 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       }
     }
     try {
+      if (attachmentFileIds.length) {
+        const attachedFiles = await readRows(queryPath('client_files', {
+          business_id: filter(businessId),
+          id: `in.(${attachmentFileIds.join(',')})`,
+        }, 'id,upload_state'));
+        if (attachedFiles.length !== attachmentFileIds.length ||
+          attachedFiles.some((file) => file.upload_state !== 'complete')) {
+          jsonFailure(res, 400, 'Choose completed files uploaded to this business.');
+          return;
+        }
+      }
       if (body?.serviceSlug !== undefined) {
         const serviceSlug = body.serviceSlug === null || body.serviceSlug === '' ? null : safeText(body.serviceSlug, 120);
         if (body.serviceSlug && !serviceSlug) { jsonFailure(res, 400, 'The assigned service is invalid.'); return; }
@@ -721,17 +898,25 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
           update.service_slug = serviceSlug;
           update.service_name = service.title;
         } else {
+          const assignedServices = await readRows(queryPath('client_business_services', {
+            business_id: filter(businessId),
+            limit: '1',
+          }, 'id'));
+          if (assignedServices.length) {
+            jsonFailure(res, 400, 'Choose an assigned service before updating this work item.');
+            return;
+          }
           update.service_slug = null;
           update.service_name = 'General business work';
         }
-        if (body?.responsibleTeamMemberId !== undefined) {
-          const teamMemberId = parseUuid(body.responsibleTeamMemberId);
-          if (!teamMemberId) { jsonFailure(res, 400, 'Choose an active team member.'); return; }
-          const teamMember = await activeTeamMember(teamMemberId);
-          if (!teamMember) { jsonFailure(res, 400, 'Choose an active team member.'); return; }
-          update.responsible_team_member_id = teamMember.id;
-          update.responsible_team_member = teamMember.name;
-        }
+      }
+      if (body?.responsibleTeamMemberId !== undefined) {
+        const teamMemberId = parseUuid(body.responsibleTeamMemberId);
+        if (!teamMemberId) { jsonFailure(res, 400, 'Choose an active team member.'); return; }
+        const teamMember = await activeTeamMember(teamMemberId);
+        if (!teamMember) { jsonFailure(res, 400, 'Choose an active team member.'); return; }
+        update.responsible_team_member_id = teamMember.id;
+        update.responsible_team_member = teamMember.name;
       }
       if (body?.projectId !== undefined) {
         const projectId = body.projectId === null || body.projectId === '' ? null : parseUuid(body.projectId);
@@ -781,6 +966,24 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       });
       const saved = rows(await responseJson(response));
       if (!response.ok || !saved?.[0]) { jsonFailure(res, 404, 'The work item was not found.'); return; }
+      if (body?.publicationState === 'published' && attachmentFileIds.length) {
+        const publishFiles = await deps.databaseRequest(queryPath('client_files', {
+          business_id: filter(businessId),
+          id: `in.(${attachmentFileIds.join(',')})`,
+        }, 'id'), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: JSON.stringify({
+            publication_state: 'published',
+            published_at: new Date().toISOString(),
+            published_by: actor.id,
+          }),
+        });
+        if (!publishFiles.ok) {
+          jsonFailure(res, 503, 'The work update was saved, but its attachments could not be published.');
+          return;
+        }
+      }
       if (!await audit(actor, 'client_workspace.work_item.updated', itemId, { businessId, fields: Object.keys(update) }, res)) return;
       res.json({ item: saved[0] });
     } catch (error) {
@@ -864,11 +1067,34 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       const objectPath = `${businessId}/${actor.id}/${fileId}`;
       const signedResponse = await deps.storageRequest(
         `storage/v1/object/upload/sign/client-workspace-files/${storagePath(objectPath)}`,
-        { method: 'POST', headers: { 'x-upsert': 'false' } },
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'false' }, body: '{}' },
       );
       const signed = await responseJson(signedResponse);
-      if (!signedResponse.ok || !isRecord(signed)) { jsonFailure(res, 503, 'A protected upload could not be prepared.'); return; }
-      const uploadUrl = signedUrl(deps.supabaseUrl, signed.signedURL, `upload/sign/client-workspace-files/${storagePath(objectPath)}`);
+      if (!signedResponse.ok || !isRecord(signed)) {
+        const storageError = isRecord(signed)
+          ? (typeof signed.error === 'string' ? signed.error : typeof signed.message === 'string' ? signed.message : '')
+          : '';
+        console.error('[NearGrow Ads] Private workspace upload preparation failed.', {
+          storageStatus: signedResponse.status,
+          storageError,
+        });
+        jsonFailure(res, 503, 'A protected upload could not be prepared.');
+        return;
+      }
+      const rawUploadUrl = typeof signed.signedURL === 'string'
+        ? signed.signedURL
+        : typeof signed.signedUrl === 'string'
+          ? signed.signedUrl
+          : typeof signed.url === 'string'
+            ? signed.url
+            : undefined;
+      const uploadToken = typeof signed.token === 'string' ? signed.token : undefined;
+      const uploadUrl = signedUrl(
+        deps.supabaseUrl,
+        rawUploadUrl,
+        `upload/sign/client-workspace-files/${storagePath(objectPath)}`,
+        uploadToken,
+      );
       const saved = await deps.databaseRequest('rest/v1/client_files?select=id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
@@ -884,6 +1110,65 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     } catch (error) {
       console.error('[NearGrow Ads] Admin client file upload preparation failed.', { errorName: error instanceof Error ? error.name : 'UnknownError' });
       jsonFailure(res, 503, 'The file upload could not be prepared.');
+    }
+  });
+
+  router.delete('/businesses/:businessId/files/:fileId', async (req, res) => {
+    const businessId = parseUuid(req.params.businessId);
+    const fileId = parseUuid(req.params.fileId);
+    if (!businessId || !fileId) { jsonFailure(res, 400, 'The file selection is invalid.'); return; }
+    const actor = await requireBusiness(req, res, 'edit', businessId);
+    if (!actor) return;
+    try {
+      const files = await readRows(queryPath('client_files', {
+        id: filter(fileId), business_id: filter(businessId), limit: '1',
+      }, 'id,storage_path'));
+      const file = files[0];
+      if (!file || typeof file.storage_path !== 'string') { jsonFailure(res, 404, 'The file was not found.'); return; }
+      const [versions, businesses] = await Promise.all([
+        readRows(queryPath('client_work_item_versions', {
+          business_id: filter(businessId),
+          file_id: filter(fileId),
+          limit: '1',
+        }, 'id')),
+        readRows(queryPath('client_businesses', {
+          id: filter(businessId),
+          limit: '1',
+        }, 'logo_path')),
+      ]);
+      if (versions.length > 0) {
+        jsonFailure(res, 409, 'This file is attached to a deliverable version. Replace that version before removing the file.');
+        return;
+      }
+      if (businesses[0]?.logo_path === file.storage_path) {
+        jsonFailure(res, 409, 'This file is the business logo. Choose a different logo before removing the file.');
+        return;
+      }
+      const removed = await deps.storageRequest(
+        'storage/v1/object/client-workspace-files',
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefixes: [file.storage_path] }),
+        },
+      );
+      if (!removed.ok && removed.status !== 404) {
+        jsonFailure(res, 503, 'The protected file could not be removed.');
+        return;
+      }
+      const deleted = await deps.databaseRequest(queryPath('client_files', {
+        id: filter(fileId), business_id: filter(businessId),
+      }, 'id'), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+      const deletedRows = rows(await responseJson(deleted));
+      if (!deleted.ok || !deletedRows?.some((row) => row.id === fileId)) {
+        jsonFailure(res, 503, 'The file record could not be removed.');
+        return;
+      }
+      if (!await audit(actor, 'client_workspace.file.deleted', fileId, { businessId }, res)) return;
+      res.json({ deleted: true, fileId });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin client file deletion failed.', { errorName: error instanceof Error ? error.name : 'UnknownError' });
+      jsonFailure(res, 503, 'The protected file could not be removed.');
     }
   });
 

@@ -11,6 +11,7 @@ export const ADMIN_SECTION_ACTIONS = {
   categories: ['view', 'create', 'edit', 'delete'],
   deliveryTeam: ['view', 'create', 'edit'],
   clientWorkspace: ['view', 'create', 'edit', 'publish'],
+  nearbyListings: ['view', 'create', 'edit', 'publish'],
   securityMonitoring: ['view', 'edit'],
   settings: ['view'],
 } as const;
@@ -38,8 +39,12 @@ export function hasAdminPermission(
   { section, action }: AdminPermissionCheck,
 ): boolean {
   if (identity.role === 'owner') return true;
-  if (action !== 'view' && identity.permissions[section]?.view !== true) return false;
-  return identity.permissions[section]?.[action] === true;
+  const permissionSection = section === 'nearbyListings' &&
+    identity.permissions.nearbyListings === undefined
+    ? 'clientWorkspace'
+    : section;
+  if (action !== 'view' && identity.permissions[permissionSection]?.view !== true) return false;
+  return identity.permissions[permissionSection]?.[action] === true;
 }
 
 export function satisfiesAdminPermissionRule(
@@ -63,6 +68,7 @@ export const DEFAULT_SUPER_ADMIN_PERMISSIONS: AdminPermissions = {
   team: { view: true, create: true, edit: true, delete: true },
   categories: { view: true, create: true, edit: true, delete: true },
   clientWorkspace: { view: true, create: true, edit: true, publish: true },
+  nearbyListings: { view: true, create: true, edit: true, publish: true },
   settings: { view: true },
 };
 

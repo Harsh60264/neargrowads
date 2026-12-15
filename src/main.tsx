@@ -2,6 +2,7 @@ import {createRoot, hydrateRoot} from 'react-dom/client';
 import App from './App.tsx';
 import type { PublicInitialRenderData } from './ssr/publicRenderData';
 import './index.css';
+import './components/admin/adminThemeTokens.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('The NearGrow Ads application root element is missing.');
