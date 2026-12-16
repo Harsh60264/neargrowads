@@ -65,7 +65,7 @@ import {
   type ServiceEnquiryRequest,
 } from './server/serviceEnquirySerialization.ts';
 import { canAccessServiceStoreAction, serviceStoreAdminAction } from './server/serviceStoreAuthorization.ts';
-import { createReadStream, createWriteStream, type WriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, type WriteStream } from 'node:fs';
 import { once } from 'node:events';
 import os from 'node:os';
 import path from 'path';
@@ -6789,7 +6789,25 @@ function normalizedCatalogueItem(pathname: string, packages: readonly ServicePac
 }
 
 async function renderInitialPageHtml(pathname: string, html: string): Promise<{ found: boolean; html: string }> {
-  const initialData = await loadPublicInitialRenderData(pathname);
+  let initialData: PublicInitialRenderData | undefined;
+  try {
+    initialData = await loadPublicInitialRenderData(pathname);
+  } catch (error) {
+    console.error('[NearGrow Ads] Published public data was unavailable during SSR; using the verified frontend fallback.', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+    const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+    if (!normalized.startsWith('/admin') && !normalized.startsWith('/partners/')) {
+      initialData = {
+        pathname: normalized,
+        siteContent: frontendDefaultSiteContent,
+        blogPosts: [],
+        websiteServices: [],
+        serviceCategories: [],
+        caseStudies: [],
+      };
+    }
+  }
   const metadata = await resolvePublicPageMetadata(pathname, initialData);
   const origin = resolveCanonicalPageOrigin(pathname, canonicalSiteOrigin());
   const canonicalUrl = `${origin}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}`;
@@ -6893,7 +6911,9 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
 }
 
 function resolveSsrHtmlShellPath(distPath: string): string {
-  return path.resolve(distPath, process.env.VERCEL === '1' ? 'app-shell.html' : 'index.html');
+  const appShellPath = path.resolve(distPath, 'app-shell.html');
+  if (existsSync(appShellPath)) return appShellPath;
+  return path.resolve(distPath, 'index.html');
 }
 
 function isPortAvailable(port: number, host?: string): Promise<boolean> {
@@ -18032,6 +18052,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       } catch (error) {
         console.error('[NearGrow Ads] Initial page metadata could not be rendered.', {
           errorName: error instanceof Error ? error.name : 'UnknownError',
+          errorMessage: error instanceof Error ? error.message : undefined,
         });
         res.status(503).type('text/plain').send('The requested page is temporarily unavailable.');
       }

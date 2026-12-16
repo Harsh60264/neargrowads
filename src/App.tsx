@@ -790,6 +790,12 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
 
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only fixed left-3 top-3 z-[100] rounded-lg bg-white px-4 py-2 text-sm font-bold text-[#171A17] shadow-lg focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-[#4CE08A]"
+      >
+        Skip to main content
+      </a>
       <PublicActivityTracker
         pathname={currentPath}
         enabled={!isCmsPreview && marketingConsent === 'accepted'}
@@ -844,6 +850,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
               settingsOpen={cookieSettingsOpen}
             />
             <main
+              id="main-content"
               className={`flex-1${isPublicPage && !isBlogArticleRoute ? ' public-page-layout' : ''}`}
               data-mascot-avoid-content={isPublicPage && !isBlogArticleRoute ? '' : undefined}
               tabIndex={-1}

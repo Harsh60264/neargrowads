@@ -8,6 +8,32 @@ import {
   PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS,
 } from './publicDynamicPages';
 
+test('publishes hardened public headers and an accessible SSR shell', async () => {
+  const [configSource, appSource, serverSource] = await Promise.all([
+    readFile(`${process.cwd()}/vercel.json`, 'utf8'),
+    readFile(`${process.cwd()}/src/App.tsx`, 'utf8'),
+    readFile(`${process.cwd()}/server.ts`, 'utf8'),
+  ]);
+  const config = JSON.parse(configSource) as {
+    headers: { source: string; headers: { key: string; value: string }[] }[];
+  };
+  const publicHeaders = config.headers.find((entry) => entry.source === '/(.*)');
+  assert.ok(publicHeaders);
+  const headers = new Map(publicHeaders.headers.map((header) => [header.key, header.value]));
+  assert.equal(headers.get('Strict-Transport-Security'), 'max-age=63072000; includeSubDomains');
+  assert.equal(headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(headers.get('X-Frame-Options'), 'SAMEORIGIN');
+  assert.equal(headers.get('Permissions-Policy'), 'camera=(), microphone=(), geolocation=(), payment=(self)');
+  assert.equal(headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+  assert.ok(headers.get('Content-Security-Policy-Report-Only')?.includes("frame-ancestors 'self'"));
+
+  assert.match(appSource, /href="#main-content"/);
+  assert.match(appSource, /id="main-content"/);
+  assert.match(appSource, /Skip to main content/);
+  assert.match(serverSource, /using the verified frontend fallback/);
+  assert.match(serverSource, /existsSync\(appShellPath\)/);
+});
+
 test('configures exact 301 redirects and validates dynamic routes before SPA fallbacks', async () => {
   const config = JSON.parse(await readFile(`${process.cwd()}/vercel.json`, 'utf8')) as {
     buildCommand: string;
@@ -45,6 +71,36 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
     {
       source: '/gmb-services-across-india',
       destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-optimization-andhra-pradesh',
+      destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-optimization-tamil-nadu',
+      destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
+      source: '/gmb-optimization-west-bengal',
+      destination: 'https://www.neargrowads.com/services/google-business-profile',
+      statusCode: 301,
+    },
+    {
+      source: '/hi/local-seo',
+      destination: 'https://www.neargrowads.com/services/local-seo',
+      statusCode: 301,
+    },
+    {
+      source: '/store',
+      destination: 'https://www.neargrowads.com/catalogue',
+      statusCode: 301,
+    },
+    {
+      source: '/5-simple-instagram-tips-to-grow-your-business-in-2026',
+      destination: 'https://www.neargrowads.com/services/social-media-marketing',
       statusCode: 301,
     },
     {
@@ -86,6 +142,16 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
       source: '/gmb-audit/',
       destination: 'https://www.neargrowads.com/gmb-audit',
       statusCode: 301,
+    },
+    {
+      source: '/partners',
+      destination: 'https://www.neargrowads.com/partners/localdrop',
+      statusCode: 308,
+    },
+    {
+      source: '/partners/',
+      destination: 'https://www.neargrowads.com/partners/localdrop',
+      statusCode: 308,
     },
     {
       source: '/',
