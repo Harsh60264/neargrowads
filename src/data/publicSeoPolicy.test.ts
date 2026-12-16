@@ -22,3 +22,9 @@ test('leaves public customer routes indexable unless they are CMS previews', () 
   }
   assert.equal(shouldNoindexPublicPath('/blog/article', true), true);
 });
+
+test('noindexes every public route in a Vercel Preview environment', () => {
+  for (const pathname of ['/', '/about', '/contact', '/services', '/catalogue', '/blog']) {
+    assert.equal(shouldNoindexPublicPath(pathname, false, true), true);
+  }
+});

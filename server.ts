@@ -985,10 +985,21 @@ async function readWebsiteServiceCategories(adminView = false): Promise<WebsiteS
     order: 'display_order.asc,slug.asc',
   });
   if (!adminView) params.set('active', 'eq.true');
-  const rows = await servicePackageResponse<Record<string, unknown>[]>(
-    await supabaseAdminRequest(`rest/v1/website_service_categories?${params.toString()}`),
-  );
-  return rows.map(websiteServiceCategoryFromRow);
+  try {
+    const rows = await servicePackageResponse<Record<string, unknown>[]>(
+      await supabaseAdminRequest(`rest/v1/website_service_categories?${params.toString()}`),
+    );
+    return rows.map(websiteServiceCategoryFromRow);
+  } catch (error) {
+    if (error instanceof ServicePackageStorageError &&
+      ['PGRST204', 'PGRST205', '42P01', '42703'].includes(error.code || '')) {
+      return SERVICE_CATEGORIES.map((category) => ({
+        ...category,
+        active: true,
+      }));
+    }
+    throw error;
+  }
 }
 
 async function readWebsiteServiceById(id: string): Promise<ManagedWebsiteService | undefined> {
@@ -6636,7 +6647,7 @@ async function resolvePublicPageMetadata(
   if (page) {
     const siteContent = initialData?.siteContent ?? await readSiteContent();
     const seo = siteContent.seo[page];
-    return { found: true, title: seo.title, description: seo.description, image: seo.ogImage, noindex: false };
+    return { found: true, title: seo.title, description: seo.description, image: seo.ogImage, noindex: shouldNoindexPublicPath(normalized, false, process.env.VERCEL_ENV === 'preview') };
   }
   if (normalized === '/get-started' || normalized === '/privacy-policy' || normalized === '/terms-and-conditions') {
     const titles: Record<string, string> = {
@@ -6809,7 +6820,12 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
     }
   }
   const metadata = await resolvePublicPageMetadata(pathname, initialData);
-  const origin = resolveCanonicalPageOrigin(pathname, canonicalSiteOrigin());
+  const previewUrl = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
+    : undefined;
+  const origin = previewUrl
+    ? previewUrl
+    : resolveCanonicalPageOrigin(pathname, canonicalSiteOrigin());
   const canonicalUrl = `${origin}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}`;
   const imageUrl = metadata.image
     ? new URL(metadata.image, `${origin}/`).href

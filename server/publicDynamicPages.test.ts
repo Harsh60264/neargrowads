@@ -32,6 +32,9 @@ test('publishes hardened public headers and an accessible SSR shell', async () =
   assert.match(appSource, /Skip to main content/);
   assert.match(serverSource, /using the verified frontend fallback/);
   assert.match(serverSource, /existsSync\(appShellPath\)/);
+  assert.match(serverSource, /process\.env\.VERCEL_ENV === 'preview'/);
+  assert.match(serverSource, /PGRST205/);
+  assert.match(serverSource, /SERVICE_CATEGORIES\.map/);
 });
 
 test('configures exact 301 redirects and validates dynamic routes before SPA fallbacks', async () => {

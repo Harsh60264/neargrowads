@@ -1,6 +1,11 @@
-export function shouldNoindexPublicPath(pathname: string, isCmsPreview = false): boolean {
+export function shouldNoindexPublicPath(
+  pathname: string,
+  isCmsPreview = false,
+  isVercelPreview = process.env.VERCEL_ENV === 'preview',
+): boolean {
   const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-  return isCmsPreview
+  return isVercelPreview
+    || isCmsPreview
     || normalizedPath.startsWith('/admin')
     || normalizedPath === '/thank-you'
     || normalizedPath === '/privacy-policy'
