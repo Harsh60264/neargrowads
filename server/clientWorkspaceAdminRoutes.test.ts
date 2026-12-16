@@ -35,6 +35,71 @@ test('requires the existing admin permission check before loading businesses', a
   }
 });
 
+test('reports the missing Client Workspace businesses relation without bypassing the view permission', async () => {
+  let databaseCalls = 0;
+  const app = express();
+  app.use('/workspace', createClientWorkspaceAdminRouter({
+    databaseRequest: async () => {
+      databaseCalls += 1;
+      return new Response(JSON.stringify({
+        code: 'PGRST205',
+        message: "Could not find the table 'public.client_businesses' in the schema cache",
+      }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    },
+    storageRequest: async () => new Response('{}', { status: 200 }),
+    supabaseUrl: 'https://supabase.example',
+    authorize: () => ({ id: '00000000-0000-4000-8000-000000000002' }),
+    findAuthUserByEmail: async () => undefined,
+    readPublishedServices: async () => [],
+    writeAudit: async () => undefined,
+  }));
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not start.');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/workspace/businesses`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      message: 'Client Workspace data is unavailable: public.client_businesses is missing from the database schema cache (PGRST205).',
+    });
+    assert.equal(databaseCalls, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('reports a missing Client Workspace memberships relation for local diagnostics', async () => {
+  const app = express();
+  app.use('/workspace', createClientWorkspaceAdminRouter({
+    databaseRequest: async (pathname) => pathname.includes('client_business_memberships?')
+      ? new Response(JSON.stringify({
+        code: 'PGRST205',
+        message: "Could not find the table 'public.client_business_memberships' in the schema cache",
+      }), { status: 404, headers: { 'Content-Type': 'application/json' } })
+      : Response.json([]),
+    storageRequest: async () => Response.json({}),
+    supabaseUrl: 'https://supabase.example',
+    authorize: () => ({ id: '00000000-0000-4000-8000-000000000002' }),
+    findAuthUserByEmail: async () => undefined,
+    readPublishedServices: async () => [],
+    writeAudit: async () => undefined,
+  }));
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not start.');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/workspace/businesses`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      message: 'Client Workspace data is unavailable: public.client_business_memberships is missing from the database schema cache (PGRST205).',
+    });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('registers the team-member route independently of the businesses route', async () => {
   let databaseCalls = 0;
   const app = express();
@@ -129,6 +194,104 @@ test('shows real service and payment-attempt statuses without customer contact f
       paymentAttemptStatus: 'FAILED',
       paymentAttemptUpdatedAt: '2026-12-12T10:05:00.000Z',
       items: [{ title: 'Local SEO', quantity: 1 }],
+    });
+
+    test('loads business enquiries through the selected business scope', async () => {
+      const businessId = '00000000-0000-4000-8000-000000000022';
+      const enquiryId = '00000000-0000-4000-8000-000000000023';
+      const queriedPaths: string[] = [];
+      const app = express();
+      app.use('/workspace', createClientWorkspaceAdminRouter({
+        databaseRequest: async (pathname) => {
+          queriedPaths.push(pathname);
+          const url = new URL(pathname, 'https://supabase.example');
+          const table = url.pathname.split('/').at(-1);
+          if (table === 'client_businesses') return Response.json([{ id: businessId, name: 'Test business' }]);
+          if (table === 'client_business_enquiries') return Response.json([{
+            id: enquiryId,
+            client_user_id: '00000000-0000-4000-8000-000000000024',
+            service_topic: 'Local SEO',
+            message: 'Please share the next steps.',
+            status: 'new',
+            response_message: '',
+            created_at: '2026-12-15T10:00:00.000Z',
+            updated_at: '2026-12-15T10:00:00.000Z',
+          }]);
+          return Response.json([]);
+        },
+        storageRequest: async () => Response.json({}),
+        supabaseUrl: 'https://supabase.example',
+        authorize: () => ({ id: '00000000-0000-4000-8000-000000000025' }),
+        findAuthUserByEmail: async () => undefined,
+        readPublishedServices: async () => [],
+        writeAudit: async () => undefined,
+      }));
+      const server = createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Test server did not start.');
+      try {
+        const response = await fetch(`http://127.0.0.1:${address.port}/workspace/businesses/${businessId}`);
+        assert.equal(response.status, 200);
+        const payload = await response.json() as { enquiries: Array<{ id: string }> };
+        assert.deepEqual(payload.enquiries.map((enquiry) => enquiry.id), [enquiryId]);
+        const enquiryQuery = queriedPaths.find((pathname) => pathname.includes('client_business_enquiries?'));
+        assert.ok(enquiryQuery);
+        assert.equal(new URL(enquiryQuery, 'https://supabase.example').searchParams.get('business_id'), `eq.${businessId}`);
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      }
+    });
+
+    test('updates a business enquiry only within its authorized business', async () => {
+      const businessId = '00000000-0000-4000-8000-000000000032';
+      const enquiryId = '00000000-0000-4000-8000-000000000033';
+      let patchRequest: { pathname: string; init?: RequestInit } | undefined;
+      const authorizedActions: string[] = [];
+      const app = express();
+      app.use(express.json());
+      app.use('/workspace', createClientWorkspaceAdminRouter({
+        databaseRequest: async (pathname, init) => {
+          if (init?.method === 'PATCH') {
+            patchRequest = { pathname, init };
+            return Response.json([{ id: enquiryId, status: 'replied', response_message: 'We will share an update shortly.' }]);
+          }
+          return Response.json([{ id: businessId }]);
+        },
+        storageRequest: async () => Response.json({}),
+        supabaseUrl: 'https://supabase.example',
+        authorize: (_req, _res, action) => {
+          authorizedActions.push(action);
+          return { id: '00000000-0000-4000-8000-000000000034' };
+        },
+        findAuthUserByEmail: async () => undefined,
+        readPublishedServices: async () => [],
+        writeAudit: async () => undefined,
+      }));
+      const server = createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Test server did not start.');
+      try {
+        const response = await fetch(`http://127.0.0.1:${address.port}/workspace/businesses/${businessId}/enquiries/${enquiryId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'replied', responseMessage: 'We will share an update shortly.' }),
+        });
+        assert.equal(response.status, 200);
+        assert.deepEqual(authorizedActions, ['edit']);
+        assert.ok(patchRequest?.pathname.includes(`business_id=eq.${businessId}`));
+        const body = JSON.parse(String(patchRequest?.init?.body)) as Record<string, unknown>;
+        assert.equal(body.status, 'replied');
+        assert.equal(body.response_message, 'We will share an update shortly.');
+        assert.equal(body.responded_by, '00000000-0000-4000-8000-000000000034');
+        assert.equal(typeof body.responded_at, 'string');
+        assert.equal(typeof body.updated_at, 'string');
+        assert.ok(Number.isFinite(Date.parse(String(body.responded_at))));
+        assert.ok(Number.isFinite(Date.parse(String(body.updated_at))));
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      }
     });
     assert.equal(JSON.stringify(body).includes('private@example.com'), false);
   } finally {

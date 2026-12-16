@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  Building2,
   BriefcaseBusiness,
   Check,
   ClipboardList,
@@ -7,12 +8,14 @@ import {
   EyeOff,
   FileUp,
   FolderKanban,
+  MapPin,
   MessageSquare,
   Plus,
   RefreshCw,
   Send,
   Settings,
   ShoppingBag,
+  UserRound,
   Users,
 } from 'lucide-react';
 import './clientWorkspaceReference.css';
@@ -41,8 +44,134 @@ interface AdminWorkspaceDetail {
   approvals: AdminRow[];
   decisions: AdminRow[];
   files: AdminRow[];
+  enquiries: AdminRow[];
   threads: AdminRow[];
   replies: AdminRow[];
+}
+
+class AdminRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'AdminRequestError';
+  }
+}
+
+const sampleBusinessId = '10000000-0000-4000-8000-000000000001';
+const sampleServiceId = '20000000-0000-4000-8000-000000000001';
+const sampleProjectId = '30000000-0000-4000-8000-000000000001';
+const sampleMemberId = '40000000-0000-4000-8000-000000000001';
+const sampleWorkItemId = '50000000-0000-4000-8000-000000000001';
+
+const developmentSampleBusinesses: AdminBusiness[] = [
+  { id: sampleBusinessId, name: 'BrightLeaf Café', status: 'active', memberCount: 3 },
+  { id: '10000000-0000-4000-8000-000000000002', name: 'UrbanPet Care', status: 'active', memberCount: 2 },
+  { id: '10000000-0000-4000-8000-000000000003', name: 'GreenHome Interiors', status: 'archived', memberCount: 1 },
+];
+
+const developmentSampleDetail: AdminWorkspaceDetail = {
+  business: {
+    id: sampleBusinessId,
+    name: 'BrightLeaf Café',
+    status: 'active',
+    owner_email: 'client@brightleaf.example',
+    owner_contact_name: 'A. Khanna',
+    location: 'Bengaluru, IN',
+    created_at: '2026-01-15T10:00:00.000Z',
+    updated_at: '2026-12-15T10:00:00.000Z',
+  },
+  memberships: [
+    { id: sampleMemberId, user_id: '60000000-0000-4000-8000-000000000001', user_email: 'client@brightleaf.example', status: 'active', created_at: '2026-01-15T10:00:00.000Z' },
+    { id: '40000000-0000-4000-8000-000000000002', user_id: '60000000-0000-4000-8000-000000000002', user_email: 'manager@brightleaf.example', status: 'active', created_at: '2026-02-01T10:00:00.000Z' },
+    { id: '40000000-0000-4000-8000-000000000003', user_id: '60000000-0000-4000-8000-000000000003', user_email: 'staff@brightleaf.example', status: 'active', created_at: '2026-03-01T10:00:00.000Z' },
+  ],
+  services: [
+    { id: sampleServiceId, service_slug: 'local-seo', service_name: 'Local SEO Setup', assignment_source: 'purchase', assigned_at: '2026-01-15T10:00:00.000Z', assigned_by: 'system' },
+    { id: '20000000-0000-4000-8000-000000000002', service_slug: 'content-publishing', service_name: 'Content Publishing', assignment_source: 'admin', assigned_at: '2026-02-02T10:00:00.000Z', assigned_by: sampleMemberId },
+    { id: '20000000-0000-4000-8000-000000000003', service_slug: 'listing-management', service_name: 'Listing Management', assignment_source: 'admin', assigned_at: '2026-02-10T10:00:00.000Z', assigned_by: sampleMemberId },
+  ],
+  projects: [
+    { id: sampleProjectId, service_slug: 'local-seo', title: 'SEO Setup', description: 'Improve local discovery and business profile coverage.', responsible_team_member_id: sampleMemberId, responsible_team_member: 'M. Das', status: 'in_progress', publication_state: 'published', published_at: '2026-01-20T10:00:00.000Z', created_at: '2026-01-16T10:00:00.000Z', updated_at: '2026-12-14T10:00:00.000Z' },
+    { id: '30000000-0000-4000-8000-000000000002', service_slug: 'content-publishing', title: 'Content Plan', description: 'Monthly editorial plan and publishing calendar.', responsible_team_member_id: sampleMemberId, responsible_team_member: 'S. Iyer', status: 'planned', publication_state: 'published', published_at: '2026-02-05T10:00:00.000Z', created_at: '2026-02-03T10:00:00.000Z', updated_at: '2026-12-12T10:00:00.000Z' },
+    { id: '30000000-0000-4000-8000-000000000003', service_slug: 'listing-management', title: 'Listings Update', description: 'Review business listing information and service details.', responsible_team_member_id: sampleMemberId, responsible_team_member: 'M. Das', status: 'planned', publication_state: 'draft', created_at: '2026-02-11T10:00:00.000Z', updated_at: '2026-12-10T10:00:00.000Z' },
+  ],
+  items: [
+    { id: sampleWorkItemId, project_id: sampleProjectId, service_slug: 'local-seo', service_name: 'Local SEO Setup', kind: 'milestone', title: 'Business profile updates completed', description: 'Updated the profile details and submitted the latest changes for review.', internal_notes: 'Sample staff-only note.', status: 'in_progress', publication_state: 'published', current_version: 1, platform: 'Google Business Profile', scheduled_at: '2026-12-14T09:00:00.000Z', due_at: '2026-12-18T12:00:00.000Z', published_url: null, responsible_team_member_id: sampleMemberId, responsible_team_member: 'M. Das', published_at: '2026-12-14T10:00:00.000Z', created_by: sampleMemberId, created_at: '2026-12-12T10:00:00.000Z', updated_at: '2026-12-14T10:00:00.000Z', updated_by: sampleMemberId },
+    { id: '50000000-0000-4000-8000-000000000002', project_id: '30000000-0000-4000-8000-000000000002', service_slug: 'content-publishing', service_name: 'Content Publishing', kind: 'task', title: 'December content calendar', description: 'Drafting the next set of seasonal posts and captions.', internal_notes: '', status: 'planned', publication_state: 'draft', current_version: 0, platform: 'Instagram', scheduled_at: '2026-12-16T09:00:00.000Z', due_at: '2026-12-20T12:00:00.000Z', published_url: null, responsible_team_member_id: sampleMemberId, responsible_team_member: 'S. Iyer', published_at: null, created_by: sampleMemberId, created_at: '2026-12-13T10:00:00.000Z', updated_at: '2026-12-15T10:00:00.000Z', updated_by: sampleMemberId },
+  ],
+  versions: [
+    { id: '70000000-0000-4000-8000-000000000001', work_item_id: sampleWorkItemId, version_number: 1, title: 'Business profile updates completed', description: 'Updated the profile details and submitted the latest changes for review.', caption: '', scheduled_at: '2026-12-14T09:00:00.000Z', file_id: '80000000-0000-4000-8000-000000000001', external_url: null, created_by: sampleMemberId, created_at: '2026-12-14T10:00:00.000Z' },
+  ],
+  approvals: [],
+  decisions: [],
+  files: [
+    { id: '80000000-0000-4000-8000-000000000001', storage_path: 'sample/brightleaf/homepage-wireframe.jpg', name: 'homepage-wireframe.jpg', category: 'deliverable', content_type: 'image/jpeg', size_bytes: 2516582, publication_state: 'published', upload_state: 'complete', uploaded_by: sampleMemberId, published_by: sampleMemberId, uploaded_at: '2026-12-14T10:00:00.000Z', published_at: '2026-12-14T10:10:00.000Z' },
+    { id: '80000000-0000-4000-8000-000000000002', storage_path: 'sample/brightleaf/project-brief.pdf', name: 'project-brief.pdf', category: 'attachment', content_type: 'application/pdf', size_bytes: 1153434, publication_state: 'draft', upload_state: 'complete', uploaded_by: sampleMemberId, uploaded_at: '2026-12-13T10:00:00.000Z' },
+  ],
+  enquiries: [
+    { id: 'c0000000-0000-4000-8000-000000000001', client_user_id: '60000000-0000-4000-8000-000000000001', service_topic: 'Local SEO progress', message: 'Could you share the next steps for our business profile update?', status: 'new', response_message: '', created_at: '2026-12-15T10:00:00.000Z', updated_at: '2026-12-15T10:00:00.000Z' },
+  ],
+  threads: [
+    { id: '90000000-0000-4000-8000-000000000001', title: 'Weekend menu update', status: 'open', created_by: '60000000-0000-4000-8000-000000000001', created_at: '2026-12-12T10:00:00.000Z', updated_at: '2026-12-15T10:00:00.000Z' },
+    { id: '90000000-0000-4000-8000-000000000002', title: 'Business profile changes', status: 'in_progress', created_by: '60000000-0000-4000-8000-000000000002', created_at: '2026-12-10T10:00:00.000Z', updated_at: '2026-12-14T10:00:00.000Z' },
+  ],
+  replies: [
+    { id: 'a0000000-0000-4000-8000-000000000001', thread_id: '90000000-0000-4000-8000-000000000001', author_user_id: '60000000-0000-4000-8000-000000000001', message: 'Can the updated menu be shared before Friday?', is_internal: false, idempotency_key: 'sample-reply-1', created_at: '2026-12-15T10:00:00.000Z' },
+    { id: 'a0000000-0000-4000-8000-000000000002', thread_id: '90000000-0000-4000-8000-000000000002', author_user_id: sampleMemberId, message: 'We are checking the requested profile details.', is_internal: false, idempotency_key: 'sample-reply-2', created_at: '2026-12-14T10:00:00.000Z' },
+  ],
+};
+
+const developmentSampleTeamMembers: AdminTeamMember[] = [
+  { id: sampleMemberId, name: 'M. Das' },
+  { id: '40000000-0000-4000-8000-000000000004', name: 'S. Iyer' },
+];
+
+const developmentSampleOrders: AdminOrder[] = [
+  { id: 'b0000000-0000-4000-8000-000000000001', orderReference: 'NG-SAMPLE-2087', createdAt: '2026-12-12T10:00:00.000Z', amountPaise: 125000, paymentStatus: 'paid', fulfillmentStatus: 'in_progress', businessId: sampleBusinessId, items: [{ title: 'Local SEO Setup', quantity: 1 }] },
+  { id: 'b0000000-0000-4000-8000-000000000002', orderReference: 'NG-SAMPLE-2086', createdAt: '2026-12-08T10:00:00.000Z', amountPaise: 85000, paymentStatus: 'paid', fulfillmentStatus: 'completed', businessId: sampleBusinessId, items: [{ title: 'Content Publishing', quantity: 1 }] },
+];
+
+const developmentSampleServices: AdminService[] = [
+  { slug: 'local-seo', title: 'Local SEO Setup' },
+  { slug: 'content-publishing', title: 'Content Publishing' },
+  { slug: 'listing-management', title: 'Listing Management' },
+];
+
+function developmentSampleDetailFor(business: AdminBusiness): AdminWorkspaceDetail {
+  const profile = business.id === sampleBusinessId
+    ? { email: 'client@brightleaf.example', contact: 'A. Khanna', location: 'Bengaluru, IN' }
+    : business.name === 'UrbanPet Care'
+      ? { email: 'client@urbanpetcare.example', contact: 'R. Mehta', location: 'Pune, IN' }
+      : { email: 'client@greenhomeinteriors.example', contact: 'S. Rao', location: 'Hyderabad, IN' };
+  const domain = profile.email.split('@')[1].split('.')[0];
+  return {
+    ...developmentSampleDetail,
+    business: {
+      ...developmentSampleDetail.business,
+      id: business.id,
+      name: business.name,
+      status: business.status,
+      owner_email: profile.email,
+      owner_contact_name: profile.contact,
+      location: profile.location,
+    },
+    memberships: developmentSampleDetail.memberships.slice(0, business.memberCount).map((member, index) => ({
+      ...member,
+      user_email: `${index === 0 ? 'client' : `member-${index}`}@${domain}.example`,
+    })),
+    threads: developmentSampleDetail.threads.map((thread, index) => ({
+      ...thread,
+      title: `${business.name} ${index === 0 ? 'service update' : 'workspace question'}`,
+    })),
+    replies: developmentSampleDetail.replies.map((reply, index) => ({
+      ...reply,
+      message: `Sample ${business.name} workspace reply ${index + 1}.`,
+    })),
+    files: developmentSampleDetail.files.map((file) => ({
+      ...file,
+      name: text(file.name).replace('homepage-wireframe', `${domain}-campaign-preview`),
+      storage_path: text(file.storage_path).replace('brightleaf', domain),
+    })),
+  };
 }
 
 const adminCurrencyFormatter = new Intl.NumberFormat('en-IN', {
@@ -114,9 +243,9 @@ async function adminRequest(path: string, method = 'GET', body?: unknown): Promi
   let payload: unknown;
   try { payload = await response.json() as unknown; } catch { payload = undefined; }
   if (!response.ok) {
-    throw new Error(isRecord(payload) && typeof payload.message === 'string'
+    throw new AdminRequestError(isRecord(payload) && typeof payload.message === 'string'
       ? payload.message
-      : `Request failed (${response.status}).`);
+      : `Request failed (${response.status}).`, response.status);
   }
   return payload;
 }
@@ -139,7 +268,15 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
+  const [samplePreview, setSamplePreview] = useState(false);
   const [cmsTab, setCmsTab] = useState<'clients' | 'enquiries' | 'services' | 'projects' | 'orders' | 'workUpdates' | 'setup'>('workUpdates');
+  const [businessSearch, setBusinessSearch] = useState('');
+  const [businessStatusFilter, setBusinessStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
+  const [showMembershipDetails, setShowMembershipDetails] = useState(false);
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [showServiceAssign, setShowServiceAssign] = useState(false);
+  const [showProjectCreate, setShowProjectCreate] = useState(false);
   const [businessName, setBusinessName] = useState('');
   const [renameBusinessName, setRenameBusinessName] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
@@ -167,6 +304,8 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   const [workPlatform, setWorkPlatform] = useState('');
   const [workScheduledAt, setWorkScheduledAt] = useState('');
   const [workDueAt, setWorkDueAt] = useState('');
+  const [includeWorkInternalNote, setIncludeWorkInternalNote] = useState(true);
+  const [workInternalNote, setWorkInternalNote] = useState('');
   const [workCaption, setWorkCaption] = useState('');
   const [workExternalUrl, setWorkExternalUrl] = useState('');
   const [workFileId, setWorkFileId] = useState('');
@@ -175,6 +314,11 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   const [fileCategory, setFileCategory] = useState('deliverable');
   const [historyServiceFilter, setHistoryServiceFilter] = useState('');
   const [openThreadId, setOpenThreadId] = useState('');
+  const [openEnquiryId, setOpenEnquiryId] = useState('');
+  const [enquiryStatusFilter, setEnquiryStatusFilter] = useState('all');
+  const [enquirySearch, setEnquirySearch] = useState('');
+  const [enquiryStatusDrafts, setEnquiryStatusDrafts] = useState<Record<string, string>>({});
+  const [enquiryResponseDrafts, setEnquiryResponseDrafts] = useState<Record<string, string>>({});
   const [versionDraft, setVersionDraft] = useState<{
     itemId: string; title: string; description: string; caption: string; fileId: string;
     externalUrl: string; scheduledAt: string; requestApproval: boolean;
@@ -184,6 +328,17 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   const [internalReply, setInternalReply] = useState<Record<string, boolean>>({});
 
   const root = '/api/admin/client-workspace';
+
+  const loadDevelopmentSamples = useCallback(() => {
+    setSamplePreview(true);
+    setBusinesses(developmentSampleBusinesses);
+    setBusinessesLoaded(true);
+    setBusinessId(sampleBusinessId);
+    setDetail(developmentSampleDetail);
+    setOrders(developmentSampleOrders);
+    setServices(developmentSampleServices);
+    setTeamMembers(developmentSampleTeamMembers);
+  }, []);
 
   const loadBusinesses = useCallback(async () => {
     setBusinessesLoaded(false);
@@ -196,6 +351,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
       memberCount: typeof record.memberCount === 'number' ? record.memberCount : 0,
     })));
     setBusinessesLoaded(true);
+    setSamplePreview(false);
     setBusinessId((current) => {
       const active = list.filter((item) => text(item.status, 'active') === 'active');
       return active.some((item) => item.id === current) ? current : active[0]?.id || '';
@@ -218,6 +374,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
       approvals: asRows(result.approvals),
       decisions: asRows(result.decisions),
       files: asRows(result.files),
+      enquiries: asRows(result.enquiries),
       threads: asRows(result.threads),
       replies: asRows(result.replies),
     });
@@ -228,52 +385,69 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
     setLoading(true);
     setError('');
     try {
-      await Promise.all([
+      const [businessResult, supportingDataResult] = await Promise.allSettled([
         loadBusinesses(),
-        adminRequest(`${root}/team-members`).then((result) => {
-          const records = isRecord(result) ? asRows(result.teamMembers) : [];
-          setTeamMembers(records.flatMap((member) =>
-            typeof member.id === 'string' && typeof member.name === 'string'
-              ? [{ id: member.id, name: member.name }]
+        Promise.all([
+          adminRequest(`${root}/team-members`).then((result) => {
+            const records = isRecord(result) ? asRows(result.teamMembers) : [];
+            setTeamMembers(records.flatMap((member) =>
+              typeof member.id === 'string' && typeof member.name === 'string'
+                ? [{ id: member.id, name: member.name }]
+                : []));
+          }),
+          adminRequest(`${root}/orders`).then((result) => {
+            setOrders(isRecord(result) ? adminOrders(result.orders) : adminOrders(undefined));
+          }),
+          fetch('/api/services', { credentials: 'same-origin' }).then(async (response) => {
+            let result: unknown;
+            try { result = await response.json() as unknown; } catch { result = undefined; }
+            if (!response.ok) {
+              throw new Error(isRecord(result) && typeof result.message === 'string'
+                ? result.message
+                : `Published services could not be loaded (HTTP ${response.status}).`);
+            }
+            const list = isRecord(result) ? result.services : undefined;
+            if (!Array.isArray(list)) throw new Error('Published services could not be loaded.');
+            setServices(list.flatMap((service) => isRecord(service) && typeof service.slug === 'string' && typeof service.title === 'string'
+              ? [{ slug: service.slug, title: service.title }]
               : []));
-        }),
-        adminRequest(`${root}/orders`).then((result) => {
-          setOrders(isRecord(result) ? adminOrders(result.orders) : adminOrders(undefined));
-        }),
-        fetch('/api/services', { credentials: 'same-origin' }).then(async (response) => {
-          let result: unknown;
-          try { result = await response.json() as unknown; } catch { result = undefined; }
-          if (!response.ok) {
-            throw new Error(isRecord(result) && typeof result.message === 'string'
-              ? result.message
-              : `Published services could not be loaded (HTTP ${response.status}).`);
-          }
-          const list = isRecord(result) ? result.services : undefined;
-          if (!Array.isArray(list)) throw new Error('Published services could not be loaded.');
-          setServices(list.flatMap((service) => isRecord(service) && typeof service.slug === 'string' && typeof service.title === 'string'
-            ? [{ slug: service.slug, title: service.title }]
-            : []));
-        }),
+          }),
+        ]),
       ]);
-      if (selectedBusinessId) await loadDetail(selectedBusinessId);
+      if (businessResult.status === 'rejected') throw businessResult.reason;
+      if (supportingDataResult.status === 'rejected') throw supportingDataResult.reason;
+      if (selectedBusinessId && !samplePreview) await loadDetail(selectedBusinessId);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Client workspace data could not be loaded.');
+      const businessListUnavailable = loadError instanceof AdminRequestError &&
+        loadError.status === 503 &&
+        /^Client Workspace data is unavailable: public\.client_business(?:es|_memberships) is missing/.test(loadError.message);
+      if (import.meta.env.DEV && businessListUnavailable) {
+        loadDevelopmentSamples();
+        setError(loadError.message);
+      } else {
+        setError(loadError instanceof Error ? loadError.message : 'Client workspace data could not be loaded.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [loadBusinesses, loadDetail]);
+  }, [loadBusinesses, loadDetail, loadDevelopmentSamples, samplePreview]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
     let active = true;
     if (!businessId) { setDetail(null); return; }
+    if (samplePreview) {
+      const business = developmentSampleBusinesses.find((item) => item.id === businessId);
+      if (business) setDetail(developmentSampleDetailFor(business));
+      return () => { active = false; };
+    }
     setError('');
     void loadDetail(businessId).catch((loadError: unknown) => {
       if (active) setError(loadError instanceof Error ? loadError.message : 'Business records could not be loaded.');
     });
     return () => { active = false; };
-  }, [businessId, loadDetail]);
+  }, [businessId, loadDetail, samplePreview]);
 
   useEffect(() => {
     setWorkServiceSlug((current) => {
@@ -288,7 +462,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   }, [businessId, detail]);
 
   const act = async (label: string, operation: () => Promise<void>) => {
-    if (busy) return;
+    if (busy || samplePreview) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -358,6 +532,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
     await act('Service assigned.', async () => {
       await adminRequest(businessPath('/services'), 'POST', { serviceSlug });
       setServiceSlug('');
+      setShowServiceAssign(false);
     });
   }
 
@@ -375,6 +550,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
       setProjectDescription('');
       setProjectServiceSlug('');
       setProjectTeamMemberId('');
+      setShowProjectCreate(false);
     });
   }
 
@@ -412,6 +588,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
         dueAt: workDueAt ? new Date(workDueAt).toISOString() : undefined,
         requestApproval,
         attachmentFileIds: workAttachmentFileIds,
+        internalNotes: includeWorkInternalNote ? workInternalNote.trim() : '',
       };
       if (workKind === 'creative') {
         body.version = {
@@ -431,6 +608,8 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
       setWorkAttachmentFileIds([]);
       setWorkScheduledAt('');
       setWorkDueAt('');
+      setWorkInternalNote('');
+      setIncludeWorkInternalNote(true);
       setWorkProjectId('');
       setWorkTeamMemberId('');
       setRequestApproval(false);
@@ -439,7 +618,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
 
   async function createVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!versionDraft) return;
+    if (!versionDraft || samplePreview) return;
     const item = detail?.items.find((record) => record.id === versionDraft.itemId);
     if (!item) { setError('Refresh the workspace before creating a new version.'); return; }
     if (versionDraft.requestApproval && !versionDraft.fileId && !versionDraft.externalUrl.trim()) {
@@ -500,7 +679,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   }
 
   async function uploadWorkAttachment(file: File) {
-    if (!businessId || busy) return;
+    if (!businessId || busy || samplePreview) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -536,6 +715,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
   }
 
   async function openAdminFile(fileId: string) {
+    if (samplePreview) return;
     const result = await adminRequest(businessPath(`/files/${encodeURIComponent(fileId)}/url`));
     if (!isRecord(result) || typeof result.url !== 'string') {
       throw new Error('The protected file link is invalid.');
@@ -558,62 +738,132 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
     });
   }
 
+  async function saveBusinessEnquiry(enquiry: AdminRow) {
+    const status = enquiryStatusDrafts[enquiry.id] || text(enquiry.status, 'new');
+    const responseMessage = enquiryResponseDrafts[enquiry.id] ?? text(enquiry.response_message);
+    await act('Business enquiry updated.', async () => {
+      await adminRequest(businessPath(`/enquiries/${encodeURIComponent(enquiry.id)}`), 'PATCH', {
+        status,
+        responseMessage,
+      });
+    });
+  }
+
   const repliesFor = (threadId: string) => detail?.replies.filter((reply) =>
     reply.thread_id === threadId && (!previewMode || reply.is_internal !== true)) || [];
+  const visibleBusinessEnquiries = detail?.enquiries.filter((enquiry) => {
+    const status = text(enquiry.status, 'new');
+    const member = detail.memberships.find((item) => item.user_id === enquiry.client_user_id);
+    const searchable = `${enquiry.id} ${enquiry.service_topic} ${enquiry.message} ${member?.user_email || ''}`.toLowerCase();
+    return (enquiryStatusFilter === 'all' || status === enquiryStatusFilter) &&
+      searchable.includes(enquirySearch.trim().toLowerCase());
+  }) || [];
   const versionsFor = (itemId: string) => detail?.versions.filter((version) => version.work_item_id === itemId) || [];
-  const ownerEmail = text(detail?.business.owner_email);
   const activeBusinesses = businesses.filter((business) => business.status === 'active');
   const archivedBusinesses = businesses.filter((business) => business.status === 'archived');
-
-  return <section className="admin-client-workspace ng-cw-root w-full max-w-none space-y-5" data-theme={theme} aria-label="Client workspace administration">
-    <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => setPreviewMode((current) => !current)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36]">
-          {previewMode ? <EyeOff size={16} /> : <Eye size={16} />}{previewMode ? 'Exit client preview' : 'Client preview'}
-        </button>
-        <button type="button" onClick={() => void refresh(businessId)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36] disabled:opacity-50">
-          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh
-        </button>
-    </div>
-
-    {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
-    {notice && <p className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>}
-
-    {detail && <section className="ng-cw-card overflow-hidden" aria-label="Selected business summary">
-      <div className="grid min-w-0 gap-4 p-4 lg:grid-cols-[minmax(220px,0.9fr)_minmax(0,2fr)] lg:items-center">
-        <label className="block min-w-0 text-xs font-bold tracking-wide text-[#78907D]">
-          Select client business ({activeBusinesses.length})
-          <select aria-label="Change selected business" value={businessId} onChange={(event) => setBusinessId(event.target.value)} className="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36]">
-            {activeBusinesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
-          </select>
-        </label>
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(120px,1fr))]">
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#78907D]">Selected business</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-lg font-bold text-[#183322]">{text(detail.business.name)}</h3>
-              <span className="rounded-full bg-[#E5F3E4] px-2.5 py-1 text-xs font-semibold text-[#247345]">{text(detail.business.status)}</span>
-            </div>
+  const visibleBusinesses = businesses.filter((business) => {
+    const matchesSearch = `${business.name} ${business.status}`.toLowerCase().includes(businessSearch.trim().toLowerCase());
+    const matchesStatus = businessStatusFilter === 'all' || business.status === businessStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
+  const visibleOrders = orders.filter((order) => {
+    const linkedBusiness = businesses.find((business) => business.id === order.businessId);
+    const searchText = `${order.orderReference} ${linkedBusiness?.name || ''} ${order.items.map((item) => item.title).join(' ')} ${order.paymentStatus} ${order.fulfillmentStatus}`.toLowerCase();
+    return searchText.includes(orderSearch.trim().toLowerCase()) &&
+      (orderStatusFilter === 'all' || order.fulfillmentStatus.toLowerCase() === orderStatusFilter);
+  });
+  const selectedBusiness = activeBusinesses.find((business) => business.id === businessId);
+  const selectedBusinessDetail = detail?.business.id === businessId ? detail : null;
+  const selectedBusinessOwnerEmail = text(selectedBusinessDetail?.business.owner_email);
+  const selectedBusinessName = selectedBusinessDetail
+    ? text(selectedBusinessDetail.business.name)
+    : selectedBusiness?.name;
+  const selectedBusinessStatus = selectedBusinessDetail
+    ? text(selectedBusinessDetail.business.status)
+    : selectedBusiness?.status;
+  const activeMemberCount = selectedBusinessDetail
+    ? selectedBusinessDetail.memberships.filter((member) => member.status === 'active').length
+    : selectedBusiness?.memberCount;
+  const businessSelector = (
+    <select aria-label="Change selected business" value={businessId} disabled={!businessesLoaded || activeBusinesses.length === 0} onChange={(event) => setBusinessId(event.target.value)} className="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36] disabled:cursor-not-allowed disabled:bg-[#F8FAF7] disabled:text-[#718074]">
+      {!businessId && <option value="">{error ? 'Business list unavailable' : businessesLoaded ? 'No active business selected' : 'Loading businesses…'}</option>}
+      {activeBusinesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
+    </select>
+  );
+  const businessSummary = (
+    <section className="ng-cw-card ng-cw-business-summary is-compact" aria-label="Selected business summary">
+      <div className="ng-cw-business-summary__identity">
+        <span className="ng-cw-business-summary__monogram" aria-hidden="true">
+          {selectedBusinessName?.trim().charAt(0).toUpperCase() || <Building2 size={20} />}
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-lg font-bold text-[#183322]">
+              {selectedBusinessName || (error ? 'Business list unavailable' : businessesLoaded ? 'No active businesses' : 'Loading business list…')}
+            </h3>
+            <span className="ng-cw-status-pill" data-tone="green">
+              {text(selectedBusinessStatus, error ? 'Unavailable' : businessesLoaded ? 'No selection' : 'Loading').replaceAll('_', ' ')}
+            </span>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#78907D]">Active members</p>
-            <p className="mt-1 text-sm font-semibold text-[#183322] tabular-nums">{detail.memberships.filter((member) => member.status === 'active').length}</p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#78907D]">Owner email</p>
-            <p className="mt-1 break-all text-sm font-semibold text-[#183322]">{ownerEmail || 'Not provided'}</p>
-          </div>
+          <p className="mt-1 truncate text-xs text-[#526456]">
+            {selectedBusinessDetail ? selectedBusinessOwnerEmail || 'Client email unavailable' : selectedBusinessName ? error ? 'Unavailable' : 'Loading business details…' : '—'}
+          </p>
         </div>
       </div>
-      <div className="grid grid-cols-2 divide-y divide-[#E8EEE8] border-t border-[#E8EEE8] bg-[#F8FAF7] text-xs sm:grid-cols-4 sm:divide-y-0 sm:divide-x">
-        <div className="flex items-center justify-between gap-3 px-4 py-3"><span className="text-[#69776C]">Assigned services</span><strong className="text-[#183322] tabular-nums">{detail.services.length}</strong></div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3"><span className="text-[#69776C]">Projects</span><strong className="text-[#183322] tabular-nums">{detail.projects.length}</strong></div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3"><span className="text-[#69776C]">Open requests</span><strong className="text-[#183322] tabular-nums">{detail.threads.filter((thread) => thread.status !== 'resolved').length}</strong></div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3"><span className="text-[#69776C]">Published updates</span><strong className="text-[#087746] tabular-nums">{detail.items.filter((item) => item.publication_state === 'published').length}</strong></div>
+      <div className="ng-cw-business-summary__item">
+        <UserRound className="ng-cw-business-summary__icon" size={20} aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="ng-cw-business-summary__label">Owner / Contact</p>
+          <p className="ng-cw-business-summary__value">{text(selectedBusinessDetail?.business.owner_contact_name, 'Unavailable')}</p>
+        </div>
       </div>
-    </section>}
+      <div className="ng-cw-business-summary__item">
+        <MapPin className="ng-cw-business-summary__icon" size={20} aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="ng-cw-business-summary__label">Location</p>
+          <p className="ng-cw-business-summary__value">{text(selectedBusinessDetail?.business.location, 'Unavailable')}</p>
+        </div>
+      </div>
+      <div className="ng-cw-business-summary__item ng-cw-business-summary__members">
+        <Users className="ng-cw-business-summary__icon" size={20} aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="ng-cw-business-summary__label">Members</p>
+          <p className="ng-cw-business-summary__value">{activeMemberCount ?? '—'} members</p>
+        </div>
+      </div>
+    </section>
+  );
+  const readOnlyPreview = previewMode || samplePreview;
 
-    <div className="ng-cw-card min-w-0 p-1.5">
-      <nav className="ng-cw-scroll flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Client Workspace sections">
+  return <section className={`admin-client-workspace ng-cw-root w-full max-w-none ${samplePreview ? 'is-sample-preview' : ''}`} data-theme={theme} data-active-tab={cmsTab} aria-label="Client workspace administration">
+    <div className="ng-cw-workspace-toolbar">
+        <h2 className="ng-cw-workspace-title">Client Workspace</h2>
+        <label className="ng-cw-toolbar-selector">
+          Client business
+          {businessSelector}
+        </label>
+        <div className="ng-cw-toolbar-actions">
+          <button type="button" onClick={() => setPreviewMode((current) => !current)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36]">
+            {previewMode ? <EyeOff size={16} /> : <Eye size={16} />}{previewMode ? 'Exit client preview' : 'Client preview'}
+          </button>
+          <button type="button" onClick={() => void refresh(businessId)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm font-semibold text-[#294B36] disabled:opacity-50">
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh
+          </button>
+        </div>
+    </div>
+
+    {error && !samplePreview && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
+    {notice && <p className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>}
+
+    {samplePreview && <div className="ng-cw-sample-banner" role="status">
+      <strong>LOCAL SAMPLE PREVIEW</strong>
+      <span title={error}>{error}</span>
+      <span>Sample records are read-only and never saved.</span>
+    </div>}
+    {businessSummary}
+
+    <div className="ng-cw-tab-shell">
+      <nav className="ng-cw-scroll ng-cw-tab-nav flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Client Workspace sections">
         {([
           ['clients', 'Clients / Members', <Users className="h-4 w-4 shrink-0" />],
           ['enquiries', 'Enquiries', <MessageSquare className="h-4 w-4 shrink-0" />],
@@ -628,11 +878,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
             key={id}
             aria-current={cmsTab === id ? 'page' : undefined}
             onClick={() => setCmsTab(id)}
-            className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-              cmsTab === id
-                ? 'bg-[#108951] text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
-            }`}
+            className={`ng-cw-tab-button inline-flex min-h-11 shrink-0 items-center gap-2 px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${cmsTab === id ? 'is-active' : ''}`}
           >
             {icon}
             {label}
@@ -640,56 +886,62 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
         ))}
       </nav>
     </div>
-
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,.75fr)]">
-      <section className={`${cmsTab === 'clients' ? '' : 'hidden '}ng-cw-card p-5`}>
-        <div className="mb-4 flex items-center gap-3"><BriefcaseBusiness className="text-[#2F8147]" /><div><h3 className="font-bold text-[#183322]">Businesses</h3><p className="text-xs text-[#6D796F]">{businessesLoaded ? `${activeBusinesses.length} active · ${archivedBusinesses.length} archived` : loading ? 'Loading business records…' : 'Business records unavailable'}</p></div></div>
-        {!previewMode && canCreate && businessesLoaded && <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void createBusiness(event)}>
-          <input required minLength={2} maxLength={160} value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="New business name" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#DCE5DC] px-3" />
-          <button disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087746] px-4 font-semibold text-white disabled:opacity-50"><Plus size={16} />Add business</button>
-        </form>}
-        <div className="ng-cw-table-wrap mt-4">
+    <div className={`${cmsTab === 'clients' ? '' : 'hidden '}grid min-w-0 gap-4`}>
+      <section className="ng-cw-card ng-cw-tab-panel p-5">
+        <div className="ng-cw-section-banner ng-cw-client-list-header mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3"><BriefcaseBusiness className="text-[#2F8147]" /><div><h3 className="font-bold text-[#183322]">Client businesses</h3><p className="text-xs text-[#6D796F]">{businessesLoaded ? `${activeBusinesses.length} active · ${archivedBusinesses.length} archived` : loading ? 'Loading business records…' : 'Business records unavailable'}</p></div></div>
+          {!readOnlyPreview && canCreate && businessesLoaded && <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void createBusiness(event)}>
+            <input required minLength={2} maxLength={160} value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="New business name" aria-label="New business name" className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#DCE5DC] px-3 text-sm" />
+            <button disabled={busy} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#087746] px-4 text-sm font-semibold text-white disabled:opacity-50"><Plus size={16} />Add business</button>
+          </form>}
+        </div>
+        <div className="ng-cw-business-filters">
+          <label className="ng-cw-search-field">
+            <span className="sr-only">Search client businesses</span>
+            <input type="search" value={businessSearch} onChange={(event) => setBusinessSearch(event.target.value)} placeholder="Search by business name or status…" />
+          </label>
+          <div className="ng-cw-status-filters" role="group" aria-label="Filter businesses by status">
+            {([
+              ['all', 'All'],
+              ['active', 'Active'],
+              ['archived', 'Archived'],
+            ] as const).map(([status, label]) => <button key={status} type="button" aria-pressed={businessStatusFilter === status} className={businessStatusFilter === status ? 'is-active' : ''} onClick={() => setBusinessStatusFilter(status)}>{label}</button>)}
+          </div>
+        </div>
+        <div className="ng-cw-table-wrap">
           <table className="ng-cw-table">
-            <thead><tr><th>Business</th><th>Members</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{activeBusinesses.map((business) => <tr key={business.id}>
+            <thead><tr><th>Business / Client</th><th>Members</th><th>Account status</th><th>Actions</th></tr></thead>
+            <tbody>{visibleBusinesses.map((business) => <tr key={business.id}>
               <td><strong className="text-[#273B2C]">{business.name}</strong></td>
               <td className="ng-cw-tabular">{business.memberCount}</td>
-              <td><span className="ng-cw-status-pill" data-tone="green">{text(business.status).replaceAll('_', ' ')}</span></td>
-              <td><button type="button" onClick={() => setBusinessId(business.id)} aria-current={business.id === businessId ? 'true' : undefined} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">{business.id === businessId ? 'Selected' : 'Open workspace'}</button></td>
+              <td><span className="ng-cw-status-pill" data-tone={business.status === 'active' ? 'green' : business.status === 'archived' ? 'amber' : undefined}>{text(business.status).replaceAll('_', ' ')}</span></td>
+              <td><div className="flex flex-wrap items-center gap-2">
+                {business.status === 'active' && <button type="button" onClick={() => { setBusinessId(business.id); setShowMembershipDetails(false); }} aria-current={business.id === businessId ? 'true' : undefined} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">{business.id === businessId ? 'Selected' : 'Open workspace'}</button>}
+                {business.status === 'active' && <button type="button" onClick={() => { setBusinessId(business.id); setShowMembershipDetails(true); }} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">Manage members</button>}
+                {business.status === 'archived' && !readOnlyPreview && canEdit && <button type="button" disabled={busy} onClick={() => void act('Business restored.', async () => {
+                  const result = await adminRequest(`${root}/businesses/${encodeURIComponent(business.id)}`, 'PATCH', { status: 'active' });
+                  if (isRecord(result) && isRecord(result.business)) setBusinessId(business.id);
+                })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#BBD5BE] px-2.5 text-xs font-bold text-[#087746]">Restore</button>}
+                {business.status === 'archived' && (readOnlyPreview || !canEdit) && <span className="text-xs text-[#718074]">Archived</span>}
+              </div></td>
             </tr>)}</tbody>
           </table>
         </div>
-        {activeBusinesses.length === 0 && <p className="mt-3 text-sm text-[#6D796F]">No active client businesses.</p>}
+        {businessesLoaded && visibleBusinesses.length === 0 && <p className="mt-3 text-sm text-[#6D796F]">{businesses.length === 0 ? 'No client businesses are available.' : 'No businesses match this search and status filter.'}</p>}
         {!businessesLoaded && !loading && <p className="mt-4 text-sm text-[#6D796F]">Business records could not be loaded. Refresh to retry.</p>}
-        {archivedBusinesses.length > 0 && <div className="mt-5 border-t border-[#E1E9E1] pt-4">
-          <h4 className="text-sm font-bold text-[#526456]">Archived businesses</h4>
-          <div className="ng-cw-table-wrap mt-2">
-            <table className="ng-cw-table">
-              <thead><tr><th>Business</th><th>Members</th><th>Status</th><th>Actions</th></tr></thead>
-              <tbody>{archivedBusinesses.map((business) => <tr key={business.id}>
-                <td><strong className="text-[#273B2C]">{business.name}</strong></td>
-                <td className="ng-cw-tabular">{business.memberCount}</td>
-                <td><span className="ng-cw-status-pill" data-tone="amber">Archived</span></td>
-                <td>{!previewMode && canEdit && <button type="button" disabled={busy} onClick={() => void act('Business restored.', async () => {
-                  const result = await adminRequest(`${root}/businesses/${encodeURIComponent(business.id)}`, 'PATCH', { status: 'active' });
-                  if (isRecord(result) && isRecord(result.business)) setBusinessId(business.id);
-                })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#BBD5BE] px-2.5 text-xs font-bold text-[#087746]">Restore</button>}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-        </div>}
       </section>
 
-      {detail && <section className={`${cmsTab === 'clients' ? '' : 'hidden '}ng-cw-card p-5`}>
+      {detail && showMembershipDetails && <section className="ng-cw-card ng-cw-tab-panel p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h3 className="font-bold text-[#183322]">Client membership</h3><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#E5F3E4] px-3 py-1 text-xs font-semibold text-[#247345]">{text(detail.business.status)}</span>
-          {!previewMode && canEdit && text(detail.business.status) === 'active' && <button type="button" disabled={busy} onClick={() => void act('Business archived. Order and membership records are preserved.', async () => {
+          <button type="button" onClick={() => setShowMembershipDetails(false)} className="min-h-8 rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">Close members</button>
+          {!readOnlyPreview && canEdit && text(detail.business.status) === 'active' && <button type="button" disabled={busy} onClick={() => void act('Business archived. Order and membership records are preserved.', async () => {
             await adminRequest(businessPath(), 'PATCH', { status: 'archived' });
           })} className="min-h-9 rounded-lg border border-amber-300 px-3 text-xs font-bold text-amber-900">Archive business</button>}
-          {!previewMode && canEdit && text(detail.business.status) === 'archived' && <button type="button" disabled={busy} onClick={() => void act('Business restored.', async () => {
+          {!readOnlyPreview && canEdit && text(detail.business.status) === 'archived' && <button type="button" disabled={busy} onClick={() => void act('Business restored.', async () => {
             await adminRequest(businessPath(), 'PATCH', { status: 'active' });
           })} className="min-h-9 rounded-lg border border-[#BBD5BE] px-3 text-xs font-bold text-[#087746]">Restore business</button>}
         </div></div>
-        {!previewMode && canEdit && <form className="mb-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
+        {!readOnlyPreview && canEdit && <form className="mb-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
           event.preventDefault();
           if (!logoFileId) return;
           void act('Business logo updated.', async () => {
@@ -704,11 +956,11 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
           </select>
           <button disabled={busy || !logoFileId} className="min-h-10 rounded-xl border border-[#DCE5DC] px-3 text-sm font-semibold">Set business logo</button>
         </form>}
-        {!previewMode && canEdit && <form className="mb-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void saveBusinessName(event)}>
+        {!readOnlyPreview && canEdit && <form className="mb-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void saveBusinessName(event)}>
           <input required minLength={2} maxLength={160} value={renameBusinessName} onChange={(event) => setRenameBusinessName(event.target.value)} aria-label="Business name" placeholder="Business name" className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#DCE5DC] px-3 text-sm" />
           <button disabled={busy || !renameBusinessName.trim() || renameBusinessName.trim() === text(detail.business.name)} className="min-h-10 rounded-xl border border-[#BBD5BE] px-3 text-sm font-semibold text-[#087746]">Save business name</button>
         </form>}
-        {!previewMode && canCreate && <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void linkMember(event)}>
+        {!readOnlyPreview && canCreate && <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void linkMember(event)}>
           <input required type="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} placeholder="Confirmed client account email" className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#DCE5DC] px-3" />
           <button disabled={busy} className="min-h-11 rounded-xl bg-[#087746] px-4 font-semibold text-white disabled:opacity-50">Link account</button>
         </form>}
@@ -719,7 +971,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
               <td className="break-all font-medium text-[#273B2C]">{text(member.user_email)}</td>
               <td><span className="ng-cw-status-pill" data-tone={member.status === 'active' ? 'green' : member.status === 'revoked' ? 'red' : 'amber'}>{text(member.status).replaceAll('_', ' ')}</span></td>
               <td><div className="flex flex-wrap items-center gap-2">
-                {!previewMode && canEdit && <>
+                {!readOnlyPreview && canEdit && <>
                   <button type="button" disabled={busy} onClick={() => void act('Membership status updated.', async () => {
                     await adminRequest(businessPath(`/memberships/${encodeURIComponent(member.id)}`), 'PATCH', { status: member.status === 'active' ? 'suspended' : 'active' });
                   })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold">{member.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
@@ -738,17 +990,34 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
       </section>}
     </div>
 
-    <section className={`${cmsTab === 'orders' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5 shadow-sm`}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <section className={`${cmsTab === 'orders' ? '' : 'hidden '}ng-cw-tab-panel`}>
+      <div className="ng-cw-section-banner mb-3 flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
         <div><h3 className="font-bold text-[#183322]">Recent service orders</h3>
           <p className="text-xs text-[#6D796F]">Payment attempts and fulfillment statuses are read from the order records.</p></div>
-        <span className="text-xs font-semibold text-[#6D796F]">{orders.length} orders</span>
+        <span className="text-xs font-semibold text-[#6D796F]">{visibleOrders.length} of {orders.length} orders</span>
+      </div>
+      <div className="ng-cw-business-filters">
+        <label className="ng-cw-search-field">
+          <span className="sr-only">Search service orders</span>
+          <input type="search" value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} placeholder="Search by order ID, business, or service…" />
+        </label>
+        <div className="ng-cw-status-filters" role="group" aria-label="Filter orders by fulfillment status">
+          {([
+            ['all', 'All'],
+            ['open', 'Open'],
+            ['in_progress', 'In progress'],
+            ['completed', 'Completed'],
+            ['cancelled', 'Cancelled'],
+          ] as const).map(([status, label]) => <button key={status} type="button" aria-pressed={orderStatusFilter === status} className={orderStatusFilter === status ? 'is-active' : ''} onClick={() => setOrderStatusFilter(status)}>{label}</button>)}
+        </div>
       </div>
       {orders.length === 0
         ? <p className="text-sm text-[#6D796F]">No service orders have been placed yet.</p>
+        : visibleOrders.length === 0
+          ? <p className="text-sm text-[#6D796F]">No service orders match this search and status filter.</p>
         : <div className="ng-cw-table-wrap"><table className="ng-cw-table">
           <thead><tr><th>Order</th><th>Business</th><th>Amount</th><th>Payment</th><th>Latest attempt</th><th>Service</th></tr></thead>
-          <tbody>{orders.map((order) => {
+          <tbody>{visibleOrders.map((order) => {
           const linkedBusiness = businesses.find((business) => business.id === order.businessId);
           const failedAttempt = ['FAILED', 'USER_DROPPED', 'VOID', 'CANCELLED'].includes(order.paymentAttemptStatus || '');
           return <tr key={order.id}>
@@ -768,13 +1037,16 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
     {!businessId && businessesLoaded && <div className="rounded-2xl border border-dashed border-[#BFCDBF] bg-[#F8FAF6] p-8 text-center text-sm text-[#68756C]">Create or select a business to manage client-visible work.</div>}
 
     {detail && <>
-      <section className="grid gap-4">
-        <div className={`${cmsTab === 'services' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <section className={`${cmsTab === 'services' || cmsTab === 'projects' ? '' : 'hidden '}grid gap-4`}>
+        <div className={`${cmsTab === 'services' ? '' : 'hidden '}ng-cw-tab-panel`}>
+          <div className="ng-cw-section-banner mb-3 flex flex-wrap items-end justify-between gap-3 px-3 py-2.5">
             <div><h3 className="font-bold text-[#183322]">Assigned services</h3><p className="mt-1 text-xs text-[#6D796F]">Services assigned to this business and their published updates.</p></div>
-            <span className="text-xs font-semibold text-[#6D796F]">{detail.services.length} services</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#6D796F]">{detail.services.length} services</span>
+              {!readOnlyPreview && canCreate && <button type="button" onClick={() => setShowServiceAssign((current) => !current)} className="min-h-8 rounded-lg bg-[#087746] px-3 text-xs font-semibold text-white">{showServiceAssign ? 'Cancel' : 'Assign service'}</button>}
+            </div>
           </div>
-          {!previewMode && canCreate && <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => void assignService(event)}>
+          {!readOnlyPreview && canCreate && showServiceAssign && <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => void assignService(event)}>
             <select required value={serviceSlug} onChange={(event) => setServiceSlug(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#DCE5DC] bg-white px-3">
               <option value="">Choose a published service</option>{services.map((service) => <option key={service.slug} value={service.slug}>{service.title}</option>)}
             </select>
@@ -790,7 +1062,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
                 <td className="ng-cw-tabular">{detail.items.filter((item) => item.service_slug === service.service_slug && item.publication_state === 'published').length}</td>
                 <td><div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => { setHistoryServiceFilter(text(service.service_slug)); setCmsTab('workUpdates'); }} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">View updates</button>
-                  {!previewMode && canEdit && service.assignment_source !== 'purchase' && <button type="button" aria-label={`Unassign ${text(service.service_name)}`} onClick={() => void act('Service unassigned.', async () => {
+                  {!readOnlyPreview && canEdit && service.assignment_source !== 'purchase' && <button type="button" aria-label={`Unassign ${text(service.service_name)}`} onClick={() => void act('Service unassigned.', async () => {
                     await adminRequest(businessPath(`/services/${encodeURIComponent(text(service.service_slug))}`), 'DELETE');
                   })} className="min-h-8 whitespace-nowrap rounded-lg border border-rose-200 px-2.5 text-xs font-semibold text-rose-800">Unassign</button>}
                 </div></td>
@@ -799,12 +1071,15 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
           </div>
           {detail.services.length === 0 && <p className="mt-3 text-sm text-[#6D796F]">No services are assigned or purchased for this business.</p>}
         </div>
-        <div className={`${cmsTab === 'projects' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className={`${cmsTab === 'projects' ? '' : 'hidden '}ng-cw-tab-panel`}>
+          <div className="ng-cw-section-banner mb-3 flex flex-wrap items-end justify-between gap-3 px-3 py-2.5">
             <div><h3 className="font-bold text-[#183322]">Projects</h3><p className="mt-1 text-xs text-[#6D796F]">Manage project details and client visibility.</p></div>
-            <span className="text-xs font-semibold text-[#6D796F]">{visibleProjects.length} projects</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#6D796F]">{visibleProjects.length} projects</span>
+              {!readOnlyPreview && canCreate && <button type="button" onClick={() => setShowProjectCreate((current) => !current)} className="min-h-8 rounded-lg bg-[#087746] px-3 text-xs font-semibold text-white">{showProjectCreate ? 'Cancel' : 'Create project'}</button>}
+            </div>
           </div>
-          {!previewMode && canCreate && <form className="mt-3 grid gap-2" onSubmit={(event) => void createProject(event)}>
+          {!readOnlyPreview && canCreate && showProjectCreate && <form className="mt-3 grid gap-2" onSubmit={(event) => void createProject(event)}>
             <input required maxLength={200} value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} placeholder="Project or campaign title" className="min-h-11 rounded-xl border border-[#DCE5DC] px-3" />
             <textarea maxLength={6000} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} placeholder="Client-visible description" className="min-h-20 rounded-xl border border-[#DCE5DC] p-3" />
             <select value={projectServiceSlug} onChange={(event) => setProjectServiceSlug(event.target.value)} className="min-h-11 rounded-xl border border-[#DCE5DC] bg-white px-3">
@@ -826,7 +1101,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
                 <td><span className="ng-cw-status-pill" data-tone={project.publication_state === 'published' ? 'green' : 'amber'}>{text(project.publication_state)}</span></td>
                 <td>{dateLabel(project.updated_at)}</td>
                 <td><div className="flex flex-wrap items-center gap-2">
-                  {!previewMode && canEdit && <button type="button" disabled={busy} onClick={() => setProjectDraft(projectDraft?.id === project.id ? null : {
+                  {!readOnlyPreview && canEdit && <button type="button" disabled={busy} onClick={() => setProjectDraft(projectDraft?.id === project.id ? null : {
                     id: project.id,
                     title: text(project.title),
                     description: text(project.description),
@@ -834,10 +1109,10 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
                     responsibleTeamMemberId: text(project.responsible_team_member_id),
                     status: text(project.status, 'planned'),
                   })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">{projectDraft?.id === project.id ? 'Cancel edit' : 'Edit'}</button>}
-                  {!previewMode && canPublish && project.publication_state !== 'published' && <button type="button" disabled={busy} onClick={() => void act('Project published to the client.', async () => {
+                  {!readOnlyPreview && canPublish && project.publication_state !== 'published' && <button type="button" disabled={busy} onClick={() => void act('Project published to the client.', async () => {
                     await adminRequest(businessPath(`/projects/${encodeURIComponent(project.id)}`), 'PATCH', { publicationState: 'published' });
                   })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#BBD5BE] px-2.5 text-xs font-bold text-[#087746]">Publish</button>}
-                  {!previewMode && canEdit && project.publication_state === 'published' && <button type="button" disabled={busy} onClick={() => void act('Project moved to draft.', async () => {
+                  {!readOnlyPreview && canEdit && project.publication_state === 'published' && <button type="button" disabled={busy} onClick={() => void act('Project moved to draft.', async () => {
                     await adminRequest(businessPath(`/projects/${encodeURIComponent(project.id)}`), 'PATCH', { publicationState: 'draft' });
                   })} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#526456]">Move to draft</button>}
                 </div></td>
@@ -845,7 +1120,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
             </table>
           </div>}
           {visibleProjects.length === 0 && <p className="mt-3 text-sm text-[#6D796F]">{previewMode ? 'No published projects are visible to the client yet.' : 'No projects have been created for this business yet.'}</p>}
-          {!previewMode && projectDraft && <form className="mt-4 grid gap-2 rounded-xl border border-[#E1E9E1] bg-[#F7F9F5] p-4 md:grid-cols-2" onSubmit={(event) => void updateProject(event)}>
+          {!readOnlyPreview && projectDraft && <form className="mt-4 grid gap-2 rounded-xl border border-[#E1E9E1] bg-[#F7F9F5] p-4 md:grid-cols-2" onSubmit={(event) => void updateProject(event)}>
             <input required maxLength={200} value={projectDraft.title} onChange={(event) => setProjectDraft((current) => current ? { ...current, title: event.target.value } : current)} aria-label="Project title" className="min-h-10 rounded-lg border border-[#DCE5DC] px-3 text-sm" />
             <textarea maxLength={6000} value={projectDraft.description} onChange={(event) => setProjectDraft((current) => current ? { ...current, description: event.target.value } : current)} aria-label="Project description" className="min-h-20 rounded-lg border border-[#DCE5DC] p-3 text-sm md:col-span-2" />
             <select value={projectDraft.serviceSlug} onChange={(event) => setProjectDraft((current) => current ? { ...current, serviceSlug: event.target.value } : current)} aria-label="Project service" className="min-h-10 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm">
@@ -862,25 +1137,27 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
         </div>
       </section>
 
-      {!previewMode && <section className={`${cmsTab === 'workUpdates' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-        <div className="ng-cw-section-banner mb-4 flex items-center gap-3 p-4">
+      {(!previewMode || samplePreview) && <section className={`${cmsTab === 'workUpdates' ? '' : 'hidden '}ng-cw-card ng-cw-update-composer`}>
+        <div className="ng-cw-section-banner ng-cw-update-heading">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D9F3E3] text-[#087746]"><ClipboardList size={19} /></span>
           <div className="min-w-0">
             <h3 className="font-bold text-[#183322]">Add Work Update</h3>
             <p className="mt-1 text-xs text-[#69776C]">Create and publish a client-visible progress update.</p>
           </div>
         </div>
-        <div className="relative mb-4 grid grid-cols-2 gap-3 border-b border-[#E1E9E1] px-1 pb-4 sm:grid-cols-4" aria-label="Work update steps">
-          <span aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-4 hidden h-px bg-[#CBE5D2] sm:block" />
+        <div className="ng-cw-update-steps" aria-label="Work update steps">
           {[
-            ['1', 'Service'],
-            ['2', 'Update'],
-            ['3', 'Photos / files'],
-            ['4', 'Publish'],
-          ].map(([step, label]) => (
-            <div key={step} className="ng-cw-progress-step relative flex items-center gap-2">
-              <span className={`relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${step === '1' ? 'border-[#087746] bg-[#087746] text-white' : 'border-[#CBE5D2] bg-white text-[#087746]'}`}>{step}</span>
-              <span className={`truncate text-xs font-semibold ${step === '1' ? 'text-[#087746]' : 'text-[#526456]'}`}>{label}</span>
+            ['1', 'Service', 'Select service & basics'],
+            ['2', 'Update', 'Add details & assignment'],
+            ['3', 'Photos / files', 'Upload related files'],
+            ['4', 'Publish', 'Save or publish to client'],
+          ].map(([step, label, description]) => (
+            <div key={step} className={`ng-cw-update-step ${step === '1' ? 'is-active' : ''}`}>
+              <span className="ng-cw-update-step__number">{step}</span>
+              <span className="min-w-0">
+                <strong>{label}</strong>
+                <small>{description}</small>
+              </span>
             </div>
           ))}
         </div>
@@ -888,92 +1165,144 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
           <span>No assigned or purchased service is available for this business. Assign a service before creating an update.</span>
           <button type="button" onClick={() => setCmsTab('services')} className="min-h-10 rounded-lg border border-amber-300 bg-white px-3 font-bold text-[#087746]">Open Services</button>
         </div>}
-        {canCreate && <form className="mt-4 grid w-full grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" onSubmit={(event) => void createWorkItem('draft', event)}>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Assigned service
-            <select required value={workServiceSlug} onChange={(event) => setWorkServiceSlug(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium text-[#183322]">
-              <option value="">Choose an assigned service</option>{detail.services.map((service) => <option key={service.id} value={text(service.service_slug)}>{text(service.service_name)}</option>)}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Update title
-            <input required maxLength={200} value={workTitle} onChange={(event) => setWorkTitle(event.target.value)} placeholder="Update title" className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Update type
-            <select aria-label="Update type" value={workKind} onChange={(event) => setWorkKind(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
-              <option value="task">Task</option><option value="creative">Creative / content</option><option value="milestone">Milestone</option><option value="report">Report</option><option value="deliverable">Deliverable</option>
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456] xl:col-span-3">Details for this update
-            <textarea maxLength={6000} value={workDescription} onChange={(event) => setWorkDescription(event.target.value)} placeholder="Details for this update" className="min-h-24 min-w-0 rounded-lg border border-[#DCE5DC] p-3 text-sm font-normal" />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Project
-            <select value={workProjectId} onChange={(event) => setWorkProjectId(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
-              <option value="">No project</option>{detail.projects.map((project) => <option key={project.id} value={project.id}>{text(project.title)}</option>)}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Platform / channel
-            <input value={workPlatform} onChange={(event) => setWorkPlatform(event.target.value)} maxLength={120} placeholder="Optional" className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Status
-            <select value={workStatus} onChange={(event) => setWorkStatus(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
-              <option value="planned">Planned</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="on_hold">On hold</option>
-            </select>
-          </label>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:col-span-2">
-            <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Update date
-              <input type="datetime-local" value={workScheduledAt} onChange={(event) => setWorkScheduledAt(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-2 text-sm font-normal" />
+        {canCreate && <form className="ng-cw-update-form" onSubmit={(event) => void createWorkItem('draft', event)}>
+          <div className="ng-cw-update-grid ng-cw-update-basics">
+            <label className="ng-cw-form-field">Assigned service
+              <select required value={workServiceSlug} onChange={(event) => setWorkServiceSlug(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium text-[#183322]">
+                <option value="">Choose an assigned service</option>{detail.services.map((service) => <option key={service.id} value={text(service.service_slug)}>{text(service.service_name)}</option>)}
+              </select>
             </label>
-            <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Due date
-              <input type="datetime-local" value={workDueAt} onChange={(event) => setWorkDueAt(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-2 text-sm font-normal" />
+            <label className="ng-cw-form-field">Status
+              <select value={workStatus} onChange={(event) => setWorkStatus(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
+                <option value="planned">Planned</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="on_hold">On hold</option>
+              </select>
+            </label>
+            <label className="ng-cw-form-field">Update title
+              <input required maxLength={200} value={workTitle} onChange={(event) => setWorkTitle(event.target.value)} placeholder="E.g., Website homepage wireframe completed" className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
             </label>
           </div>
-          <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">Responsible team member
-            <select required value={workTeamMemberId} onChange={(event) => setWorkTeamMemberId(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
-              <option value="">Choose a team member</option>{teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-            </select>
+          <div className="ng-cw-update-grid ng-cw-update-schedule">
+            <label className="ng-cw-form-field">Update date &amp; time
+              <input type="datetime-local" value={workScheduledAt} onChange={(event) => setWorkScheduledAt(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-2 text-sm font-normal" />
+            </label>
+            <label className="ng-cw-form-field">Due date &amp; time
+              <input type="datetime-local" value={workDueAt} onChange={(event) => setWorkDueAt(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-2 text-sm font-normal" />
+            </label>
+            <label className="ng-cw-form-field">Update type
+              <select aria-label="Update type" value={workKind} onChange={(event) => setWorkKind(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
+                <option value="task">Task</option><option value="creative">Creative / content</option><option value="milestone">Milestone</option><option value="report">Report</option><option value="deliverable">Deliverable</option>
+              </select>
+            </label>
+            <label className="ng-cw-form-field">Responsible team member
+              <select required value={workTeamMemberId} onChange={(event) => setWorkTeamMemberId(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
+                <option value="">Choose a team member</option>{teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="ng-cw-update-grid ng-cw-update-project">
+            <label className="ng-cw-form-field">Project
+              <select value={workProjectId} onChange={(event) => setWorkProjectId(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
+                <option value="">No project</option>{detail.projects.map((project) => <option key={project.id} value={project.id}>{text(project.title)}</option>)}
+              </select>
+            </label>
+            <label className="ng-cw-form-field">Platform / channel <span className="font-normal text-slate-400">(optional)</span>
+              <input value={workPlatform} onChange={(event) => setWorkPlatform(event.target.value)} maxLength={120} placeholder="Select platform or channel" className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
+            </label>
+          </div>
+          <label className="ng-cw-form-field ng-cw-details-field">Details for this update <span className="text-rose-600">*</span>
+            <textarea required maxLength={6000} value={workDescription} onChange={(event) => setWorkDescription(event.target.value)} placeholder="Describe what was done, the current progress, and next steps (e.g., tasks completed, changes, blockers, etc.)." className="min-h-24 min-w-0 rounded-lg border border-[#DCE5DC] p-3 text-sm font-normal" />
+            <span className="ng-cw-character-count">{workDescription.length} / 6,000</span>
           </label>
-          <div className="ng-cw-file-panel min-w-0 rounded-xl border border-dashed border-[#B9CABD] bg-[#FAFCFA] p-4 xl:col-span-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><strong className="text-sm text-[#183322]">Photos or files</strong><p className="mt-1 text-xs text-[#69776C]">Files are shared only after publication.</p></div>
+          <div className="ng-cw-attachments">
+            <div
+              className="ng-cw-upload-dropzone"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                const file = event.dataTransfer.files[0];
+                if (file) void uploadWorkAttachment(file);
+              }}
+            >
+              <FileUp className="ng-cw-upload-dropzone__icon" size={24} aria-hidden="true" />
+              <strong>Photos / files <span className="font-normal text-slate-400">(optional)</span></strong>
+              <p>Drop a file here, or choose one. Files remain private until publication.</p>
               <input ref={workAttachmentInput} type="file" accept="image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" className="hidden" onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
                 if (file) void uploadWorkAttachment(file);
               }} />
-              <button type="button" disabled={busy} onClick={() => workAttachmentInput.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#BBD5BE] bg-white px-3 text-sm font-bold text-[#087746]"><Plus size={16} />Choose files</button>
+              <button type="button" disabled={busy} onClick={() => workAttachmentInput.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#BBD5BE] bg-white px-3 text-sm font-bold text-[#087746]"><FileUp size={16} />Choose files</button>
             </div>
-            {workAttachmentFileIds.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
-              {workAttachmentFileIds.map((fileId) => {
-                const file = detail.files.find((entry) => entry.id === fileId);
-                return <span key={fileId} className="inline-flex items-center gap-2 rounded-lg bg-[#EEF3ED] px-3 py-2 text-xs text-[#405444]">
-                  {text(file?.name, 'Attached file')}
-                  <button type="button" aria-label={`Remove ${text(file?.name, 'attached file')}`} onClick={() => setWorkAttachmentFileIds((current) => current.filter((id) => id !== fileId))} className="font-bold">×</button>
-                </span>;
-              })}
-            </div>}
+            <div className="ng-cw-selected-files">
+              <h4>Selected files ({workAttachmentFileIds.length})</h4>
+              {workAttachmentFileIds.length > 0 ? <ul>
+                {workAttachmentFileIds.map((fileId) => {
+                  const file = detail.files.find((entry) => entry.id === fileId);
+                  return <li key={fileId}>
+                    <span className="ng-cw-selected-file__icon"><FileUp size={16} aria-hidden="true" /></span>
+                    <span className="ng-cw-selected-file__name">
+                      <strong>{text(file?.name, 'Attached file')}</strong>
+                      <small>{text(file?.category, 'Workspace file')}</small>
+                    </span>
+                    <button type="button" aria-label={`Remove ${text(file?.name, 'attached file')}`} onClick={() => setWorkAttachmentFileIds((current) => current.filter((id) => id !== fileId))}>Remove</button>
+                  </li>;
+                })}
+              </ul> : <p className="ng-cw-no-selected-files">No files attached to this update yet.</p>}
+            </div>
           </div>
           {workKind === 'creative' && <>
-            <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456] xl:col-span-2">Caption or creative text
-              <textarea maxLength={2000} value={workCaption} onChange={(event) => setWorkCaption(event.target.value)} placeholder="Caption or creative text" className="min-h-20 rounded-lg border border-[#DCE5DC] p-3 text-sm font-normal" />
-            </label>
-            <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456]">File attachment
-              <select value={workFileId} onChange={(event) => setWorkFileId(event.target.value)} className="min-h-11 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
-                <option value="">No file attached</option>{detail.files.filter((file) => file.upload_state === 'complete').map((file) => <option key={file.id} value={file.id}>{text(file.name)} · {text(file.category)}</option>)}
-              </select>
-            </label>
-            <label className="grid min-w-0 gap-1.5 text-xs font-bold text-[#526456] xl:col-span-2">Preview or review link
-              <input type="url" value={workExternalUrl} onChange={(event) => setWorkExternalUrl(event.target.value)} placeholder="HTTPS preview or review link" className="min-h-11 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
-            </label>
-            <label className="flex min-w-0 items-center gap-2 text-sm text-[#405444]"><input type="checkbox" checked={requestApproval} disabled={!canPublish} onChange={(event) => setRequestApproval(event.target.checked)} />Request client approval when publishing</label>
+            <div className="ng-cw-update-grid ng-cw-update-creative-grid">
+              <label className="ng-cw-form-field">Caption or creative text
+                <textarea maxLength={2000} value={workCaption} onChange={(event) => setWorkCaption(event.target.value)} placeholder="Caption or creative text" className="min-h-20 rounded-lg border border-[#DCE5DC] p-3 text-sm font-normal" />
+              </label>
+              <label className="ng-cw-form-field">File attachment
+                <select value={workFileId} onChange={(event) => setWorkFileId(event.target.value)} className="min-h-11 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm font-medium">
+                  <option value="">No file attached</option>{detail.files.filter((file) => file.upload_state === 'complete').map((file) => <option key={file.id} value={file.id}>{text(file.name)} · {text(file.category)}</option>)}
+                </select>
+              </label>
+              <label className="ng-cw-form-field">Preview or review link
+                <input type="url" value={workExternalUrl} onChange={(event) => setWorkExternalUrl(event.target.value)} placeholder="HTTPS preview or review link" className="min-h-11 rounded-lg border border-[#DCE5DC] px-3 text-sm font-normal" />
+              </label>
+              <label className="ng-cw-approval-option"><input type="checkbox" checked={requestApproval} disabled={!canPublish} onChange={(event) => setRequestApproval(event.target.checked)} />Request client approval when publishing</label>
+            </div>
           </>}
-          <div className="flex flex-wrap justify-end gap-2 border-t border-[#E1E9E1] pt-4 md:col-span-2 xl:col-span-3">
-            <button type="submit" disabled={busy || !workTitle.trim() || (detail.services.length > 0 && !workServiceSlug)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#BBD5BE] px-4 font-semibold text-[#087746] disabled:opacity-50"><Plus size={16} />Save draft</button>
-            {canPublish && <button type="button" disabled={busy || !workTitle.trim() || (detail.services.length > 0 && !workServiceSlug)} onClick={() => void createWorkItem('published')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087746] px-4 font-semibold text-white disabled:opacity-50"><Send size={16} />Publish to client</button>}
+          <div className="ng-cw-update-footer">
+            <div className="ng-cw-private-note">
+              <div className="ng-cw-private-note__toggle">
+                <span>Internal note (private)</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="Include an internal note"
+                  aria-checked={includeWorkInternalNote}
+                  className={`ng-cw-note-switch ${includeWorkInternalNote ? 'is-on' : ''}`}
+                  onClick={() => setIncludeWorkInternalNote((current) => !current)}
+                >
+                  <span />
+                </button>
+              </div>
+              <textarea
+                disabled={!includeWorkInternalNote}
+                maxLength={6000}
+                value={workInternalNote}
+                onChange={(event) => setWorkInternalNote(event.target.value)}
+                placeholder="Add an internal note for your team (e.g., reminders, context, or next actions)…"
+                className="min-h-11 min-w-0 rounded-lg border border-[#DCE5DC] p-3 text-sm disabled:bg-[#F5F7F5]"
+              />
+            </div>
+            <div className="ng-cw-update-submit">
+              <p><Check size={16} aria-hidden="true" />Only published records are visible in the client app. Internal notes remain staff-only and are never shown to the client.</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="submit" disabled={busy || !workTitle.trim() || (detail.services.length > 0 && !workServiceSlug)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#BBD5BE] px-4 font-semibold text-[#087746] disabled:opacity-50"><Plus size={16} />Save draft</button>
+                {canPublish && <button type="button" disabled={busy || !workTitle.trim() || (detail.services.length > 0 && !workServiceSlug)} onClick={() => void createWorkItem('published')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087746] px-4 font-semibold text-white disabled:opacity-50"><Send size={16} />Publish update</button>}
+              </div>
+            </div>
           </div>
         </form>}
       </section>}
 
-      <section className={`${cmsTab === 'workUpdates' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className={`${cmsTab === 'workUpdates' ? '' : 'hidden '}ng-cw-tab-panel`}>
+        <div className="ng-cw-section-banner flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
           <h3 className="font-bold text-[#183322]">Work timeline and approvals</h3>
           <div className="flex flex-wrap items-center gap-2">
             {previewMode && <span className="text-xs text-[#65806A]">Published client view</span>}
@@ -1000,7 +1329,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
             <p className="mt-2 whitespace-pre-wrap text-sm text-[#58675C]">{text(item.description)}</p>
             <p className="mt-2 text-xs text-[#78847A]">Due {dateLabel(item.due_at)} · Updated {dateLabel(item.updated_at)}</p>
               <p className="mt-1 text-xs text-[#78847A]">Added by {addedBy} · Media {versions.filter((version) => version.file_id).length}</p>
-            {!previewMode && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {!readOnlyPreview && <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {canEdit && <>
                 <input aria-label={`Title for ${text(item.title)}`} defaultValue={text(item.title)} maxLength={200} onBlur={(event) => {
                   if (event.currentTarget.value.trim() && event.currentTarget.value !== text(item.title)) void updateItem(item, { title: event.currentTarget.value }, 'Work title updated.');
@@ -1056,7 +1385,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
                 </div>;
               })}
             </div>}
-            {!previewMode && canEdit && <button type="button" disabled={busy} onClick={() => setVersionDraft(versionDraft?.itemId === item.id ? null : {
+            {!readOnlyPreview && canEdit && <button type="button" disabled={busy} onClick={() => setVersionDraft(versionDraft?.itemId === item.id ? null : {
               itemId: item.id,
               title: text(item.title),
               description: text(item.description),
@@ -1068,7 +1397,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
             })} className="mt-3 rounded-lg border border-[#BBD5BE] px-3 py-2 text-xs font-bold text-[#087746]">
               {versionDraft?.itemId === item.id ? 'Cancel revision' : `Submit new version · v${Number(item.current_version) + 1}`}
             </button>}
-            {!previewMode && versionDraft?.itemId === item.id && <form className="mt-3 grid gap-2 rounded-xl bg-[#F7F9F5] p-3" onSubmit={(event) => void createVersion(event)}>
+            {!readOnlyPreview && versionDraft?.itemId === item.id && <form className="mt-3 grid gap-2 rounded-xl bg-[#F7F9F5] p-3" onSubmit={(event) => void createVersion(event)}>
               <input required maxLength={200} value={versionDraft.title} onChange={(event) => setVersionDraft((current) => current ? { ...current, title: event.target.value } : current)} placeholder="Version title" className="min-h-10 rounded-lg border border-[#DCE5DC] px-3" />
               <textarea maxLength={6000} value={versionDraft.description} onChange={(event) => setVersionDraft((current) => current ? { ...current, description: event.target.value } : current)} placeholder="Client-visible description" className="min-h-20 rounded-lg border border-[#DCE5DC] p-3" />
               <textarea maxLength={2000} value={versionDraft.caption} onChange={(event) => setVersionDraft((current) => current ? { ...current, caption: event.target.value } : current)} placeholder="Caption or version notes" className="min-h-16 rounded-lg border border-[#DCE5DC] p-3" />
@@ -1085,10 +1414,10 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
         {visibleItems.length === 0 && <p className="mt-4 text-sm text-[#6D796F]">{previewMode ? 'No published work is visible to the client yet.' : historyServiceFilter ? 'No work items are assigned to this service.' : 'No work items have been added to this business.'}</p>}
       </section>
 
-      <section className={`${cmsTab === 'setup' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section className={`${cmsTab === 'setup' ? '' : 'hidden '}ng-cw-tab-panel`}>
+        <div className="ng-cw-section-banner flex flex-wrap items-end justify-between gap-3 px-3 py-2.5">
           <div><h3 className="font-bold text-[#183322]">Files, reports and deliverables</h3><p className="mt-1 text-xs text-[#6D796F]">Manage stored files and client visibility for this business.</p></div>
-          {!previewMode && canCreate && <div className="flex flex-wrap items-center gap-2">
+          {!readOnlyPreview && canCreate && <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Uploaded file category" value={fileCategory} onChange={(event) => setFileCategory(event.target.value)} className="min-h-10 rounded-xl border border-[#DCE5DC] bg-white px-3 text-sm">
               <option value="brand_asset">Brand asset</option><option value="report">Report</option><option value="deliverable">Deliverable</option><option value="attachment">Attachment</option><option value="other">Other</option>
             </select>
@@ -1112,13 +1441,13 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
               <td><span className="ng-cw-status-pill" data-tone={file.publication_state === 'published' ? 'green' : 'amber'}>{text(file.publication_state)}</span></td>
               <td><div className="flex flex-wrap items-center gap-2">
                 {file.upload_state === 'complete' && <button type="button" disabled={busy} onClick={() => void openAdminFile(file.id)} className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">Preview / download</button>}
-                {!previewMode && canPublish && file.upload_state === 'complete' && file.publication_state !== 'published' && <button type="button" disabled={busy} onClick={() => void act('File published to the client.', async () => {
+                {!readOnlyPreview && canPublish && file.upload_state === 'complete' && file.publication_state !== 'published' && <button type="button" disabled={busy} onClick={() => void act('File published to the client.', async () => {
                   await adminRequest(businessPath(`/files/${encodeURIComponent(file.id)}`), 'PATCH', { publicationState: 'published' });
                 })} className="min-h-8 rounded-lg border border-[#BBD5BE] px-2.5 text-xs font-bold text-[#087746]">Publish</button>}
-                {!previewMode && canEdit && file.publication_state === 'published' && <button type="button" disabled={busy} onClick={() => void act('File moved to draft.', async () => {
+                {!readOnlyPreview && canEdit && file.publication_state === 'published' && <button type="button" disabled={busy} onClick={() => void act('File moved to draft.', async () => {
                   await adminRequest(businessPath(`/files/${encodeURIComponent(file.id)}`), 'PATCH', { publicationState: 'draft' });
                 })} className="min-h-8 rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#526456]">Move to draft</button>}
-                {!previewMode && canEdit && <button type="button" disabled={busy} onClick={() => void deleteFile(file)} className="min-h-8 rounded-lg border border-rose-200 px-2.5 text-xs font-semibold text-rose-800">Remove</button>}
+                {!readOnlyPreview && canEdit && <button type="button" disabled={busy} onClick={() => void deleteFile(file)} className="min-h-8 rounded-lg border border-rose-200 px-2.5 text-xs font-semibold text-rose-800">Remove</button>}
               </div></td>
             </tr>)}</tbody>
           </table>
@@ -1126,9 +1455,77 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
         {visibleFiles.length === 0 && <p className="mt-4 text-sm text-[#6D796F]">{previewMode ? 'No published files are visible to the client yet.' : 'No workspace files have been uploaded yet.'}</p>}
       </section>
 
-      <section className={`${cmsTab === 'enquiries' ? '' : 'hidden '}rounded-2xl border border-[#DCE5DC] bg-white p-5`}>
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div><h3 className="font-bold text-[#183322]">Enquiries</h3><p className="mt-1 text-xs text-[#6D796F]">Client app support requests and their existing reply history.</p></div>
+      <section className={`${cmsTab === 'enquiries' ? '' : 'hidden '}ng-cw-tab-panel`}>
+        {!previewMode && <>
+          <div className="ng-cw-section-banner mb-3 flex flex-wrap items-end justify-between gap-3 px-3 py-2.5">
+            <div>
+              <h3 className="font-bold text-[#183322]">Business enquiries</h3>
+              <p className="mt-1 text-xs text-[#6D796F]">Messages submitted by authorized client accounts. These remain separate from support conversations and public website leads.</p>
+            </div>
+            <span className="text-xs font-semibold text-[#6D796F]">{detail.enquiries.length} enquiries</span>
+          </div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5" aria-label="Enquiry status filters">
+              {(['all', 'new', 'in_progress', 'replied', 'closed'] as const).map((status) => (
+                <button key={status} type="button" aria-pressed={enquiryStatusFilter === status}
+                  onClick={() => setEnquiryStatusFilter(status)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${enquiryStatusFilter === status ? 'border-[#108951] bg-[#108951] text-white' : 'border-[#DCE5DC] bg-white text-[#526456]'}`}>
+                  {status === 'all' ? 'All' : status.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+            <input aria-label="Search business enquiries" value={enquirySearch}
+              onChange={(event) => setEnquirySearch(event.target.value)}
+              placeholder="Search by client, topic, or message"
+              className="min-h-10 min-w-56 flex-1 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm sm:max-w-xs" />
+          </div>
+          {visibleBusinessEnquiries.length > 0 && <div className="ng-cw-table-wrap">
+            <table className="ng-cw-table">
+              <thead><tr><th>Enquiry</th><th>Client / topic</th><th>Message</th><th>Submitted</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>{visibleBusinessEnquiries.map((enquiry) => {
+                const member = detail.memberships.find((item) => item.user_id === enquiry.client_user_id);
+                return <tr key={enquiry.id}>
+                  <td className="font-semibold">{text(enquiry.id).slice(0, 12)}</td>
+                  <td><strong className="block">{text(member?.user_email, 'Linked client')}</strong><span className="text-xs text-[#718074]">{text(enquiry.service_topic)}</span></td>
+                  <td><span className="ng-cw-cell-preview">{text(enquiry.message)}</span></td>
+                  <td>{dateLabel(enquiry.created_at)}</td>
+                  <td><span className="ng-cw-status-pill" data-tone={enquiry.status === 'closed' || enquiry.status === 'replied' ? 'green' : 'amber'}>{text(enquiry.status).replaceAll('_', ' ')}</span></td>
+                  <td><button type="button" aria-expanded={openEnquiryId === enquiry.id}
+                    onClick={() => setOpenEnquiryId((current) => current === enquiry.id ? '' : enquiry.id)}
+                    className="min-h-8 whitespace-nowrap rounded-lg border border-[#DCE5DC] px-2.5 text-xs font-semibold text-[#385640]">
+                    {openEnquiryId === enquiry.id ? 'Hide' : 'Review'}
+                  </button></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>}
+          {visibleBusinessEnquiries.length === 0 && <p className="rounded-xl border border-dashed border-[#DCE5DC] p-5 text-sm text-[#6D796F]">No business enquiries match this search.</p>}
+          {detail.enquiries.filter((enquiry) => enquiry.id === openEnquiryId).map((enquiry) => (
+            <article key={enquiry.id} className="mt-4 rounded-xl border border-[#E1E9E1] bg-[#FBFCFA] p-4">
+              <h4 className="font-bold text-[#243B2A]">{text(enquiry.service_topic)}</h4>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-[#405444]">{text(enquiry.message)}</p>
+              {text(enquiry.response_message) && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[#F0F6F0] p-3 text-sm text-[#405444]"><strong>Previous response:</strong> {text(enquiry.response_message)}</p>}
+              {!readOnlyPreview && canEdit && <div className="mt-3 grid gap-2">
+                <label className="grid gap-1 text-xs font-semibold text-[#526456]">Status
+                  <select value={enquiryStatusDrafts[enquiry.id] || text(enquiry.status, 'new')}
+                    onChange={(event) => setEnquiryStatusDrafts((current) => ({ ...current, [enquiry.id]: event.target.value }))}
+                    className="min-h-10 rounded-lg border border-[#DCE5DC] bg-white px-3 text-sm">
+                    <option value="new">New</option><option value="in_progress">In progress</option><option value="replied">Replied</option><option value="closed">Closed</option>
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-[#526456]">Client-visible response
+                  <textarea maxLength={4000} value={enquiryResponseDrafts[enquiry.id] ?? text(enquiry.response_message)}
+                    onChange={(event) => setEnquiryResponseDrafts((current) => ({ ...current, [enquiry.id]: event.target.value }))}
+                    className="min-h-20 rounded-xl border border-[#DCE5DC] bg-white p-3 text-sm" />
+                </label>
+                <button type="button" disabled={busy || samplePreview} onClick={() => void saveBusinessEnquiry(enquiry)}
+                  className="min-h-10 justify-self-start rounded-xl bg-[#087746] px-4 text-sm font-semibold text-white disabled:opacity-50">Save review</button>
+              </div>}
+            </article>
+          ))}
+        </>}
+        <div className="ng-cw-section-banner mb-3 flex flex-wrap items-end justify-between gap-3 px-3 py-2.5">
+          <div><h3 className="font-bold text-[#183322]">Client support requests</h3><p className="mt-1 text-xs text-[#6D796F]">Conversations from linked client accounts. Public website enquiries remain in Leads &amp; Inquiries.</p></div>
           <span className="text-xs font-semibold text-[#6D796F]">{detail.threads.length} requests</span>
         </div>
         {detail.threads.length > 0 && <div className="ng-cw-table-wrap">
@@ -1152,7 +1549,7 @@ export function AdminClientWorkspace({ canCreate, canEdit, canPublish, theme }: 
           <div className="mt-3 space-y-2">{repliesFor(thread.id).map((reply) => <div key={reply.id} className={`rounded-lg p-3 text-sm ${reply.is_internal ? 'border border-amber-200 bg-amber-50 text-amber-950' : 'bg-[#F5F8F3] text-[#405444]'}`}>
             <p className="whitespace-pre-wrap">{text(reply.message)}</p><p className="mt-1 text-[11px]">{reply.is_internal ? 'Internal note · staff only' : 'Client-visible reply'} · {dateLabel(reply.created_at)}</p>
           </div>)}</div>
-          {!previewMode && canEdit && <div className="mt-3 grid gap-2">
+          {!readOnlyPreview && canEdit && <div className="mt-3 grid gap-2">
             <textarea value={supportReply[thread.id] || ''} onChange={(event) => setSupportReply((current) => ({ ...current, [thread.id]: event.target.value }))} maxLength={4000} placeholder="Reply to the client or add an internal note" className="min-h-20 rounded-xl border border-[#DCE5DC] p-3" />
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={internalReply[thread.id] === true} onChange={(event) => setInternalReply((current) => ({ ...current, [thread.id]: event.target.checked }))} />Internal note (hidden from client)</label>
             <button type="button" disabled={busy || !supportReply[thread.id]?.trim()} onClick={() => void sendSupportReply(thread.id)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#087746] px-4 text-sm font-semibold text-white disabled:opacity-50"><Send size={15} />Send</button>

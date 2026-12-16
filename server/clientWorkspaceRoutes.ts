@@ -1,9 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import {
-  ClientWorkspaceOrderLinkError,
-  linkVerifiedClientOrdersToWorkspace,
-} from './clientWorkspaceOrderSync.ts';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedFileTypes = new Set([
@@ -46,6 +42,17 @@ function asRows(value: unknown): Record<string, unknown>[] | undefined {
   return Array.isArray(value) && value.every(isRecord) ? value : undefined;
 }
 
+class ClientWorkspaceDatabaseReadError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly resource?: string,
+  ) {
+    super('Client workspace data is unavailable.');
+    this.name = 'ClientWorkspaceDatabaseReadError';
+  }
+}
+
 function queryPath(table: string, fields: Record<string, string>, select: string): string {
   const query = new URLSearchParams({ select, ...fields });
   return `rest/v1/${table}?${query.toString()}`;
@@ -53,6 +60,25 @@ function queryPath(table: string, fields: Record<string, string>, select: string
 
 function restFilter(value: string): string {
   return `eq.${value}`;
+}
+
+function mapClientBusinessEnquiry(enquiry: Record<string, unknown>) {
+  return {
+    id: String(enquiry.id),
+    serviceTopic: String(enquiry.service_topic),
+    message: String(enquiry.message),
+    status: String(enquiry.status),
+    responseMessage: String(enquiry.response_message || ''),
+    createdAt: String(enquiry.created_at),
+    updatedAt: String(enquiry.updated_at),
+  };
+}
+
+function exactCount(response: globalThis.Response): number | undefined {
+  const total = /\/(\d+)$/.exec(response.headers.get('Content-Range') || '')?.[1];
+  if (!total) return undefined;
+  const count = Number(total);
+  return Number.isSafeInteger(count) && count >= 0 ? count : undefined;
 }
 
 function encodeStoragePath(path: string): string {
@@ -105,8 +131,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
   async function identity(
     req: Request,
     res: Response,
-    linkPaidOrders = false,
-    onPaidOrdersChecked?: (linkedCount: number) => void,
+    onPaidOrdersChecked?: (count: number) => void,
   ): Promise<string | undefined> {
     res.setHeader('Cache-Control', 'no-store');
     if (!deps.allowRequest(req, res)) return undefined;
@@ -138,7 +163,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
     const email = isRecord(user) && typeof user.email === 'string'
       ? user.email.trim().toLowerCase()
       : '';
-    if (linkPaidOrders && isRecord(user) && typeof user.email_confirmed_at === 'string' &&
+    if (onPaidOrdersChecked && isRecord(user) && typeof user.email_confirmed_at === 'string' &&
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       try {
         const eligibleOrdersResponse = await deps.databaseRequest(
@@ -147,46 +172,38 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
             customer_email: restFilter(email),
             payment_status: restFilter('paid'),
             provider_mode: restFilter('live'),
-            limit: '1',
           }).toString()}`,
+          { headers: { Prefer: 'count=exact', Range: '0-0' } },
         );
-        const eligiblePayload = await responseJson(eligibleOrdersResponse);
-        const eligibleOrders = asRows(eligiblePayload);
-        if (!eligibleOrdersResponse.ok || !eligibleOrders) {
-          const eligibleError = eligiblePayload;
-          const eligibleErrorCode = isRecord(eligibleError) && typeof eligibleError.code === 'string'
+        if (!eligibleOrdersResponse.ok) {
+          const eligibleError = await responseJson(eligibleOrdersResponse);
+          const errorCode = isRecord(eligibleError) && typeof eligibleError.code === 'string' &&
+            /^[A-Z0-9_]{1,32}$/.test(eligibleError.code)
             ? eligibleError.code
             : undefined;
-          const eligibleErrorMessage = isRecord(eligibleError) && typeof eligibleError.message === 'string'
-            ? eligibleError.message.slice(0, 240)
-            : undefined;
-          throw new ClientWorkspaceOrderLinkError(
-            eligibleOrdersResponse.status,
-            eligibleErrorCode,
-            eligibleErrorMessage,
-          );
+          throw new ClientWorkspaceDatabaseReadError(eligibleOrdersResponse.status, errorCode);
         }
-        if (eligibleOrders.length === 0) {
-          onPaidOrdersChecked?.(0);
-          return userId;
-        }
-        const linkedCount = await linkVerifiedClientOrdersToWorkspace(
-          { databaseRequest: deps.databaseRequest },
-          userId,
-          email,
-        );
-        onPaidOrdersChecked?.(linkedCount);
+        const count = exactCount(eligibleOrdersResponse);
+        if (count === undefined) throw new Error('The paid-order count response was invalid.');
+        onPaidOrdersChecked(count);
       } catch (error) {
-        console.error('[NearGrow Ads] Verified Client Workspace purchases could not be linked.', {
-          ...(error instanceof ClientWorkspaceOrderLinkError
-            ? {
-              upstreamStatus: error.upstreamStatus,
-              ...(error.databaseErrorCode ? { databaseErrorCode: error.databaseErrorCode } : {}),
-            ...(error.databaseErrorMessage ? { databaseErrorMessage: error.databaseErrorMessage } : {}),
-            }
-            : { errorName: error instanceof Error ? error.name : 'UnknownError' }),
+        const databaseError = error instanceof ClientWorkspaceDatabaseReadError
+          ? error
+          : undefined;
+        console.error('[NearGrow Ads] Eligible Client Workspace purchases could not be counted.', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          ...(databaseError ? {
+            databaseStatus: databaseError.status,
+            ...(databaseError.code ? { databaseCode: databaseError.code } : {}),
+          } : {}),
         });
-        sendFailure(res, 503, 'A server error prevented checking verified purchases. This is not a result saying no eligible paid purchase was found. Please retry or contact support.');
+        if (databaseError?.code === 'PGRST202' ||
+          databaseError?.code === 'PGRST205' ||
+          databaseError?.code === '42P01') {
+          sendFailure(res, 503, `Client Workspace database setup is incomplete (${databaseError.code}). Please contact support.`);
+          return undefined;
+        }
+        sendFailure(res, 503, 'A server error prevented checking eligible paid purchases. This is not a result saying no eligible paid purchase was found. Please retry or contact support.');
         return undefined;
       }
     }
@@ -195,9 +212,17 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
 
   async function rows(path: string): Promise<Record<string, unknown>[]> {
     const response = await deps.databaseRequest(path);
-    const value = await responseJson(response);
-    const result = asRows(value);
-    if (!response.ok || !result) throw new Error('Client workspace data is unavailable.');
+    const payload = await responseJson(response);
+    const result = asRows(payload);
+    if (!response.ok || !result) {
+      const code = isRecord(payload) && typeof payload.code === 'string' &&
+        /^[A-Z0-9_]{1,32}$/.test(payload.code) ? payload.code : undefined;
+      const message = isRecord(payload) && typeof payload.message === 'string' ? payload.message : '';
+      const resource = code === 'PGRST205'
+        ? message.match(/table ['"](?:public\.)?([a-z0-9_]+)['"] in the schema cache/i)?.[1]
+        : undefined;
+      throw new ClientWorkspaceDatabaseReadError(response.status, code, resource);
+    }
     return result;
   }
 
@@ -236,8 +261,8 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
 
   router.get('/businesses', async (req, res) => {
     let verifiedOrderCount: number | null = null;
-    const userId = await identity(req, res, true, (linkedCount) => {
-      verifiedOrderCount = linkedCount;
+    const userId = await identity(req, res, (count) => {
+      verifiedOrderCount = count;
     });
     if (!userId) return;
     try {
@@ -254,10 +279,18 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
       });
       res.json({ businesses, verifiedOrderCount });
     } catch (error) {
+      const databaseError = error instanceof ClientWorkspaceDatabaseReadError ? error : undefined;
       console.error('[NearGrow Ads] Client workspace business list failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
+        ...(databaseError ? {
+          databaseStatus: databaseError.status,
+          ...(databaseError.code ? { databaseCode: databaseError.code } : {}),
+          ...(databaseError.resource ? { databaseResource: databaseError.resource } : {}),
+        } : {}),
       });
-      sendFailure(res, 503, 'Your business access could not be loaded. Please try again.');
+      sendFailure(res, 503, databaseError?.code === 'PGRST205'
+        ? 'Client Workspace database setup is incomplete (PGRST205). Please contact support.'
+        : 'Your business access could not be loaded. Please try again.');
     }
   });
 
@@ -282,6 +315,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         items,
         versions,
         approvals,
+        enquiries,
         files,
         threads,
         replies,
@@ -294,6 +328,12 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         rows(queryPath('client_work_items', { business_id: businessFilter, publication_state: restFilter('published'), order: 'updated_at.desc', limit: '500' }, 'id,project_id,service_slug,service_name,kind,title,description,status,current_version,platform,scheduled_at,due_at,published_url,responsible_team_member,created_by,created_at,updated_at')),
         rows(queryPath('client_work_item_versions', { business_id: businessFilter, order: 'created_at.desc', limit: '1000' }, 'id,work_item_id,version_number,title,description,caption,scheduled_at,file_id,external_url,created_at')),
         rows(queryPath('client_approval_requests', { business_id: businessFilter, order: 'requested_at.desc', limit: '500' }, 'id,work_item_id,version_number,status,requested_at,decided_at')),
+        rows(queryPath('client_business_enquiries', {
+          business_id: businessFilter,
+          client_user_id: restFilter(userId),
+          order: 'created_at.desc',
+          limit: '100',
+        }, 'id,service_topic,message,status,response_message,created_at,updated_at')),
         rows(queryPath('client_files', { business_id: businessFilter, upload_state: restFilter('complete'), 'or': `(publication_state.eq.published,uploaded_by.eq.${userId})`, order: 'uploaded_at.desc', limit: '500' }, 'id,storage_path,name,category,publication_state,uploaded_by,uploaded_at,content_type,size_bytes')),
         rows(queryPath('client_support_threads', { business_id: businessFilter, order: 'updated_at.desc', limit: '200' }, 'id,title,status,created_at,updated_at')),
         rows(queryPath('client_support_replies', { business_id: businessFilter, is_internal: restFilter('false'), order: 'created_at.asc', limit: '1000' }, 'id,thread_id,author_user_id,message,created_at')),
@@ -461,6 +501,7 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
         })),
         items: workspaceItems,
         files: workspaceFiles,
+        enquiries: enquiries.map(mapClientBusinessEnquiry),
         requests: workspaceRequests,
         notifications: notifications.map((notification) => ({
           id: String(notification.id),
@@ -480,8 +521,107 @@ export function createClientWorkspaceRouter(deps: ClientWorkspaceRouteDependenci
     } catch (error) {
       console.error('[NearGrow Ads] Client workspace data request failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
+        ...(error instanceof ClientWorkspaceDatabaseReadError
+          ? {
+            databaseStatus: error.status,
+            ...(error.code ? { databaseCode: error.code } : {}),
+            ...(error.resource ? { databaseResource: error.resource } : {}),
+          }
+          : {}),
       });
-      sendFailure(res, 503, 'Your business workspace is temporarily unavailable. Please retry.');
+      sendFailure(res, 503, error instanceof ClientWorkspaceDatabaseReadError && error.code === 'PGRST205'
+        ? 'Client Workspace database setup is incomplete (PGRST205). Please contact support.'
+        : 'Your business workspace is temporarily unavailable. Please retry.');
+    }
+  });
+
+  router.get('/:businessId/enquiries', async (req, res) => {
+    const userId = await identity(req, res);
+    if (!userId) return;
+    const businessId = parseUuid(req.params.businessId);
+    if (!businessId) {
+      sendFailure(res, 400, 'The business selection is invalid.');
+      return;
+    }
+    try {
+      if (!await memberBusiness(userId, businessId)) {
+        sendFailure(res, 403, 'You do not have access to this business.');
+        return;
+      }
+      const enquiries = await rows(queryPath('client_business_enquiries', {
+        business_id: restFilter(businessId),
+        client_user_id: restFilter(userId),
+        order: 'created_at.desc',
+        limit: '100',
+      }, 'id,service_topic,message,status,response_message,created_at,updated_at'));
+      res.json({ enquiries: enquiries.map(mapClientBusinessEnquiry) });
+    } catch (error) {
+      console.error('[NearGrow Ads] Client business enquiry history failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        ...(error instanceof ClientWorkspaceDatabaseReadError
+          ? {
+            databaseStatus: error.status,
+            ...(error.code ? { databaseCode: error.code } : {}),
+            ...(error.resource ? { databaseResource: error.resource } : {}),
+          }
+          : {}),
+      });
+      sendFailure(res, 503, error instanceof ClientWorkspaceDatabaseReadError && error.code === 'PGRST205'
+        ? 'Client Workspace database setup is incomplete (PGRST205). Please contact support.'
+        : 'Your business enquiry history could not be loaded. Please retry.');
+    }
+  });
+
+  router.post('/:businessId/enquiries', async (req, res) => {
+    const userId = await identity(req, res);
+    if (!userId) return;
+    const businessId = parseUuid(req.params.businessId);
+    const body = readBody(req);
+    const idempotencyKey = parseUuid(body?.idempotencyKey);
+    const serviceTopic = typeof body?.serviceTopic === 'string' ? body.serviceTopic.trim() : '';
+    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    if (!businessId || !idempotencyKey || serviceTopic.length < 1 || serviceTopic.length > 120 ||
+      message.length < 1 || message.length > 4000) {
+      sendFailure(res, 400, 'Add a service topic and message to your enquiry.');
+      return;
+    }
+    try {
+      const response = await deps.databaseRequest('rest/v1/rpc/client_workspace_create_business_enquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_user_id: userId,
+          p_business_id: businessId,
+          p_idempotency_key: idempotencyKey,
+          p_service_topic: serviceTopic,
+          p_message: message,
+        }),
+      });
+      const result = await responseJson(response);
+      if (!response.ok) {
+        if (isRecord(result) && ['PGRST202', 'PGRST205', '42P01'].includes(String(result.code))) {
+          sendFailure(res, 503, `Client Workspace database setup is incomplete (${String(result.code)}). Please contact support.`);
+          return;
+        }
+        const status = errorStatus(result);
+        sendFailure(res, status, status === 403
+          ? 'You do not have access to this business.'
+          : 'The business enquiry could not be saved.');
+        return;
+      }
+      if (!isRecord(result) || typeof result.enquiryId !== 'string' || !parseUuid(result.enquiryId)) {
+        sendFailure(res, 502, 'The enquiry service returned an invalid response.');
+        return;
+      }
+      res.status(result.alreadyRecorded === true ? 200 : 201).json({
+        enquiryId: result.enquiryId,
+        alreadyRecorded: result.alreadyRecorded === true,
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Client business enquiry failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      sendFailure(res, 503, 'The business enquiry could not be saved. Please retry.');
     }
   });
 

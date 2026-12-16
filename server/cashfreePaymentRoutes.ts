@@ -31,6 +31,7 @@ export interface CashfreeHttpRequest {
   rawBody?: Buffer;
   ip?: string;
   socket?: { remoteAddress?: string };
+  verifiedClientWorkspaceBusinessId?: string;
   header(name: string): string | undefined;
 }
 
@@ -251,6 +252,9 @@ export function createCashfreeOrderHandler(deps: CashfreeOrderDependencies): Cas
         onboardingNotes: input.onboardingNotes,
         location: input.location,
         cart: input.packages,
+        ...(req.verifiedClientWorkspaceBusinessId
+          ? { clientWorkspaceBusinessId: req.verifiedClientWorkspaceBusinessId }
+          : {}),
       })).digest('hex');
       const clientIdempotencyHash = createHash('sha256')
         .update(mode === 'production' ? 'cashfree-production\0' : '')
@@ -361,6 +365,27 @@ export function createCashfreeOrderHandler(deps: CashfreeOrderDependencies): Cas
         claimToken: claim.claim_token,
         createAttemptCount: Number(claim.create_attempt_count || 0),
       };
+      if (req.verifiedClientWorkspaceBusinessId) {
+        const targetResponse = await deps.databaseRequest(
+          `rest/v1/service_orders?id=eq.${encodeURIComponent(intent.serviceOrderId)}&select=id`,
+          {
+            method: 'PATCH',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify({
+              client_workspace_target_business_id: req.verifiedClientWorkspaceBusinessId,
+            }),
+          },
+        );
+        if (!targetResponse.ok) {
+          throw new Error('The selected client business could not be saved to the checkout order.');
+        }
+        const targetRows: unknown = await targetResponse.json();
+        if (!Array.isArray(targetRows) || targetRows.length !== 1 ||
+          !targetRows[0] || typeof targetRows[0] !== 'object' ||
+          (targetRows[0] as Record<string, unknown>).id !== intent.serviceOrderId) {
+          throw new Error('The selected client business could not be saved to the checkout order.');
+        }
+      }
       if (preparedOrder?.persistDetails) {
         await preparedOrder.persistDetails(intent.serviceOrderId);
       } else if (input.location) {

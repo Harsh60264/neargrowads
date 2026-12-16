@@ -41,6 +41,13 @@ function rows(value: unknown): Record<string, unknown>[] | undefined {
   return Array.isArray(value) && value.every(isRecord) ? value : undefined;
 }
 
+class ClientWorkspaceDatabaseReadError extends Error {
+  constructor(readonly status: number, readonly code?: string, readonly resource?: string) {
+    super('Client workspace data could not be loaded.');
+    this.name = 'ClientWorkspaceDatabaseReadError';
+  }
+}
+
 function parseUuid(value: unknown): string | undefined {
   return typeof value === 'string' && uuidPattern.test(value) ? value : undefined;
 }
@@ -106,8 +113,19 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
 
   async function readRows(path: string): Promise<Record<string, unknown>[]> {
     const response = await deps.databaseRequest(path);
-    const result = rows(await responseJson(response));
-    if (!response.ok || !result) throw new Error('Client workspace data could not be loaded.');
+    const payload = await responseJson(response);
+    const result = rows(payload);
+    if (!response.ok || !result) {
+      const code = isRecord(payload) && typeof payload.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(payload.code)
+        ? payload.code
+        : undefined;
+      const message = isRecord(payload) && typeof payload.message === 'string' ? payload.message : '';
+      const missingResource = code === 'PGRST205'
+        ? message.match(/(?:table|relation) ['"](?:public\.)?([a-z0-9_]+)['"] in the schema cache/i)?.[1]
+          || path.match(/\/rest\/v1\/([a-z0-9_]+)/i)?.[1]
+        : undefined;
+      throw new ClientWorkspaceDatabaseReadError(response.status, code, missingResource);
+    }
     return result;
   }
 
@@ -206,10 +224,18 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
       });
 
     } catch (error) {
+      const databaseError = error instanceof ClientWorkspaceDatabaseReadError ? error : undefined;
       console.error('[NearGrow Ads] Admin client workspace list failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
+        databaseStatus: databaseError?.status,
+        databaseCode: databaseError?.code,
+        databaseResource: databaseError?.resource,
       });
-      jsonFailure(res, 503, 'Client businesses could not be loaded. Please retry.');
+      let message = 'Client businesses could not be loaded. Please retry.';
+      if (databaseError?.code === 'PGRST205' && databaseError.resource) {
+        message = `Client Workspace data is unavailable: public.${databaseError.resource} is missing from the database schema cache (PGRST205).`;
+      }
+      jsonFailure(res, 503, message);
     }
   });
 
@@ -420,6 +446,7 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         approvals,
         decisions,
         files,
+        enquiries,
         threads,
         replies,
       ] = await Promise.all([
@@ -432,6 +459,7 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         readRows(queryPath('client_approval_requests', { business_id: businessFilter, order: 'requested_at.desc' }, 'id,work_item_id,version_id,version_number,status,requested_by,requested_at,decided_by,decided_at')),
         readRows(queryPath('client_approval_decisions', { business_id: businessFilter, order: 'decided_at.desc' }, 'id,approval_request_id,reviewer_user_id,decision,feedback,decided_at')),
         readRows(queryPath('client_files', { business_id: businessFilter, order: 'uploaded_at.desc' }, 'id,storage_path,name,category,content_type,size_bytes,publication_state,upload_state,uploaded_by,published_by,uploaded_at,published_at')),
+        readRows(queryPath('client_business_enquiries', { business_id: businessFilter, order: 'created_at.desc', limit: '200' }, 'id,client_user_id,service_topic,message,status,response_message,responded_by,responded_at,created_at,updated_at')),
         readRows(queryPath('client_support_threads', { business_id: businessFilter, order: 'updated_at.desc' }, 'id,title,status,created_by,created_at,updated_at')),
         readRows(queryPath('client_support_replies', { business_id: businessFilter, order: 'created_at.asc' }, 'id,thread_id,author_user_id,message,is_internal,idempotency_key,created_at')),
       ]);
@@ -445,6 +473,7 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
         approvals,
         decisions,
         files,
+        enquiries,
         threads,
         replies,
       });
@@ -1268,6 +1297,55 @@ export function createClientWorkspaceAdminRouter(deps: ClientWorkspaceAdminRoute
     } catch (error) {
       console.error('[NearGrow Ads] Admin file publication update failed.', { errorName: error instanceof Error ? error.name : 'UnknownError' });
       jsonFailure(res, 503, 'The file publication state could not be updated.');
+    }
+  });
+
+  router.patch('/businesses/:businessId/enquiries/:enquiryId', async (req, res) => {
+    const businessId = parseUuid(req.params.businessId);
+    const enquiryId = parseUuid(req.params.enquiryId);
+    const body = bodyRecord(req);
+    const status = body?.status;
+    const responseMessage = safeText(body?.responseMessage, 4000);
+    if (!businessId || !enquiryId ||
+      !['new', 'in_progress', 'replied', 'closed'].includes(String(status)) ||
+      responseMessage === undefined ||
+      (status === 'replied' && !responseMessage)) {
+      jsonFailure(res, 400, 'Choose a valid enquiry status and response.');
+      return;
+    }
+    const actor = await requireBusiness(req, res, 'edit', businessId);
+    if (!actor) return;
+    try {
+      const response = await deps.databaseRequest(`rest/v1/client_business_enquiries?${new URLSearchParams({
+        id: filter(enquiryId),
+        business_id: filter(businessId),
+      }).toString()}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({
+          status,
+          response_message: responseMessage,
+          responded_by: responseMessage ? actor.id : null,
+          responded_at: responseMessage ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+      const saved = rows(await responseJson(response));
+      if (!response.ok || !saved?.[0]) {
+        jsonFailure(res, response.ok ? 404 : 503, 'The business enquiry could not be updated.');
+        return;
+      }
+      if (!await audit(actor, 'client_workspace.enquiry.updated', enquiryId, {
+        businessId,
+        status,
+        hasResponse: Boolean(responseMessage),
+      }, res)) return;
+      res.json({ enquiry: saved[0] });
+    } catch (error) {
+      console.error('[NearGrow Ads] Admin business enquiry update failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      jsonFailure(res, 503, 'The business enquiry could not be updated. Please retry.');
     }
   });
 

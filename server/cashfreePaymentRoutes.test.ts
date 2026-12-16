@@ -325,6 +325,38 @@ test('Create Order uses published discounted prices, validates INR paise, and pe
   assert.equal(result.headers.get('cache-control'), 'no-store');
 });
 
+test('verified workspace business target is persisted before provider creation and participates in idempotency', async () => {
+  const targets = [
+    '00000000-0000-4000-8000-000000000010',
+    '00000000-0000-4000-8000-000000000011',
+  ];
+  const requestFingerprints: string[] = [];
+
+  for (const target of targets) {
+    const { handler, databaseCalls } = makeOrderHandler();
+    const req = request(validOrderBody);
+    req.verifiedClientWorkspaceBusinessId = target;
+    const result = await invoke(handler, req);
+    const claim = databaseCalls.find((call) => call.path.includes('claim_cashfree_checkout_intent') &&
+      JSON.parse(String(call.init?.body)).p_create_if_missing === true);
+    const patch = databaseCalls.find((call) => call.init?.method === 'PATCH' &&
+      call.path.includes('/service_orders?'));
+
+    assert.equal(result.statusCode, 201);
+    assert.ok(claim);
+    assert.ok(patch);
+    requestFingerprints.push(JSON.parse(String(claim?.init?.body)).p_request_fingerprint);
+    assert.deepEqual(JSON.parse(String(patch?.init?.body)), {
+      client_workspace_target_business_id: target,
+    });
+    assert.match(patch?.path || '', /id=eq\.database-order-id/);
+    assert.ok(databaseCalls.findIndex((call) => call === patch) <
+      databaseCalls.findIndex((call) => call.path.endsWith('/prepare_cashfree_checkout_create')));
+  }
+
+  assert.notEqual(requestFingerprints[0], requestFingerprints[1]);
+});
+
 test('fixed WildCard checkout persists the server-priced 2,100-card package and uses its return URL', async () => {
   const purchase = prepareLocalDropBusinessPurchase(validLocalDropOrderBody);
   assert.ok(purchase);
@@ -1359,6 +1391,52 @@ test('webhook invokes purchase confirmation only after the database confirms a c
     providerMode: 'live',
     lineItems: [{ packageCode: 'WILDCARD-BUSINESS-2100', quantity: 2100, lineSubtotalInr: 10000 }],
   });
+});
+
+test('pending, failed, and cancelled Cashfree attempts never invoke Client Workspace linking', async (t) => {
+  for (const paymentStatus of ['PENDING', 'FAILED', 'CANCELLED'] as const) {
+    await t.test(paymentStatus, async () => {
+      const workspaceLinks: unknown[] = [];
+      const order = {
+        id: 'database-order-id',
+        provider_order_id: providerOrderId,
+        cashfree_order_id: cashfreeOrderId,
+        total_amount_paise: 15050,
+        currency: 'INR',
+        provider_mode: 'live',
+        line_items: [{ packageCode: 'LOCAL-SEO', title: 'Local SEO', quantity: 1 }],
+      };
+      const fixture = createWebhookFixture({
+        payment: {
+          cf_payment_id: '987654321',
+          order_id: providerOrderId,
+          order_amount: 150.5,
+          order_currency: 'INR',
+          payment_amount: 150.5,
+          payment_currency: 'INR',
+          payment_status: paymentStatus,
+          is_captured: false,
+        },
+        order,
+        config: {
+          mode: 'production',
+          apiBaseUrl: 'https://api.cashfree.com/pg',
+          clientId: 'production-client-id',
+          clientSecret: webhookSecret,
+        },
+        mode: 'production',
+        databaseRequest: async (path) => path.startsWith('rest/v1/service_orders?')
+          ? jsonResponse([order])
+          : jsonResponse('recorded'),
+        onPaymentVerified: async (verifiedOrder) => { workspaceLinks.push(verifiedOrder); },
+      });
+
+      const result = await invoke(fixture.handler, signedWebhook(webhookPayload()));
+
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(workspaceLinks, []);
+    });
+  }
 });
 
 test('webhook mismatched stored order details are never confirmed', async (t) => {

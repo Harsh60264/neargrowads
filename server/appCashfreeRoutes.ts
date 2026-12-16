@@ -26,6 +26,11 @@ function normalizeEmail(value: unknown): string | undefined {
     : undefined;
 }
 
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function readBearerToken(req: CashfreeHttpRequest): string | undefined {
   const match = /^Bearer\s+([^\s]+)$/i.exec(req.header('Authorization') || '');
   return match?.[1];
@@ -43,7 +48,7 @@ async function readCustomerIdentity(
   deps: AppCustomerRouteDependencies,
   req: CashfreeHttpRequest,
   res: CashfreeHttpResponse,
-): Promise<{ email: string; emailConfirmed: boolean } | undefined> {
+): Promise<{ userId: string; email: string; emailConfirmed: boolean } | undefined> {
   const accessToken = readBearerToken(req);
   if (!accessToken) {
     res.status(401).json({ message: 'Sign in to continue.' });
@@ -53,7 +58,8 @@ async function readCustomerIdentity(
   const response = await deps.authRequest('user', accessToken);
   const user = await responseJson(response);
   const email = isRecord(user) ? normalizeEmail(user.email) : undefined;
-  if (!response.ok || !email) {
+  const userId = isRecord(user) && isUuid(user.id) ? user.id : undefined;
+  if (!response.ok || !email || !userId) {
     const unauthorized = response.status === 401;
     res.status(unauthorized ? 401 : 503).json({
       message: unauthorized ? 'Your session expired. Sign in again.' : 'The account service is temporarily unavailable.',
@@ -61,9 +67,53 @@ async function readCustomerIdentity(
     return undefined;
   }
   return {
+    userId,
     email,
-    emailConfirmed: isRecord(user) && typeof user.email_confirmed_at === 'string',
+    emailConfirmed: isRecord(user) && typeof user.email_confirmed_at === 'string' &&
+      user.email_confirmed_at.trim().length > 0,
   };
+}
+
+interface ActiveClientBusiness {
+  id: string;
+  name: string;
+}
+
+async function readActiveClientBusinesses(
+  deps: AppCustomerRouteDependencies,
+  userId: string,
+): Promise<ActiveClientBusiness[]> {
+  const query = new URLSearchParams({
+    select: 'business_id,business:client_businesses!client_business_memberships_business_id_fkey(id,name,status)',
+    user_id: `eq.${userId}`,
+    status: 'eq.active',
+    'business.status': 'eq.active',
+    order: 'created_at.asc',
+  });
+  const response = await deps.databaseRequest(`rest/v1/client_business_memberships?${query}`);
+  const records = await responseJson(response);
+  if (!response.ok || !Array.isArray(records)) {
+    throw new Error('Active client business membership lookup failed.');
+  }
+
+  const businesses = new Map<string, ActiveClientBusiness>();
+  for (const record of records) {
+    if (!isRecord(record)) throw new Error('Invalid client business membership response.');
+    if (record.business === null) continue;
+    if (!isRecord(record.business) || !isUuid(record.business.id) ||
+      record.business.id !== record.business_id ||
+      typeof record.business.name !== 'string' ||
+      !record.business.name.trim() ||
+      record.business.name.trim().length > 160 ||
+      record.business.status !== 'active') {
+      throw new Error('Invalid active client business response.');
+    }
+    businesses.set(record.business.id, {
+      id: record.business.id,
+      name: record.business.name.trim(),
+    });
+  }
+  return [...businesses.values()];
 }
 
 export function createAppCashfreeOrderHandler(
@@ -74,7 +124,7 @@ export function createAppCashfreeOrderHandler(
     res.setHeader('Cache-Control', 'no-store');
     if (!deps.allowRequest(req, 'cashfree-order', res)) return;
 
-    let identity: { email: string; emailConfirmed: boolean } | undefined;
+    let identity: { userId: string; email: string; emailConfirmed: boolean } | undefined;
     try {
       identity = await readCustomerIdentity(deps, req, res);
     } catch (error) {
@@ -85,6 +135,10 @@ export function createAppCashfreeOrderHandler(
       return;
     }
     if (!identity) return;
+    if (!identity.emailConfirmed) {
+      res.status(403).json({ message: 'Verify your email address before checkout.' });
+      return;
+    }
 
     const body = isRecord(req.body) ? req.body : {};
     if (body.customerEmail !== undefined &&
@@ -92,7 +146,71 @@ export function createAppCashfreeOrderHandler(
       res.status(403).json({ message: 'Use the email address on your signed-in account for checkout.' });
       return;
     }
-    req.body = { ...body, customerEmail: identity.email };
+    const requestedBusinessId = body.clientWorkspaceBusinessId === undefined ||
+      body.clientWorkspaceBusinessId === null ||
+      body.clientWorkspaceBusinessId === ''
+      ? undefined
+      : typeof body.clientWorkspaceBusinessId === 'string'
+        ? body.clientWorkspaceBusinessId.trim().toLowerCase()
+        : null;
+    if (requestedBusinessId === null ||
+      (requestedBusinessId !== undefined && !isUuid(requestedBusinessId))) {
+      res.status(400).json({ message: 'Choose a valid business for this checkout.' });
+      return;
+    }
+
+    let businesses: ActiveClientBusiness[];
+    try {
+      businesses = await readActiveClientBusinesses(deps, identity.userId);
+    } catch (error) {
+      console.error('[NearGrow Ads] App checkout business lookup failed.', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Your business access could not be checked. Retry before checkout.' });
+      return;
+    }
+
+    let selectedBusiness: ActiveClientBusiness | undefined;
+    if (businesses.length === 0) {
+      if (requestedBusinessId) {
+        res.status(403).json({ message: 'You do not have access to the selected business.' });
+        return;
+      }
+      const businessName = typeof body.customerBusinessName === 'string'
+        ? body.customerBusinessName.trim()
+        : '';
+      if (businessName.length < 2 || businessName.length > 160) {
+        res.status(400).json({ message: 'Enter your business name to continue.' });
+        return;
+      }
+      body.customerBusinessName = businessName;
+    } else if (businesses.length === 1) {
+      selectedBusiness = businesses[0];
+      if (requestedBusinessId && requestedBusinessId !== selectedBusiness.id) {
+        res.status(403).json({ message: 'You do not have access to the selected business.' });
+        return;
+      }
+    } else {
+      if (!requestedBusinessId) {
+        res.status(409).json({ message: 'Select one of your businesses before checkout.' });
+        return;
+      }
+      selectedBusiness = businesses.find((business) => business.id === requestedBusinessId);
+      if (!selectedBusiness) {
+        res.status(403).json({ message: 'You do not have access to the selected business.' });
+        return;
+      }
+    }
+
+    const orderBody = { ...body };
+    delete orderBody.clientWorkspaceBusinessId;
+    if (selectedBusiness) {
+      req.verifiedClientWorkspaceBusinessId = selectedBusiness.id;
+      orderBody.customerBusinessName = selectedBusiness.name;
+    } else {
+      req.verifiedClientWorkspaceBusinessId = undefined;
+    }
+    req.body = { ...orderBody, customerEmail: identity.email };
     await createOrder(req, res);
   };
 }

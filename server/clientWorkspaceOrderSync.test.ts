@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
-  linkVerifiedClientOrdersToWorkspace,
-  syncVerifiedServiceOrderToClientWorkspace,
-} from './clientWorkspaceOrderSync.ts';
+import { syncVerifiedServiceOrderToClientWorkspace } from './clientWorkspaceOrderSync.ts';
 
 const serviceOrderId = '00000000-0000-4000-8000-000000000001';
 const businessId = '00000000-0000-4000-8000-000000000002';
-const userId = '00000000-0000-4000-8000-000000000003';
 
 test('links only through the verified service-order RPC and validates its business result', async () => {
   let request: { path: string; init?: RequestInit } | undefined;
@@ -32,23 +28,6 @@ test('rejects a paid-order sync response that did not create or link a business'
   await assert.rejects(() => syncVerifiedServiceOrderToClientWorkspace({
     databaseRequest: async () => Response.json(null),
   }, serviceOrderId), /could not be linked to Client Workspace/);
-});
-
-test('links an authenticated customer by verified user ID and email', async () => {
-  let request: { path: string; init?: RequestInit } | undefined;
-  const linkedCount = await linkVerifiedClientOrdersToWorkspace({
-    databaseRequest: async (path, init) => {
-      request = { path, init };
-      return Response.json(2);
-    },
-  }, userId, 'buyer@example.com');
-
-  assert.equal(linkedCount, 2);
-  assert.equal(request?.path, 'rest/v1/rpc/link_verified_client_workspace_orders');
-  assert.deepEqual(JSON.parse(String(request?.init?.body)), {
-    p_user_id: userId,
-    p_email: 'buyer@example.com',
-  });
 });
 
 test('migration links only verified live purchases and keeps linkage server-only', () => {
@@ -130,3 +109,33 @@ test('later schema migration keeps the verified RPC variables unambiguous', () =
     );
   }
 });
+
+const checkoutTargetMigration = new URL(
+  '../supabase/migrations/20261223120000_bind_paid_workspace_order_to_selected_business.sql',
+  import.meta.url,
+);
+
+test(
+  'checkout target migration stores a selected business and links only after a live paid verification',
+  {
+    skip: !existsSync(checkoutTargetMigration)
+      ? 'pending SQL migration is excluded from the source-only release'
+      : false,
+  },
+  () => {
+    const migration = readFileSync(checkoutTargetMigration, 'utf8');
+    assert.match(migration, /ADD COLUMN IF NOT EXISTS client_workspace_target_business_id uuid/i);
+    assert.match(migration, /REFERENCES public\.client_businesses\(id\) ON DELETE RESTRICT/i);
+    assert.match(migration, /order_row\.payment_status <> 'paid' OR order_row\.provider_mode <> 'live'/i);
+    assert.match(migration, /order_row\.client_workspace_target_business_id/i);
+    assert.match(migration, /membership\.status = 'active'/i);
+    assert.match(migration, /business\.status = 'active'/i);
+    assert.match(migration, /user_row\.email_confirmed_at IS NOT NULL/i);
+    assert.match(migration, /p_user_id IS NULL OR user_row\.id = p_user_id/i);
+    assert.match(migration, /ON CONFLICT \(business_id, service_slug\)/i);
+    assert.match(migration, /ON CONFLICT \(service_order_id\) DO NOTHING/i);
+    assert.match(migration, /ON CONFLICT \(business_id, user_id\) DO NOTHING/i);
+    assert.match(migration, /REVOKE ALL ON FUNCTION public\.link_verified_service_order_to_client_workspace\(uuid, uuid\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
+    assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.link_verified_service_order_to_client_workspace\(uuid, uuid\)[\s\S]*TO service_role/i);
+  },
+);
