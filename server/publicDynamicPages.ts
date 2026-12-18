@@ -22,6 +22,7 @@ export const PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS = [
   '/privacy-policy',
   '/terms-and-conditions',
   '/thank-you',
+  '/houseofstrangers',
   '/admin',
   '/admin/*',
   '/partners/localdrop',

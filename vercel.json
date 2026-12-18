@@ -304,6 +304,10 @@
     {
       "source": "/thank-you",
       "destination": "/api/handler?__vercel_original_api_path=/thank-you"
+    },
+    {
+      "source": "/houseofstrangers",
+      "destination": "/api/handler?__vercel_original_api_path=/houseofstrangers"
     }
   ]
 }

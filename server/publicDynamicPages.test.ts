@@ -202,7 +202,7 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
   assert.equal(routes.get('/')?.destination, '/api/handler?__vercel_original_api_path=/');
   for (const pathname of [
     '/services', '/catalogue', '/blog', '/admin', '/work', '/about', '/contact',
-    '/get-started', '/privacy-policy', '/terms-and-conditions', '/thank-you',
+    '/get-started', '/privacy-policy', '/terms-and-conditions', '/thank-you', '/houseofstrangers',
   ]) {
     assert.equal(routes.get(pathname)?.destination,
       `/api/handler?__vercel_original_api_path=${pathname}`);
@@ -254,6 +254,7 @@ test('matches only routes inside the public dynamic page families', () => {
     '/privacy-policy',
     '/terms-and-conditions',
     '/thank-you',
+    '/houseofstrangers',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',
@@ -306,6 +307,7 @@ test('routes all public dynamic families through a status-aware page handler', a
     '/privacy-policy',
     '/terms-and-conditions',
     '/thank-you',
+    '/houseofstrangers',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',
@@ -336,6 +338,7 @@ test('routes all public dynamic families through a status-aware page handler', a
     '/privacy-policy',
     '/terms-and-conditions',
     '/thank-you',
+    '/houseofstrangers',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',
