@@ -6645,6 +6645,15 @@ async function resolvePublicPageMetadata(
   if (normalized === '/thank-you') {
     return { found: true, title: 'Thank You | NearGrow Ads', description: 'Thank you for contacting NearGrow Ads.', image: '', noindex: shouldNoindexPublicPath(normalized) };
   }
+  if (normalized === '/houseofstrangers') {
+    return {
+      found: true,
+      title: 'House of Strangers | The Last House Party | NearGrow Ads',
+      description: 'Come as strangers. Leave as friends.',
+      image: '/houseofstrangers/assets/poster.webp',
+      noindex: false,
+    };
+  }
   const staticSeoPages = {
     '/': 'home',
     '/services': 'services',
