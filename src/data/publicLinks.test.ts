@@ -15,6 +15,15 @@ test('allows public Wildcard Service and Partner Login destinations without allo
   assert.equal(isSafePublicDestination('/partners/register'), false);
 });
 
+test('allows and routes the public House of Strangers destination', () => {
+  assert.equal(isSafePublicDestination('/houseofstrangers'), true);
+
+  const destinations: string[] = [];
+  followPublicDestination('/houseofstrangers', (path) => destinations.push(path));
+
+  assert.deepEqual(destinations, ['/houseofstrangers']);
+});
+
 test('routes allowed partner destinations through the client navigation callback', () => {
   const destinations: string[] = [];
   const onNavigate = (path: string) => destinations.push(path);
