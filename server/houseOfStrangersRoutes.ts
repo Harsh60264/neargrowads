@@ -21,9 +21,13 @@ export interface HouseOfStrangersPassInventory {
   passId: HouseOfStrangersPassId;
   pricePaise: number;
   capacity: number | null;
+  unlimitedInventory: boolean;
   reservedPasses: number;
   remainingPasses: number | null;
   salesOpen: boolean;
+  paidBookingCount: number;
+  paidGuestCount: number;
+  paidRevenuePaise: number;
 }
 
 export interface HouseOfStrangersPurchase {
@@ -125,9 +129,10 @@ function isAvailable(
   return Boolean(pass && cataloguePass &&
     pass.pricePaise === cataloguePass.pricePaise &&
     pass.salesOpen &&
-    pass.capacity !== null &&
-    pass.remainingPasses !== null &&
-    pass.remainingPasses >= quantity);
+    (pass.unlimitedInventory ||
+      (pass.capacity !== null &&
+        pass.remainingPasses !== null &&
+        pass.remainingPasses >= quantity)));
 }
 
 export function createHouseOfStrangersAvailabilityHandler(
@@ -148,6 +153,7 @@ export function createHouseOfStrangersAvailabilityHandler(
         return {
           passId: pass.id,
           pricePaise: pass.pricePaise,
+          unlimitedInventory: configured ? row?.unlimitedInventory === true : false,
           remainingPasses: configured ? row?.remainingPasses ?? null : null,
           available: paymentAvailable && isAvailable(row, pass.id, 1),
         };
@@ -307,19 +313,34 @@ export async function readHouseOfStrangersPassInventory(
       !HOUSE_OF_STRANGERS_PASSES.some((pass) => pass.id === entry.pass_id) ||
       typeof entry.price_paise !== 'number' || !Number.isSafeInteger(entry.price_paise) ||
       (entry.capacity !== null && (!Number.isSafeInteger(entry.capacity) || Number(entry.capacity) < 0)) ||
+      typeof entry.unlimited_inventory !== 'boolean' ||
+      (entry.unlimited_inventory && entry.capacity !== null) ||
       !Number.isSafeInteger(entry.reserved_passes) || Number(entry.reserved_passes) < 0 ||
       (entry.remaining_passes !== null &&
-        (!Number.isSafeInteger(entry.remaining_passes) || Number(entry.remaining_passes) < 0)) ||
-      typeof entry.sales_open !== 'boolean') {
+        (!Number.isSafeInteger(entry.remaining_passes) || Number(entry.remaining_passes) < 0 ||
+          (entry.capacity !== null && Number(entry.remaining_passes) > Number(entry.capacity)))) ||
+      (entry.capacity === null && entry.remaining_passes !== null) ||
+      (entry.capacity !== null && entry.remaining_passes === null) ||
+      typeof entry.sales_open !== 'boolean' ||
+      typeof entry.paid_booking_count !== 'number' || !Number.isSafeInteger(entry.paid_booking_count) ||
+      entry.paid_booking_count < 0 ||
+      typeof entry.paid_guest_count !== 'number' || !Number.isSafeInteger(entry.paid_guest_count) ||
+      entry.paid_guest_count < 0 ||
+      typeof entry.paid_revenue_paise !== 'number' || !Number.isSafeInteger(entry.paid_revenue_paise) ||
+      entry.paid_revenue_paise < 0) {
       throw new Error('Pass inventory response is invalid.');
     }
     rows.push({
       passId: entry.pass_id as HouseOfStrangersPassId,
       pricePaise: entry.price_paise,
       capacity: entry.capacity as number | null,
+      unlimitedInventory: entry.unlimited_inventory,
       reservedPasses: entry.reserved_passes as number,
       remainingPasses: entry.remaining_passes as number | null,
       salesOpen: entry.sales_open,
+      paidBookingCount: entry.paid_booking_count,
+      paidGuestCount: entry.paid_guest_count,
+      paidRevenuePaise: entry.paid_revenue_paise,
     });
   }
   if (new Set(rows.map((row) => row.passId)).size !== HOUSE_OF_STRANGERS_PASSES.length) {

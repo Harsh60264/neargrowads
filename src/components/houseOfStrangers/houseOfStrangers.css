@@ -22,12 +22,7 @@
 
 .hos-page [hidden]{display:none!important}
 .hos-page .hos-stage{background:#020a05}
-.hos-page .hos-welcome{position:absolute;inset:auto 0 max(4svh,env(safe-area-inset-bottom)) 0;display:grid;justify-items:center}
-.hos-page .hos-enter, .hos-page .hos-quiet, .hos-page .hos-sound, .hos-page .hos-skip{min-height:44px}
-.hos-page .hos-enter{background:#f6f3e8;color:#073827;padding:14px 26px;box-shadow:0 4px 42px #001009bd;font-weight:bold;display:flex;align-items:center;gap:12px;border-radius:60px;letter-spacing:.01em}
-.hos-page .hos-enter:hover{background:var(--mint);transform:translateY(-2px)}
-.hos-page .hos-enter svg{stroke-width:2}
-.hos-page .hos-quiet{color:white;text-shadow:0 1px 5px #000;font-size:14px;padding:0 12px}
+.hos-page .hos-sound, .hos-page .hos-skip{min-height:44px}
 .hos-page .hos-sound, .hos-page .hos-skip{position:absolute;top:max(18px,env(safe-area-inset-top));bottom:auto;font-size:14px;background:#031510b8;padding:10px 18px;border:1px solid #ffffff60;border-radius:90px}
 .hos-page .hos-sound{left:16px}.hos-page .hos-skip{right:16px}
 .hos-page .hos-ng-footer-heading h2{font-family:HOS-DM,Arial,sans-serif}
@@ -51,7 +46,6 @@
 .hos-page .hos-tickets [data-ticket="2"] small{color:#f1ce94}
 @media(max-width:767px){.hos-page .hos-ng-footer-company .hos-nga{margin:auto}.hos-page .hos-tickets [data-ticket="2"] small{font-size:13px}}
 @media(max-width:390px){.hos-page .hos-tickets button{gap:10px}.hos-page .hos-tickets b{font-size:22px}.hos-page .hos-tickets [data-ticket="2"] small{font-size:12px}.hos-page .hos-qty{gap:6px}}
-@media(max-height:550px){.hos-page .hos-welcome{bottom:0}.hos-page .hos-enter{padding:9px 17px;font-size:14px}}
 @media(min-width:1121px) and (max-width:1220px){.hos-page .hos-navwrap{gap:11px;padding:0 1.4%}.hos-page nav{gap:12px}}
 
 .hos-page .hos-availability{margin-top:16px;padding:11px 13px;border:1px solid #ffffff36;border-radius:7px;color:#d4e5dc;font-size:14px}

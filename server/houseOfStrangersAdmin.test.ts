@@ -49,10 +49,10 @@ async function invoke(handler: CashfreeHttpHandler, req: CashfreeHttpRequest) {
 }
 
 const inventory: HouseOfStrangersPassInventory[] = [
-  { passId: 'early', pricePaise: 49_900, capacity: null, reservedPasses: 0, remainingPasses: null, salesOpen: false },
-  { passId: 'regular', pricePaise: 69_900, capacity: null, reservedPasses: 0, remainingPasses: null, salesOpen: false },
-  { passId: 'duo', pricePaise: 119_900, capacity: null, reservedPasses: 0, remainingPasses: null, salesOpen: false },
-  { passId: 'squad', pricePaise: 199_900, capacity: null, reservedPasses: 0, remainingPasses: null, salesOpen: false },
+  { passId: 'early', pricePaise: 49_900, capacity: null, unlimitedInventory: false, reservedPasses: 0, remainingPasses: null, salesOpen: false, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'regular', pricePaise: 69_900, capacity: null, unlimitedInventory: false, reservedPasses: 0, remainingPasses: null, salesOpen: false, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'duo', pricePaise: 119_900, capacity: null, unlimitedInventory: false, reservedPasses: 0, remainingPasses: null, salesOpen: false, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'squad', pricePaise: 199_900, capacity: null, unlimitedInventory: false, reservedPasses: 0, remainingPasses: null, salesOpen: false, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
 ];
 
 function dependencies(overrides: Partial<HouseOfStrangersAdminDependencies> = {}) {
@@ -100,6 +100,7 @@ test('inventory update requires same-origin owner reauthentication and writes an
   const result = await invoke(createHouseOfStrangersInventoryUpdateHandler(setup.deps), request({
     passId: 'duo',
     capacity: 120,
+    unlimitedInventory: false,
     salesOpen: true,
     currentPassword: 'owner-password',
   }));
@@ -108,18 +109,24 @@ test('inventory update requires same-origin owner reauthentication and writes an
   assert.equal(result.statusCode, 200);
   assert.equal(setup.wasReauthenticated(), true);
   assert.equal(setup.databaseCalls[0]?.path, 'rest/v1/rpc/update_house_of_strangers_pass_inventory');
-  assert.deepEqual(body, { p_pass_id: 'duo', p_capacity: 120, p_sales_open: true });
+  assert.deepEqual(body, {
+    p_pass_id: 'duo',
+    p_capacity: 120,
+    p_unlimited_inventory: false,
+    p_sales_open: true,
+  });
   assert.deepEqual(setup.audits, [{
     actorId: 'primary-owner-id',
-    details: { passId: 'duo', capacity: 120, salesOpen: true },
+    details: { passId: 'duo', capacity: 120, unlimitedInventory: false, salesOpen: true },
   }]);
 });
 
-test('inventory cannot be opened without a finite capacity or reduced below reserved stock', async () => {
+test('inventory cannot be opened unless a capacity or explicit unlimited mode is set', async () => {
   const noCapacity = dependencies();
   const noCapacityResult = await invoke(createHouseOfStrangersInventoryUpdateHandler(noCapacity.deps), request({
     passId: 'early',
     capacity: null,
+    unlimitedInventory: false,
     salesOpen: true,
     currentPassword: 'owner-password',
   }));
@@ -127,12 +134,41 @@ test('inventory cannot be opened without a finite capacity or reduced below rese
   assert.equal(noCapacity.databaseCalls.length, 0);
   assert.equal(noCapacity.wasReauthenticated(), false);
 
+  const unlimited = dependencies();
+  const unlimitedResult = await invoke(createHouseOfStrangersInventoryUpdateHandler(unlimited.deps), request({
+    passId: 'early',
+    capacity: null,
+    unlimitedInventory: true,
+    salesOpen: true,
+    currentPassword: 'owner-password',
+  }));
+  assert.equal(unlimitedResult.statusCode, 200);
+  const unlimitedBody = JSON.parse(String(unlimited.databaseCalls[0]?.init?.body)) as Record<string, unknown>;
+  assert.deepEqual(unlimitedBody, {
+    p_pass_id: 'early',
+    p_capacity: null,
+    p_unlimited_inventory: true,
+    p_sales_open: true,
+  });
+
+  const inconsistent = dependencies();
+  const inconsistentResult = await invoke(createHouseOfStrangersInventoryUpdateHandler(inconsistent.deps), request({
+    passId: 'early',
+    capacity: 10,
+    unlimitedInventory: true,
+    salesOpen: true,
+    currentPassword: 'owner-password',
+  }));
+  assert.equal(inconsistentResult.statusCode, 400);
+  assert.equal(inconsistent.databaseCalls.length, 0);
+
   const belowReserved = dependencies({
     databaseRequest: async () => new Response('false', { status: 200 }),
   });
   const belowReservedResult = await invoke(createHouseOfStrangersInventoryUpdateHandler(belowReserved.deps), request({
     passId: 'early',
     capacity: 0,
+    unlimitedInventory: false,
     salesOpen: false,
     currentPassword: 'owner-password',
   }));

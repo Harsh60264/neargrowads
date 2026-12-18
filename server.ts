@@ -23,6 +23,15 @@ import {
   createHouseOfStrangersInventoryReadHandler,
   createHouseOfStrangersInventoryUpdateHandler,
 } from './server/houseOfStrangersAdmin.ts';
+import {
+  createHouseOfStrangersBookingsReadHandler,
+  createHouseOfStrangersCheckInHandler,
+} from './server/houseOfStrangersBookingsAdmin.ts';
+import {
+  createHouseOfStrangersPaymentConfirmationHandler,
+  sendHouseOfStrangersConfirmationEmail,
+} from './server/houseOfStrangersBookingEmail.ts';
+import { readHouseOfStrangersBookingPassId } from './server/houseOfStrangersBookingTracking.ts';
 import { createClientWorkspaceRouter } from './server/clientWorkspaceRoutes.ts';
 import { createClientWorkspaceAdminRouter } from './server/clientWorkspaceAdminRoutes.ts';
 import { syncVerifiedServiceOrderToClientWorkspace } from './server/clientWorkspaceOrderSync.ts';
@@ -2067,10 +2076,23 @@ async function readServiceOrderByTracking(reference: string, token: string): Pro
   const row = rows[0];
   if (!row) return undefined;
   const { id, ...order } = row;
-  if (order.provider !== 'cashfree' || order.payment_status !== 'pending') return order;
+  if (order.provider !== 'cashfree') return order;
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error('Cashfree order tracking record is invalid.');
   }
+  if (order.payment_status === 'paid') {
+    const bookingPassId = await readHouseOfStrangersBookingPassId({
+      id,
+      line_items: order.line_items,
+      total_amount_paise: order.total_amount_paise,
+      payment_status: order.payment_status,
+    }, supabaseAdminRequest);
+    return {
+      ...order,
+      ...(bookingPassId ? { house_of_strangers_booking_id: bookingPassId } : {}),
+    };
+  }
+  if (order.payment_status !== 'pending') return order;
   const attemptParams = new URLSearchParams({
     select: 'payment_status,last_seen_at',
     service_order_id: `eq.${id}`,
@@ -5383,6 +5405,12 @@ function hasSecurityMonitoringAccess(identity: AdminIdentity, action: 'view' | '
 
 function requiredAdminPermission(req: Request): AdminPermissionRule | undefined {
   const pathName = req.path;
+  if (pathName === '/houseofstrangers/bookings' && req.method === 'GET') {
+    return { section: 'houseOfStrangers', action: 'view' };
+  }
+  if (pathName === '/houseofstrangers/bookings/check-in' && req.method === 'POST') {
+    return { section: 'houseOfStrangers', action: 'edit' };
+  }
   if (pathName === '/delivery-team/overview' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (pathName === '/delivery-team/partners' && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
   if (/^\/delivery-team\/partners\/[0-9a-f-]+$/i.test(pathName) && req.method === 'GET') return { section: 'deliveryTeam', action: 'view' };
@@ -7435,6 +7463,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
       if (isGoogleSeoAnalyticsOwnerAction(req.method, req.path)) {
         if (identity.isPrimaryOwner !== true) {
           res.status(403).json({ message: 'Only the Primary Owner can access Google SEO analytics.' });
+          return;
+        }
+        next();
+        return;
+      }
+      if (req.path === '/houseofstrangers/inventory' &&
+        (req.method === 'GET' || req.method === 'PUT')) {
+        if (identity.isPrimaryOwner !== true) {
+          res.status(403).json({ message: 'Only the Primary Owner can manage House of Strangers inventory.' });
           return;
         }
         next();
@@ -15703,6 +15740,27 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
   app.put('/api/admin/houseofstrangers/inventory',
     createHouseOfStrangersInventoryUpdateHandler(houseOfStrangersAdminDependencies));
 
+  const houseOfStrangersBookingAdminDependencies = {
+    requirePermission: (req: CashfreeHttpRequest, res: CashfreeHttpResponse, action: 'view' | 'edit') => {
+      if (!requireAdmin(req as Request, res as Response)) return false;
+      const identity = currentAdmin(res as Response);
+      if (!identity || !hasPermission(identity, 'houseOfStrangers', action)) {
+        res.status(403).json({ message: `Your role does not have House of Strangers ${action} access.` });
+        return false;
+      }
+      return true;
+    },
+    isSameOrigin: (req: CashfreeHttpRequest) => isSameOriginRequest(req as Request),
+    currentAdmin: (_req: CashfreeHttpRequest, res: CashfreeHttpResponse) => currentAdmin(res as Response),
+    databaseRequest: supabaseAdminRequest,
+    writeAudit: (actorId: string, bookingId: string, details: Record<string, unknown>) =>
+      writeAdminAudit(actorId, 'house_of_strangers.booking.checked_in', 'settings', bookingId, details),
+  };
+  app.get('/api/admin/houseofstrangers/bookings',
+    createHouseOfStrangersBookingsReadHandler(houseOfStrangersBookingAdminDependencies));
+  app.post('/api/admin/houseofstrangers/bookings/check-in',
+    createHouseOfStrangersCheckInHandler(houseOfStrangersBookingAdminDependencies));
+
   app.get('/api/catalogue/:slug', async (req: Request, res: Response): Promise<void> => {
     try {
       res.setHeader('Cache-Control', 'no-store');
@@ -16256,6 +16314,15 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     if (!markSentResponse.ok) throw new Error('Purchase confirmation email status could not be saved.');
   };
 
+  const sendVerifiedHouseOfStrangersBookingConfirmation = createHouseOfStrangersPaymentConfirmationHandler({
+    databaseRequest: supabaseAdminRequest,
+    sendEmail: (email) => sendHouseOfStrangersConfirmationEmail(
+      email,
+      process.env.RESEND_API_KEY || '',
+      process.env.ORDER_CONFIRMATION_EMAIL_FROM || process.env.ADMIN_INVITATION_EMAIL_FROM || '',
+    ),
+  });
+
   app.post('/api/payments/cashfree/test-webhook', createCashfreeWebhookHandler({
     mode: 'sandbox',
     getConfig: () => getCashfreeConfig('sandbox'),
@@ -16274,6 +16341,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
         );
       }
       await sendVerifiedLocalDropBusinessOrderEmail(order);
+      await sendVerifiedHouseOfStrangersBookingConfirmation(order);
     },
   }));
 

@@ -6713,6 +6713,30 @@ html[data-theme='light'] .admin-settings summary:focus-visible {
   outline-offset: 2px;
 }
 
+html[data-theme='light'] .admin-settings .hos-inventory-panel .hos-inventory-save {
+  border-color: #123D2B !important;
+  background-color: #123D2B !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme='light'] .admin-settings .hos-inventory-panel .hos-inventory-save:hover:not(:disabled) {
+  background-color: #0D3021 !important;
+}
+
+html[data-theme='light'] .admin-settings .hos-inventory-panel .hos-inventory-save:disabled {
+  border-color: #B7C8B7 !important;
+  background-color: #E7EFE7 !important;
+  color: #405444 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme='light'] .admin-settings .hos-inventory-panel input.hos-inventory-capacity:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):disabled {
+  border-color: #B7C8B7 !important;
+  background-color: #EEF3EE !important;
+  color: #526056 !important;
+  -webkit-text-fill-color: #526056 !important;
+}
+
 html[data-theme='light'] .admin-portal.admin-login {
   color: #18251E !important;
   background-color: #F8F7F2 !important;

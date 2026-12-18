@@ -13,6 +13,7 @@ export const ADMIN_SECTION_ACTIONS = {
   clientWorkspace: ['view', 'create', 'edit', 'publish'],
   nearbyListings: ['view', 'create', 'edit', 'publish'],
   securityMonitoring: ['view', 'edit'],
+  houseOfStrangers: ['view', 'edit'],
   settings: ['view'],
 } as const;
 

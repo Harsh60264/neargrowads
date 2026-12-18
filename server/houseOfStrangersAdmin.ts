@@ -63,15 +63,18 @@ export function createHouseOfStrangersInventoryUpdateHandler(
     const passId = isRecord(body) && typeof body.passId === 'string' ? body.passId : '';
     const pass = getHouseOfStrangersPass(passId);
     const capacity = isRecord(body) ? body.capacity : undefined;
+    const unlimitedInventory = isRecord(body) ? body.unlimitedInventory : undefined;
     const salesOpen = isRecord(body) ? body.salesOpen : undefined;
     if (!identity || !pass ||
       (capacity !== null && (!Number.isSafeInteger(capacity) || Number(capacity) < 0 || Number(capacity) > 2_147_483_647)) ||
+      typeof unlimitedInventory !== 'boolean' ||
+      (unlimitedInventory && capacity !== null) ||
       typeof salesOpen !== 'boolean') {
-      res.status(400).json({ message: 'Enter a valid pass, capacity and sales status.' });
+      res.status(400).json({ message: 'Enter a valid pass, inventory mode, capacity and sales status.' });
       return;
     }
-    if (salesOpen && capacity === null) {
-      res.status(409).json({ message: 'Set an approved capacity before opening sales.' });
+    if (salesOpen && capacity === null && !unlimitedInventory) {
+      res.status(409).json({ message: 'Set an approved capacity or explicitly select unlimited inventory before opening sales.' });
       return;
     }
     if (!await deps.reauthenticate(
@@ -90,6 +93,7 @@ export function createHouseOfStrangersInventoryUpdateHandler(
         body: JSON.stringify({
           p_pass_id: pass.id,
           p_capacity: capacity,
+          p_unlimited_inventory: unlimitedInventory,
           p_sales_open: salesOpen,
         }),
       });
@@ -102,6 +106,7 @@ export function createHouseOfStrangersInventoryUpdateHandler(
       await deps.writeAudit(identity.id, {
         passId: pass.id,
         capacity,
+        unlimitedInventory,
         salesOpen,
       });
       res.json({ inventory: await deps.readPassInventory() });

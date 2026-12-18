@@ -8,6 +8,7 @@ import {
   isCashfreeWebhookTimestamp,
   parseCashfreeWebhook,
   verifyCashfreePayment,
+  verifyCashfreeRefund,
   verifyCashfreeWebhookSignature,
   inspectCashfreeEnvironment,
   resolveCashfreeEnvironment,
@@ -46,6 +47,53 @@ test('webhook parser extracts only Cashfree stable order and payment identifiers
     type: 'ORDER_STATUS_WEBHOOK',
     data: { order: { order_id: 'NGO-123' }, payment: { cf_payment_id: '987654321' } },
   }), undefined);
+});
+
+test('refund webhook and provider lookup must agree on order, payment, refund, currency, amount and success', () => {
+  const refundEvent = {
+    type: 'REFUND_STATUS_WEBHOOK',
+    data: {
+      refund: {
+        cf_refund_id: 11325632,
+        cf_payment_id: 789727431,
+        refund_id: 'refund_sampleorder0413',
+        order_id: 'sampleorder0413',
+        refund_amount: 2,
+        refund_currency: 'INR',
+        refund_status: 'SUCCESS',
+      },
+    },
+  };
+  assert.deepEqual(parseCashfreeWebhook(refundEvent), {
+    eventType: 'REFUND_STATUS_WEBHOOK',
+    providerOrderId: 'sampleorder0413',
+    providerPaymentId: '789727431',
+    refund: {
+      providerRefundId: 'refund_sampleorder0413',
+      amountPaise: 200,
+      currency: 'INR',
+      status: 'SUCCESS',
+    },
+  });
+  const expected = {
+    providerOrderId: 'sampleorder0413',
+    providerPaymentId: '789727431',
+    providerRefundId: 'refund_sampleorder0413',
+    amountPaise: 200,
+  };
+  assert.deepEqual(verifyCashfreeRefund(refundEvent.data.refund, expected), {
+    ...expected,
+    cashfreeRefundId: '11325632',
+    currency: 'INR',
+    status: 'SUCCESS',
+  });
+  assert.equal(verifyCashfreeRefund({ ...refundEvent.data.refund, refund_amount: 1.99 }, expected), undefined);
+  assert.equal(verifyCashfreeRefund({ ...refundEvent.data.refund, cf_payment_id: 1 }, expected), undefined);
+  assert.equal(verifyCashfreeRefund({ ...refundEvent.data.refund, refund_status: 'PENDING' }, expected), undefined);
+  assert.equal(parseCashfreeWebhook({
+    ...refundEvent,
+    data: { refund: { ...refundEvent.data.refund, refund_currency: 'USD' } },
+  })?.refund?.currency, 'USD');
 });
 
 test('provider payment verification requires matching identifiers, INR amounts, and captured success', () => {

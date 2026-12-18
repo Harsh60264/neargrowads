@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, Download, Eye, EyeOff, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
+import { AdminHouseOfStrangersBookings } from './AdminHouseOfStrangersBookings';
 import { AdminHouseOfStrangersInventory } from './AdminHouseOfStrangersInventory';
 import { getAdminArchiveOutcome } from './adminArchiveOutcome';
 import { canCancelAdminInvitation } from './adminInvitationPolicy';
@@ -119,6 +120,7 @@ const sectionLabels: Record<AdminSection, string> = {
   clientWorkspace: 'Client Workspace',
   nearbyListings: 'Explore Nearby',
   securityMonitoring: 'Security Monitoring',
+  houseOfStrangers: 'House of Strangers',
   settings: 'Settings',
 };
 
@@ -174,7 +176,15 @@ function Panel({ title, description, actions, children }: { title: string; descr
   );
 }
 
-export function AdminSettings({ onNavigate: _onNavigate }: { onNavigate: (path: string) => void }) {
+export function AdminSettings({
+  onNavigate: _onNavigate,
+  canViewHouseOfStrangers,
+  canCheckInHouseOfStrangers,
+}: {
+  onNavigate: (path: string) => void;
+  canViewHouseOfStrangers: boolean;
+  canCheckInHouseOfStrangers: boolean;
+}) {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [pendingPermanentDeletions, setPendingPermanentDeletions] = useState<PendingPermanentDeletion[]>([]);
@@ -1416,6 +1426,8 @@ export function AdminSettings({ onNavigate: _onNavigate }: { onNavigate: (path: 
           </div>}
         </Panel>
       )}
+
+      {canViewHouseOfStrangers && <AdminHouseOfStrangersBookings canCheckIn={canCheckInHouseOfStrangers} />}
 
       {isPrimaryOwner && <AdminHouseOfStrangersInventory currentPassword={reauthPassword} />}
 

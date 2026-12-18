@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   cashfreeCustomerPaymentStatus,
   createCashfreeIdempotencyKey,
@@ -14,6 +14,7 @@ import './houseOfStrangers.css';
 
 interface PassAvailability {
   passId: HouseOfStrangersPassId;
+  unlimitedInventory: boolean;
   remainingPasses: number | null;
   available: boolean;
 }
@@ -43,6 +44,14 @@ const EVENT_DATE = '31 December 2026';
 const LOCATION = 'Janakpuri, New Delhi';
 const CHECKOUT_STORAGE_KEY = 'house-of-strangers-cashfree-attempt';
 
+interface HouseOfStrangersPageProps {
+  entranceMusicRef: RefObject<HTMLAudioElement | null>;
+  entranceRunId: number;
+  gestureRunId: number;
+  onEntranceGestureConsumed: (runId: number) => void;
+  soundFailureRunId: number;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -62,16 +71,19 @@ function parseAvailability(value: unknown): Availability {
       isRecord(entry) && entry.passId === cataloguePass.id);
     if (!isRecord(item) || typeof item.pricePaise !== 'number' || !Number.isSafeInteger(item.pricePaise) ||
       item.pricePaise !== cataloguePass.pricePaise ||
+      typeof item.unlimitedInventory !== 'boolean' ||
       (item.remainingPasses !== null &&
         (typeof item.remainingPasses !== 'number' ||
           !Number.isSafeInteger(item.remainingPasses) || item.remainingPasses < 0)) ||
+      (item.unlimitedInventory && item.remainingPasses !== null) ||
       typeof item.available !== 'boolean') {
       throw new Error('Booking availability returned invalid pass inventory.');
     }
     const remainingPasses = item.remainingPasses;
     return {
       passId: cataloguePass.id,
-        remainingPasses: typeof remainingPasses === 'number' ? remainingPasses : null,
+      unlimitedInventory: item.unlimitedInventory,
+      remainingPasses: typeof remainingPasses === 'number' ? remainingPasses : null,
       available: item.available,
     };
   });
@@ -119,14 +131,21 @@ function duoParty(quantity: number): string {
   return `${quantity} ${quantity === 1 ? 'woman' : 'women'} + ${quantity} ${quantity === 1 ? 'man' : 'men'}`;
 }
 
-export function HouseOfStrangersPage() {
+export function HouseOfStrangersPage({
+  entranceMusicRef,
+  entranceRunId,
+  gestureRunId,
+  onEntranceGestureConsumed,
+  soundFailureRunId,
+}: HouseOfStrangersPageProps) {
   const pageRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const musicRef = useRef<HTMLAudioElement>(null);
+  const musicRef = entranceMusicRef;
   const bookingDialogRef = useRef<HTMLDialogElement>(null);
   const artworkDialogRef = useRef<HTMLDialogElement>(null);
   const animationRef = useRef<number | null>(null);
   const animationRunRef = useRef(0);
+  const startedEntranceRunIdRef = useRef<number | null>(null);
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const [stageVisible, setStageVisible] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -150,6 +169,7 @@ export function HouseOfStrangersPage() {
   const [checkoutNotice, setCheckoutNotice] = useState('');
   const [checkoutOrder, setCheckoutOrder] = useState<CheckoutOrder | null>(null);
   const [paymentStatus, setPaymentStatus] = useState('');
+  const [bookingPassId, setBookingPassId] = useState('');
   const [stickyCtaVisible, setStickyCtaVisible] = useState(false);
 
   const selectedPassInfo = HOUSE_OF_STRANGERS_PASSES.find((pass) => pass.id === selectedPass)
@@ -214,13 +234,13 @@ export function HouseOfStrangersPage() {
     focusReturnRef.current = null;
   }, [renderMotionFrame]);
 
-  const startEntrance = useCallback((startSilent = silent) => {
+  const startEntrance = useCallback((startSilent: boolean, preserveMusic = false) => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
       setStageVisible(false);
       return;
     }
-    if (!stageVisible) focusReturnRef.current = document.activeElement instanceof HTMLElement
+    if (stageRef.current?.hidden) focusReturnRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
     animationRunRef.current += 1;
@@ -233,10 +253,12 @@ export function HouseOfStrangersPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
     const music = musicRef.current;
     if (music) {
-      music.pause();
-      music.currentTime = 0;
-      music.muted = startSilent;
-      if (!startSilent) {
+      if (!preserveMusic) {
+        music.pause();
+        music.currentTime = 0;
+        music.muted = startSilent;
+      }
+      if (!startSilent && !preserveMusic) {
         void music.play().catch(() => {
           if (animationRunRef.current === currentRun) {
             setSilent(true);
@@ -257,12 +279,27 @@ export function HouseOfStrangersPage() {
       animationRef.current = requestAnimationFrame(tick);
     };
     animationRef.current = requestAnimationFrame(tick);
-  }, [finishEntrance, renderMotionFrame, silent, stageVisible]);
+  }, [finishEntrance, renderMotionFrame]);
+
+  const startEntranceRef = useRef(startEntrance);
+  startEntranceRef.current = startEntrance;
 
   useEffect(() => {
-    if (!window.location.hash && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setStageVisible(true);
-    }
+    if (window.location.hash) return;
+    if (startedEntranceRunIdRef.current === entranceRunId) return;
+    startedEntranceRunIdRef.current = entranceRunId;
+    const navigationStartedMusic = gestureRunId !== 0 && gestureRunId === entranceRunId;
+    startEntranceRef.current(false, navigationStartedMusic);
+    if (navigationStartedMusic) onEntranceGestureConsumed(entranceRunId);
+  }, [entranceRunId, gestureRunId, onEntranceGestureConsumed]);
+
+  useEffect(() => {
+    if (entranceRunId === 0 || soundFailureRunId !== entranceRunId) return;
+    setSilent(true);
+    setSoundError('Sound could not start. Tap Play sound to retry.');
+  }, [entranceRunId, soundFailureRunId]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/houseofstrangers/availability', {
       cache: 'no-store',
@@ -291,7 +328,14 @@ export function HouseOfStrangersPage() {
           void fetchCashfreeOrderStatus(returnReference, stored.trackingToken, fetch, stored.mode)
             .then((order) => {
               const status = cashfreeCustomerPaymentStatus(order);
+              const entryPassId = typeof order.house_of_strangers_booking_id === 'string'
+                ? order.house_of_strangers_booking_id
+                : '';
               setPaymentStatus(`Server-verified Cashfree status: ${status}.`);
+              setBookingPassId(status === 'paid' ? entryPassId : '');
+              if (status === 'paid' && entryPassId) {
+                setCheckoutNotice(`Payment verified. Your digital entry pass is booking ID ${entryPassId}. Keep it for check-in.`);
+              }
               if (status === 'paid') window.sessionStorage.removeItem(CHECKOUT_STORAGE_KEY);
             })
             .catch((error: unknown) => {
@@ -331,20 +375,24 @@ export function HouseOfStrangersPage() {
   }, [artworkOpen]);
 
   useEffect(() => {
-    if (!stageVisible && !bookingOpen && !artworkOpen) return;
+    if (!bookingOpen && !artworkOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const chrome = stageVisible
-      ? [...document.querySelectorAll<HTMLElement>('header, footer')]
-        .filter((element) => !pageRef.current?.contains(element))
-        .map((element) => ({ element, wasInert: element.inert }))
-      : [];
-    chrome.forEach(({ element }) => { element.inert = true; });
     return () => {
       document.body.style.overflow = previousOverflow;
+    };
+  }, [bookingOpen, artworkOpen]);
+
+  useEffect(() => {
+    if (!stageVisible) return;
+    const chrome = [...document.querySelectorAll<HTMLElement>('header, footer')]
+      .filter((element) => !pageRef.current?.contains(element))
+      .map((element) => ({ element, wasInert: element.inert }));
+    chrome.forEach(({ element }) => { element.inert = true; });
+    return () => {
       chrome.forEach(({ element, wasInert }) => { element.inert = wasInert; });
     };
-  }, [stageVisible, bookingOpen, artworkOpen]);
+  }, [stageVisible]);
 
   useEffect(() => {
     if (!stageVisible) return;
@@ -396,9 +444,15 @@ export function HouseOfStrangersPage() {
   const checkPaymentStatus = async (order: CheckoutOrder) => {
     const tracked = await fetchCashfreeOrderStatus(order.orderReference, order.trackingToken, fetch, order.mode);
     const status = cashfreeCustomerPaymentStatus(tracked);
+    const entryPassId = typeof tracked.house_of_strangers_booking_id === 'string'
+      ? tracked.house_of_strangers_booking_id
+      : '';
     setPaymentStatus(`Server-verified Cashfree status: ${status}.`);
+    setBookingPassId(status === 'paid' ? entryPassId : '');
     setCheckoutNotice(status === 'paid'
-      ? 'Payment was verified by the NearGrow Ads server.'
+      ? entryPassId
+        ? `Payment verified. Your digital entry pass is booking ID ${entryPassId}. Keep it for check-in.`
+        : 'Payment was verified by the NearGrow Ads server.'
       : status === 'pending'
         ? 'Cashfree has not confirmed payment yet. Check the server status before attempting another payment.'
         : `The server reports payment as ${status}.`);
@@ -406,17 +460,23 @@ export function HouseOfStrangersPage() {
   };
 
   const openCashfreeCheckout = async (order: CheckoutOrder) => {
-    await loadCashfreeCheckout();
-    if (!window.Cashfree) throw new Error('Cashfree checkout is unavailable. The booking can be checked again before retrying.');
-    const checkout = window.Cashfree({ mode: order.mode });
-    const result = await checkout.checkout({
-      paymentSessionId: order.paymentSessionId,
-      redirectTarget: '_modal',
-    });
-    setCheckoutNotice(result?.error?.message
-      ? 'Cashfree reported a checkout issue. Checking the server-verified payment status.'
-      : 'Cashfree checkout returned. Checking the server-verified payment status.');
-    await checkPaymentStatus(order);
+    bookingDialogRef.current?.close();
+    setBookingOpen(false);
+    try {
+      await loadCashfreeCheckout();
+      if (!window.Cashfree) throw new Error('Cashfree checkout is unavailable. The booking can be checked again before retrying.');
+      const checkout = window.Cashfree({ mode: order.mode });
+      const result = await checkout.checkout({
+        paymentSessionId: order.paymentSessionId,
+        redirectTarget: '_modal',
+      });
+      setCheckoutNotice(result?.error?.message
+        ? 'Cashfree reported a checkout issue. Checking the server-verified payment status.'
+        : 'Cashfree checkout returned. Checking the server-verified payment status.');
+      await checkPaymentStatus(order);
+    } finally {
+      setBookingOpen(true);
+    }
   };
 
   const submitBooking = async (event: FormEvent<HTMLFormElement>) => {
@@ -510,7 +570,7 @@ export function HouseOfStrangersPage() {
 
   const replayEntrance = () => {
     focusReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    startEntrance();
+    startEntrance(silent);
   };
 
   const selectArtwork = (src: string, alt: string, cut: boolean) => {
@@ -558,13 +618,13 @@ export function HouseOfStrangersPage() {
                     ? '1 woman + 1 man per pass'
                     : pass.id === 'squad'
                       ? '4 guests'
-                      : pass.id === 'early'
-                        ? '1 guest · Limited entries'
-                        : '1 guest';
-                  const inventoryDescription = passInventory?.remainingPasses !== null &&
+                      : '1 guest';
+                  const inventoryDescription = passInventory?.unlimitedInventory
+                    ? ' · Limited entry · ages 18–25 only'
+                    : passInventory?.remainingPasses !== null &&
                     passInventory?.remainingPasses !== undefined
-                    ? ` · ${passInventory.remainingPasses} remaining`
-                    : '';
+                      ? ` · ${passInventory.remainingPasses} remaining`
+                      : '';
                   return <button
                     key={pass.id}
                     type="button"
@@ -649,14 +709,15 @@ export function HouseOfStrangersPage() {
         {checkoutError && <p className="hos-form-message" role="alert">{checkoutError}</p>}
         {checkoutNotice && <p className="hos-form-message" role="status" aria-live="polite">{checkoutNotice}</p>}
         {paymentStatus && <p className="hos-form-message" role="status">{paymentStatus}</p>}
+        {bookingPassId && <p className="hos-order-reference" role="status">Digital entry pass — booking ID: <strong>{bookingPassId}</strong></p>}
         {checkoutOrder && <p className="hos-order-reference">Order reference: <strong>{checkoutOrder.orderReference}</strong><br />{checkoutOrder.mode === 'production' ? 'Cashfree Production order · real payment' : 'Cashfree Sandbox order · no live payment'}</p>}
         <button type="submit" className="hos-cta" disabled={checkoutBusy || Boolean(checkoutOrder) || !selectedAvailability?.available}>
           {checkoutBusy ? 'Connecting to Cashfree…' : checkoutOrder ? 'Cashfree order created' : availability?.mode === 'production' ? 'Continue to Cashfree Production' : 'Continue to Cashfree Sandbox'}
         </button>
       </form>
       <p className="hos-secure-note">{availability?.mode === 'production'
-        ? 'Cashfree Production checkout. The server calculates the price and verifies payment. No booking email is sent from this page.'
-        : 'Cashfree Sandbox only. The server calculates the price and verifies payment. No booking email is sent from this page.'}</p>
+        ? 'Cashfree Production checkout. The server calculates the price and verifies payment. After verification, the server requests an email with your booking ID and payment details to this address. Keep the booking ID for entry.'
+        : 'Cashfree Sandbox only. The server calculates the price and verifies payment. Sandbox payments do not send booking emails; Production confirmations include a booking ID for entry.'}</p>
       {checkoutOrder && <button
         type="button"
         className="hos-edit"
@@ -684,7 +745,7 @@ export function HouseOfStrangersPage() {
     <div ref={stageRef} className="hos-stage" hidden={!stageVisible} role="dialog" aria-modal="true" aria-label="House of Strangers entrance" onKeyDown={(event) => {
       if (event.key === 'Escape') finishEntrance();
       if (event.key === 'Tab') {
-        const first = stageRef.current?.querySelector<HTMLElement>(isPlaying ? '.hos-sound:not([hidden])' : '.hos-enter');
+        const first = stageRef.current?.querySelector<HTMLElement>('.hos-sound:not([hidden])');
         const last = stageRef.current?.querySelector<HTMLElement>('.hos-skip');
         if (event.shiftKey && document.activeElement === first && last) {
           event.preventDefault();
@@ -699,10 +760,6 @@ export function HouseOfStrangersPage() {
         <div className="hos-wall" />
         <div className="hos-portal"><div className="hos-party" /><div className="hos-wing hos-wing-left" /><div className="hos-wing hos-wing-right" /></div>
         <div className="hos-brand"><img src="/houseofstrangers/assets/logo.webp" alt="House of Strangers" /></div>
-      </div>
-      <div className="hos-welcome" hidden={isPlaying}>
-        <button type="button" className="hos-enter" onClick={() => startEntrance(false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4" /></svg>Enter with music</button>
-        <button type="button" className="hos-quiet" onClick={() => startEntrance(true)}>Enter silently</button>
       </div>
       <button type="button" className="hos-sound" hidden={!isPlaying} onClick={() => {
         const music = musicRef.current;
@@ -720,6 +777,5 @@ export function HouseOfStrangersPage() {
       <button type="button" className="hos-skip" onClick={finishEntrance}>Skip intro</button>
       {soundError && <p className="hos-sound-error" role="status">{soundError}</p>}
     </div>
-    <audio ref={musicRef} preload="auto" src="/houseofstrangers/assets/entrance.mp3" />
   </div>;
 }

@@ -14,6 +14,7 @@ test('permission matrix matches supported actions and includes Page Content publ
   assert.deepEqual(ADMIN_SECTION_ACTIONS.content, ['view', 'edit', 'publish']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.dashboard, ['view']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.securityMonitoring, ['view', 'edit']);
+  assert.deepEqual(ADMIN_SECTION_ACTIONS.houseOfStrangers, ['view', 'edit']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.deliveryTeam, ['view', 'create', 'edit']);
   assert.deepEqual(ADMIN_SECTION_ACTIONS.nearbyListings, ['view', 'create', 'edit', 'publish']);
 });
@@ -123,6 +124,42 @@ test('SEO analytics endpoints are explicitly primary-owner-gated without allowin
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/indexing', googleSeoAnalyticsHandlers\.indexing\)/);
   assert.match(server, /app\.post\('\/api\/admin\/seo-analytics\/check-urls'/);
   assert.match(server, /app\.get\('\/api\/admin\/seo-analytics\/lead-counts'/);
+});
+
+test('House of Strangers inventory endpoints pass the global guard only for the Primary Owner', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const ownerGuardStart = server.indexOf("if (req.path === '/houseofstrangers/inventory'");
+  const permissionMapStart = server.indexOf('const permission = requiredAdminPermission(req);', ownerGuardStart);
+  const ownerGuard = server.slice(ownerGuardStart, permissionMapStart);
+
+  assert.ok(ownerGuardStart >= 0);
+  assert.ok(permissionMapStart > ownerGuardStart);
+  assert.match(ownerGuard, /identity\.isPrimaryOwner !== true/);
+  assert.match(ownerGuard, /Only the Primary Owner can manage House of Strangers inventory/);
+  assert.match(ownerGuard, /next\(\);[\s\S]*?return;/);
+  assert.match(server, /app\.get\('\/api\/admin\/houseofstrangers\/inventory'[\s\S]*?createHouseOfStrangersInventoryReadHandler/);
+  assert.match(server, /app\.put\('\/api\/admin\/houseofstrangers\/inventory'[\s\S]*?createHouseOfStrangersInventoryUpdateHandler/);
+});
+
+test('House of Strangers booking reads and check-in require explicitly assigned permissions', () => {
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const adminPage = readFileSync(new URL('../src/components/admin/AdminPage.tsx', import.meta.url), 'utf8');
+  const permissionMapStart = server.indexOf('function requiredAdminPermission(');
+  const permissionMapEnd = server.indexOf('async function writeAdminAudit(', permissionMapStart);
+  const permissionMap = server.slice(permissionMapStart, permissionMapEnd);
+
+  assert.match(permissionMap, /pathName === '\/houseofstrangers\/bookings' && req\.method === 'GET'\)[\s\S]*?section: 'houseOfStrangers', action: 'view'/);
+  assert.match(permissionMap, /pathName === '\/houseofstrangers\/bookings\/check-in' && req\.method === 'POST'\)[\s\S]*?section: 'houseOfStrangers', action: 'edit'/);
+  assert.match(adminPage, /canViewHouseOfStrangers=\{hasView\('houseOfStrangers'\)\}/);
+  assert.match(adminPage, /canCheckInHouseOfStrangers=\{hasAction\('houseOfStrangers', 'edit'\)\}/);
+  assert.equal(hasAdminPermission({
+    role: 'custom_admin',
+    permissions: { houseOfStrangers: { view: true } },
+  }, { section: 'houseOfStrangers', action: 'edit' }), false);
+  assert.equal(hasAdminPermission({
+    role: 'custom_admin',
+    permissions: { houseOfStrangers: { view: true, edit: true } },
+  }, { section: 'houseOfStrangers', action: 'edit' }), true);
 });
 
 test('blog category assignments require both category-edit and blog-edit permissions', () => {

@@ -128,6 +128,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     return '/';
   });
+  const houseOfStrangersEntranceMusicRef = useRef<HTMLAudioElement>(null);
+  const houseOfStrangersEntranceRunRef = useRef(0);
+  const [houseOfStrangersEntranceRunId, setHouseOfStrangersEntranceRunId] = useState(0);
+  const [houseOfStrangersGestureRunId, setHouseOfStrangersGestureRunId] = useState(0);
+  const [houseOfStrangersSoundFailureRunId, setHouseOfStrangersSoundFailureRunId] = useState(0);
   const [transitionId, setTransitionId] = useState(1);
   const [readyTransitionId, setReadyTransitionId] = useState(0);
   const [transitionActive, setTransitionActive] = useState(false);
@@ -589,6 +594,26 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     setCurrentPath(nextPath);
   }, [currentPath, isCmsPreview, isServicePortfolioPreview]);
 
+  const startHouseOfStrangersFromNavigation = useCallback(() => {
+    const runId = houseOfStrangersEntranceRunRef.current + 1;
+    houseOfStrangersEntranceRunRef.current = runId;
+    setHouseOfStrangersEntranceRunId(runId);
+    setHouseOfStrangersSoundFailureRunId(0);
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const music = houseOfStrangersEntranceMusicRef.current;
+    if (!music) return;
+    setHouseOfStrangersGestureRunId(runId);
+    music.pause();
+    music.currentTime = 0;
+    music.muted = false;
+    void music.play().catch(() => setHouseOfStrangersSoundFailureRunId(runId));
+  }, []);
+
+  const consumeHouseOfStrangersGesture = useCallback((runId: number) => {
+    setHouseOfStrangersGestureRunId((current) => current === runId ? 0 : current);
+  }, []);
+
   const updateMarketingConsent = useCallback((consent: Exclude<MarketingConsent, null>) => {
     saveMarketingAnalyticsConsent(consent);
     setMarketingConsent(consent);
@@ -715,7 +740,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       return <GetStartedPage onNavigate={navigate} siteContent={siteContent} />;
     }
     if (currentPath === '/houseofstrangers') {
-      return <HouseOfStrangersPage />;
+    return <HouseOfStrangersPage
+      entranceMusicRef={houseOfStrangersEntranceMusicRef}
+      entranceRunId={houseOfStrangersEntranceRunId}
+      gestureRunId={houseOfStrangersGestureRunId}
+      onEntranceGestureConsumed={consumeHouseOfStrangersGesture}
+      soundFailureRunId={houseOfStrangersSoundFailureRunId}
+    />;
     }
     if (currentPath === '/partners/localdrop') {
       return <LocalDropPage onNavigate={navigate} onBusinessModeChange={setLocalDropBusinessMode} />;
@@ -804,6 +835,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       >
         Skip to main content
       </a>
+      <audio
+        ref={houseOfStrangersEntranceMusicRef}
+        src="/houseofstrangers/assets/entrance.mp3"
+        preload="none"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
       <PublicActivityTracker
         pathname={currentPath}
         enabled={!isCmsPreview && marketingConsent === 'accepted'}
@@ -838,6 +876,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
               <Header
                 currentPath={currentPath}
                 onNavigate={navigate}
+                onHouseOfStrangersNavigate={startHouseOfStrangersFromNavigation}
                 siteContent={siteContent}
                 theme={theme}
                 onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}

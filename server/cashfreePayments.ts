@@ -146,6 +146,12 @@ export interface CashfreeWebhookEvent {
   eventType: string;
   providerOrderId: string;
   providerPaymentId: string;
+  refund?: {
+    providerRefundId: string;
+    amountPaise: number;
+    currency: string;
+    status: string;
+  };
 }
 
 export interface CashfreeVerifiedPayment {
@@ -154,12 +160,29 @@ export interface CashfreeVerifiedPayment {
   amountPaise: number;
 }
 
+export interface CashfreeVerifiedRefund {
+  providerOrderId: string;
+  providerPaymentId: string;
+  providerRefundId: string;
+  cashfreeRefundId: string;
+  amountPaise: number;
+  currency: 'INR';
+  status: 'SUCCESS';
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isIdentifier(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value);
+}
+
+function parseCashfreeIdentifier(value: unknown): string | undefined {
+  if (isIdentifier(value)) return value;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? String(value)
+    : undefined;
 }
 
 export function isCashfreeWebhookTimestamp(value: string): boolean {
@@ -196,8 +219,30 @@ export function cashfreeEnvironmentWebhookFingerprint(
 }
 
 export function parseCashfreeWebhook(value: unknown): CashfreeWebhookEvent | undefined {
-  if (!isRecord(value) || typeof value.type !== 'string' ||
-    !/^PAYMENT_[A-Z0-9_]{1,112}$/.test(value.type) || !isRecord(value.data) ||
+  if (!isRecord(value) || typeof value.type !== 'string' || !isRecord(value.data)) return undefined;
+  if (value.type === 'REFUND_STATUS_WEBHOOK' && isRecord(value.data.refund)) {
+    const refund = value.data.refund;
+    const providerOrderId = refund.order_id;
+    const providerPaymentId = parseCashfreeIdentifier(refund.cf_payment_id);
+    const providerRefundId = refund.refund_id;
+    const amountPaise = cashfreeRupeesToPaise(refund.refund_amount);
+    if (!isIdentifier(providerOrderId) || !providerPaymentId ||
+      !isIdentifier(providerRefundId) || amountPaise === undefined ||
+      typeof refund.refund_currency !== 'string' ||
+      typeof refund.refund_status !== 'string') return undefined;
+    return {
+      eventType: value.type,
+      providerOrderId,
+      providerPaymentId,
+      refund: {
+        providerRefundId,
+        amountPaise,
+        currency: refund.refund_currency,
+        status: refund.refund_status,
+      },
+    };
+  }
+  if (!/^PAYMENT_[A-Z0-9_]{1,112}$/.test(value.type) ||
     !isRecord(value.data.order) || !isRecord(value.data.payment)) return undefined;
 
   const providerOrderId = value.data.order.order_id;
@@ -236,5 +281,34 @@ export function verifyCashfreePayment(
     providerPaymentId: expected.providerPaymentId,
     status: value.payment_status,
     amountPaise: paymentAmountPaise,
+  };
+}
+
+export function verifyCashfreeRefund(
+  value: unknown,
+  expected: {
+    providerOrderId: string;
+    providerPaymentId: string;
+    providerRefundId: string;
+    amountPaise: number;
+  },
+): CashfreeVerifiedRefund | undefined {
+  if (!isRecord(value) ||
+    value.order_id !== expected.providerOrderId ||
+    parseCashfreeIdentifier(value.cf_payment_id) !== expected.providerPaymentId ||
+    value.refund_id !== expected.providerRefundId ||
+    value.refund_currency !== 'INR' ||
+    value.refund_status !== 'SUCCESS') return undefined;
+  const amountPaise = cashfreeRupeesToPaise(value.refund_amount);
+  const cashfreeRefundId = parseCashfreeIdentifier(value.cf_refund_id);
+  if (amountPaise === undefined || amountPaise !== expected.amountPaise || !cashfreeRefundId) return undefined;
+  return {
+    providerOrderId: expected.providerOrderId,
+    providerPaymentId: expected.providerPaymentId,
+    providerRefundId: expected.providerRefundId,
+    cashfreeRefundId,
+    amountPaise,
+    currency: 'INR',
+    status: 'SUCCESS',
   };
 }

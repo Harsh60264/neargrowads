@@ -17,6 +17,7 @@ import type { CashfreeGatewayReadiness } from './cashfreeAdmin.ts';
 import type { ServiceOrderPackage } from './serviceOrders.ts';
 import { canAccessServiceStoreAction, serviceStoreAdminAction } from './serviceStoreAuthorization.ts';
 import { prepareLocalDropBusinessPurchase } from './localDropBusinessOrders.ts';
+import { createHouseOfStrangersPaymentConfirmationHandler } from './houseOfStrangersBookingEmail.ts';
 
 const webhookSecret = 'sandbox-webhook-secret';
 const servicePackageId = '123e4567-e89b-42d3-a456-426614174000';
@@ -1391,6 +1392,185 @@ test('webhook invokes purchase confirmation only after the database confirms a c
     providerMode: 'live',
     lineItems: [{ packageCode: 'WILDCARD-BUSINESS-2100', quantity: 2100, lineSubtotalInr: 10000 }],
   });
+});
+
+test('mocked Cashfree House of Strangers success issues one booking-ID confirmation across webhook retries', async () => {
+  const emails: unknown[] = [];
+  let bookingEmailSentAt: string | null = null;
+  const hosOrder = {
+    id: 'database-order-id',
+    provider_order_id: providerOrderId,
+    cashfree_order_id: cashfreeOrderId,
+    order_reference: providerOrderId,
+    customer_name: 'Guest Name',
+    customer_email: 'guest@example.com',
+    provider: 'cashfree',
+    provider_mode: 'live',
+    provider_payment_id: '987654321',
+    payment_status: 'paid',
+    total_amount_paise: 49_900,
+    currency: 'INR',
+    paid_at: '2026-12-18T12:00:00.000Z',
+    line_items: [{
+      packageCode: 'HOS-EARLY',
+      quantity: 1,
+      unitPriceInr: 499,
+      lineSubtotalInr: 499,
+    }],
+  };
+  const emailHandler = createHouseOfStrangersPaymentConfirmationHandler({
+    databaseRequest: async (path, init) => {
+      if (path.includes('service_orders?')) return jsonResponse([hosOrder]);
+      if (path.includes('house_of_strangers_bookings?') && init?.method === 'PATCH') {
+        bookingEmailSentAt = '2026-12-18T12:00:00.000Z';
+        return jsonResponse([{
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          confirmation_email_sent_at: bookingEmailSentAt,
+        }]);
+      }
+      if (path.includes('house_of_strangers_bookings?')) {
+        return jsonResponse([{
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          pass_id: 'early',
+          quantity: 1,
+          amount_paise: 49_900,
+          booking_status: 'paid',
+          confirmation_email_sent_at: bookingEmailSentAt,
+        }]);
+      }
+      throw new Error(`Unexpected email-handler database request: ${path}`);
+    },
+    sendEmail: async (email) => { emails.push(email); },
+    now: () => '2026-12-18T12:00:00.000Z',
+  });
+  const fixture = createWebhookFixture({
+    payment: {
+      cf_payment_id: '987654321',
+      order_id: providerOrderId,
+      order_amount: 499,
+      order_currency: 'INR',
+      payment_amount: 499,
+      payment_currency: 'INR',
+      payment_status: 'SUCCESS',
+      is_captured: true,
+    },
+    order: hosOrder,
+    config: {
+      mode: 'production',
+      apiBaseUrl: 'https://api.cashfree.com/pg',
+      clientId: 'production-client-id',
+      clientSecret: webhookSecret,
+    },
+    mode: 'production',
+    databaseRequest: async (path, init) => {
+      if (path.includes('provider_order_id=eq.')) return jsonResponse([hosOrder]);
+      if (path.includes('id=eq.database-order-id')) return jsonResponse([hosOrder]);
+      if (path.includes('house_of_strangers_bookings?')) {
+        return emailHandler({
+          id: hosOrder.id,
+          orderReference: providerOrderId,
+          providerPaymentId: '987654321',
+          amountPaise: 49_900,
+          providerMode: 'live',
+          lineItems: hosOrder.line_items,
+        }).then(() => jsonResponse([{
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          confirmation_email_sent_at: bookingEmailSentAt,
+        }]));
+      }
+      if (path.includes('process_cashfree_webhook_event_for_mode')) return jsonResponse('already_paid');
+      return jsonResponse('recorded');
+    },
+    onPaymentVerified: emailHandler,
+  });
+
+  const firstResult = await invoke(fixture.handler, signedWebhook(webhookPayload()));
+  const retryResult = await invoke(fixture.handler, signedWebhook(webhookPayload()));
+
+  assert.equal(firstResult.statusCode, 200);
+  assert.equal(retryResult.statusCode, 200);
+  assert.equal(emails.length, 1);
+  assert.equal(bookingEmailSentAt, '2026-12-18T12:00:00.000Z');
+});
+
+test('verified partial Cashfree refund blocks the entire House of Strangers booking idempotently', async () => {
+  const providerRequests: string[] = [];
+  const refundRpcBodies: Array<Record<string, unknown>> = [];
+  let refundRecorded = false;
+  const order = {
+    id: 'database-order-id',
+    provider_order_id: providerOrderId,
+    cashfree_order_id: cashfreeOrderId,
+    provider_payment_id: '987654321',
+    payment_status: 'paid',
+    total_amount_paise: 49_900,
+    currency: 'INR',
+    provider_mode: 'live',
+    line_items: [{
+      packageCode: 'HOS-EARLY',
+      quantity: 1,
+      unitPriceInr: 499,
+      lineSubtotalInr: 499,
+    }],
+  };
+  const fixture = createWebhookFixture({
+    order,
+    config: {
+      mode: 'production',
+      apiBaseUrl: 'https://api.cashfree.com/pg',
+      clientId: 'production-client-id',
+      clientSecret: webhookSecret,
+    },
+    mode: 'production',
+    fetcher: async (input) => {
+      providerRequests.push(String(input));
+      return jsonResponse({
+        order_id: providerOrderId,
+        cf_payment_id: '987654321',
+        cf_refund_id: 123456,
+        refund_id: 'hos-partial-refund-1',
+        refund_amount: 100,
+        refund_currency: 'INR',
+        refund_status: 'SUCCESS',
+      });
+    },
+    databaseRequest: async (path, init) => {
+      if (path.includes('provider_order_id=eq.')) return jsonResponse([order]);
+      if (path.includes('record_house_of_strangers_cashfree_refund')) {
+        refundRpcBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        if (refundRecorded) return jsonResponse('already_refunded');
+        refundRecorded = true;
+        return jsonResponse('refunded');
+      }
+      return jsonResponse('recorded');
+    },
+  });
+  const refundEvent = {
+    type: 'REFUND_STATUS_WEBHOOK',
+    data: {
+      refund: {
+        cf_refund_id: 123456,
+        cf_payment_id: 987654321,
+        refund_id: 'hos-partial-refund-1',
+        order_id: providerOrderId,
+        refund_amount: 100,
+        refund_currency: 'INR',
+        refund_status: 'SUCCESS',
+      },
+    },
+  };
+
+  const firstResult = await invoke(fixture.handler, signedWebhook(refundEvent));
+  const retryResult = await invoke(fixture.handler, signedWebhook(refundEvent));
+
+  assert.equal(firstResult.statusCode, 200);
+  assert.equal(retryResult.statusCode, 200);
+  assert.equal(providerRequests.length, 2);
+  assert.equal(providerRequests[0], `https://api.cashfree.com/pg/orders/${providerOrderId}/refunds/hos-partial-refund-1`);
+  assert.equal(refundRpcBodies.length, 2);
+  assert.equal(refundRpcBodies[0]?.p_refund_amount_paise, 10_000);
+  assert.equal(refundRpcBodies[0]?.p_provider_payment_id, '987654321');
+  assert.equal(refundRpcBodies[0]?.p_order_reference, providerOrderId);
 });
 
 test('pending, failed, and cancelled Cashfree attempts never invoke Client Workspace linking', async (t) => {

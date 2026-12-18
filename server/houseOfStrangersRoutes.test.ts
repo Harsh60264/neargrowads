@@ -4,6 +4,7 @@ import {
   createHouseOfStrangersAvailabilityHandler,
   createHouseOfStrangersCashfreeOrderHandler,
   parseHouseOfStrangersPurchase,
+  readHouseOfStrangersPassInventory,
   type HouseOfStrangersPassInventory,
 } from './houseOfStrangersRoutes.ts';
 import type {
@@ -30,11 +31,18 @@ const readyProduction: CashfreeGatewayReadiness = {
 };
 
 const availablePasses: HouseOfStrangersPassInventory[] = [
-  { passId: 'early', pricePaise: 49_900, capacity: 20, reservedPasses: 0, remainingPasses: 20, salesOpen: true },
-  { passId: 'regular', pricePaise: 69_900, capacity: 20, reservedPasses: 0, remainingPasses: 20, salesOpen: true },
-  { passId: 'duo', pricePaise: 119_900, capacity: 20, reservedPasses: 0, remainingPasses: 20, salesOpen: true },
-  { passId: 'squad', pricePaise: 199_900, capacity: 20, reservedPasses: 0, remainingPasses: 20, salesOpen: true },
+  { passId: 'early', pricePaise: 49_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'regular', pricePaise: 69_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'duo', pricePaise: 119_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'squad', pricePaise: 199_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
 ];
+
+const unlimitedPasses = availablePasses.map((pass) => ({
+  ...pass,
+  capacity: null,
+  unlimitedInventory: true,
+  remainingPasses: null,
+}));
 
 const validDuoPurchase = {
   customerName: 'Ada Lovelace',
@@ -217,6 +225,101 @@ test('creates a production-mode order through the existing Cashfree path with li
   assert.equal(reservationBody.p_provider_mode, 'live');
   assert.equal((result.body as Record<string, unknown>).mode, 'production');
   assert.equal((result.body as Record<string, unknown>).realPaymentsEnabled, true);
+});
+
+test('unlimited inventory makes all four explicitly opened passes available and orderable', async () => {
+  const availability = createHouseOfStrangersAvailabilityHandler({
+    getCashfreeConfig: () => ({
+      mode: 'production',
+      apiBaseUrl: 'https://api.cashfree.com/pg',
+      clientId: 'production-test-client',
+      clientSecret: 'production-test-secret',
+    }),
+    getReadiness: async () => readyProduction,
+    readPassInventory: async () => unlimitedPasses,
+  });
+  const availabilityResult = await invoke(availability, request(undefined));
+  const availabilityBody = availabilityResult.body as {
+    available: boolean;
+    passes: Array<{ passId: string; unlimitedInventory: boolean; available: boolean; remainingPasses: number | null }>;
+  };
+
+  assert.equal(availabilityBody.available, true);
+  assert.deepEqual(availabilityBody.passes.map((pass) => ({
+    passId: pass.passId,
+    unlimitedInventory: pass.unlimitedInventory,
+    available: pass.available,
+    remainingPasses: pass.remainingPasses,
+  })), [
+    { passId: 'early', unlimitedInventory: true, available: true, remainingPasses: null },
+    { passId: 'regular', unlimitedInventory: true, available: true, remainingPasses: null },
+    { passId: 'duo', unlimitedInventory: true, available: true, remainingPasses: null },
+    { passId: 'squad', unlimitedInventory: true, available: true, remainingPasses: null },
+  ]);
+
+  const purchases = [
+    { ...validDuoPurchase, passId: 'early', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },
+    { ...validDuoPurchase, passId: 'regular', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },
+    validDuoPurchase,
+    { ...validDuoPurchase, passId: 'squad', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },
+  ];
+  for (const purchase of purchases) {
+    const checkout = makeOrderHandler({ inventory: unlimitedPasses, mode: 'production' });
+    const result = await invoke(checkout.handler, request(purchase));
+    assert.equal(result.statusCode, 201, purchase.passId);
+    assert.equal(checkout.providerCalls.length, 1, purchase.passId);
+    assert.equal(checkout.providerCalls[0]?.url, 'https://api.cashfree.com/pg/orders');
+  }
+});
+
+test('pass inventory RPC rows parse the explicit unlimited flag and paid totals', async () => {
+  const rpcRows = availablePasses.map((pass) => ({
+    pass_id: pass.passId,
+    price_paise: pass.pricePaise,
+    capacity: pass.capacity,
+    unlimited_inventory: pass.unlimitedInventory,
+    reserved_passes: pass.reservedPasses,
+    remaining_passes: pass.remainingPasses,
+    sales_open: pass.salesOpen,
+    paid_booking_count: pass.paidBookingCount,
+    paid_guest_count: pass.paidGuestCount,
+    paid_revenue_paise: pass.paidRevenuePaise,
+  }));
+  const inventory = await readHouseOfStrangersPassInventory(async () => jsonResponse(rpcRows));
+
+  assert.deepEqual(inventory, availablePasses);
+});
+
+test('unset capacity is not unlimited and cannot start checkout', async () => {
+  const unsetPasses = availablePasses.map((pass) => ({
+    ...pass,
+    capacity: null,
+    unlimitedInventory: false,
+    remainingPasses: null,
+  }));
+  const availability = createHouseOfStrangersAvailabilityHandler({
+    getCashfreeConfig: () => ({
+      mode: 'production',
+      apiBaseUrl: 'https://api.cashfree.com/pg',
+      clientId: 'production-test-client',
+      clientSecret: 'production-test-secret',
+    }),
+    getReadiness: async () => readyProduction,
+    readPassInventory: async () => unsetPasses,
+  });
+  const availabilityResult = await invoke(availability, request(undefined));
+  const availabilityBody = availabilityResult.body as {
+    available: boolean;
+    passes: Array<{ unlimitedInventory: boolean; available: boolean }>;
+  };
+  assert.equal(availabilityBody.available, false);
+  assert.ok(availabilityBody.passes.every((pass) => !pass.unlimitedInventory && !pass.available));
+
+  const checkout = makeOrderHandler({ inventory: unsetPasses, mode: 'production' });
+  const checkoutResult = await invoke(checkout.handler, request(validDuoPurchase));
+  assert.equal(checkoutResult.statusCode, 409);
+  assert.equal(checkout.providerCalls.length, 0);
+  assert.equal(checkout.databaseCalls.length, 0);
 });
 
 test('rejects invalid confirmation and unavailable stock before creating a Cashfree order', async () => {

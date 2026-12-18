@@ -13,10 +13,12 @@ import {
   cashfreeWebhookFingerprint,
   parseCashfreeWebhook,
   verifyCashfreePayment,
+  verifyCashfreeRefund,
   verifyCashfreeWebhookSignature,
   type CashfreeEnvironmentDiagnostics,
   type CashfreePaymentMode,
 } from './cashfreePayments.ts';
+import { getHouseOfStrangersPurchase } from './houseOfStrangersBookingEmail.ts';
 import {
   buildServiceOrderLines,
   InvalidServiceEnquiryError,
@@ -28,6 +30,7 @@ import {
 
 export interface CashfreeHttpRequest {
   body?: unknown;
+  query?: Record<string, unknown>;
   rawBody?: Buffer;
   ip?: string;
   socket?: { remoteAddress?: string };
@@ -698,7 +701,7 @@ export function createCashfreeWebhookHandler(deps: CashfreeWebhookDependencies):
 
     try {
       const orderQuery = new URLSearchParams({
-        select: 'id,provider_order_id,cashfree_order_id,total_amount_paise,currency,provider_mode,line_items',
+        select: 'id,provider_order_id,cashfree_order_id,total_amount_paise,currency,provider_mode,line_items,provider_payment_id,payment_status',
         provider: 'eq.cashfree',
         provider_order_id: `eq.${event.providerOrderId}`,
         limit: '1',
@@ -719,6 +722,68 @@ export function createCashfreeWebhookHandler(deps: CashfreeWebhookDependencies):
       }
       if (typeof order.cashfree_order_id !== 'string') {
         res.status(503).json({ message: 'Cashfree order creation is still being reconciled.' });
+        return;
+      }
+
+      if (event.refund) {
+        if (event.refund.status !== 'SUCCESS' || event.refund.currency !== 'INR' ||
+          (config.mode || 'sandbox') !== 'production') {
+          res.status(200).json({ received: true });
+          return;
+        }
+        if (!getHouseOfStrangersPurchase(order.line_items, Number(order.total_amount_paise))) {
+          res.status(200).json({ received: true });
+          return;
+        }
+        if (order.payment_status !== 'paid' && order.payment_status !== 'refunded') {
+          throw new Error('cashfree_refund_order_not_reconciled');
+        }
+        if (order.provider_payment_id !== event.providerPaymentId) {
+          res.status(200).json({ received: true });
+          return;
+        }
+
+        const refundResponse = await fetcher(
+          `${config.apiBaseUrl || 'https://api.cashfree.com/pg'}/orders/${encodeURIComponent(event.providerOrderId)}/refunds/${encodeURIComponent(event.refund.providerRefundId)}`,
+          {
+            headers: {
+              'x-client-id': config.clientId,
+              'x-client-secret': config.clientSecret,
+              'x-api-version': CASHFREE_API_VERSION,
+              Accept: 'application/json',
+            },
+            signal: AbortSignal.timeout(10_000),
+          },
+        );
+        if (!refundResponse.ok) throw new Error('cashfree_refund_lookup_failed');
+        const refundValue: unknown = await refundResponse.json();
+        const verifiedRefund = verifyCashfreeRefund(refundValue, {
+          providerOrderId: event.providerOrderId,
+          providerPaymentId: event.providerPaymentId,
+          providerRefundId: event.refund.providerRefundId,
+          amountPaise: event.refund.amountPaise,
+        });
+        if (!verifiedRefund) throw new Error('cashfree_refund_state_mismatch');
+
+        const refundProcessResponse = await deps.databaseRequest(
+          'rest/v1/rpc/record_house_of_strangers_cashfree_refund',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              p_order_reference: verifiedRefund.providerOrderId,
+              p_provider_payment_id: verifiedRefund.providerPaymentId,
+              p_provider_refund_id: verifiedRefund.providerRefundId,
+              p_cashfree_refund_id: verifiedRefund.cashfreeRefundId,
+              p_refund_amount_paise: verifiedRefund.amountPaise,
+              p_currency: verifiedRefund.currency,
+            }),
+          },
+        );
+        const refundResult = await jsonResponse<string>(refundProcessResponse);
+        if (refundResult !== 'refunded' && refundResult !== 'already_refunded') {
+          throw new Error('cashfree_refund_processing_failed');
+        }
+        res.status(200).json({ received: true });
         return;
       }
 

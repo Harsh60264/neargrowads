@@ -100,7 +100,7 @@ interface AdminSession {
     email: string;
     role: 'owner' | 'super_admin' | 'custom_admin';
     status: 'pending' | 'active' | 'disabled';
-    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'nearbyListings' | 'securityMonitoring' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
+    permissions: Partial<Record<'dashboard' | 'leads' | 'serviceStore' | 'content' | 'mascot' | 'caseStudies' | 'servicesManagement' | 'blogs' | 'team' | 'categories' | 'deliveryTeam' | 'clientWorkspace' | 'nearbyListings' | 'securityMonitoring' | 'houseOfStrangers' | 'settings', Partial<Record<'view' | 'create' | 'edit' | 'delete' | 'publish' | 'export', boolean>>>>;
     isPrimaryOwner: boolean;
     username?: string;
     mustChangePassword?: boolean;
@@ -1074,7 +1074,11 @@ export function AdminPage({ section, blogMode, isNewBlog = false, onNavigate, on
           : section === 'seo'
             ? <AdminSeoManagement onNavigate={navigate} />
           : section === 'settings'
-            ? <AdminSettings onNavigate={navigate} />
+            ? <AdminSettings
+              onNavigate={navigate}
+              canViewHouseOfStrangers={hasView('houseOfStrangers')}
+              canCheckInHouseOfStrangers={hasAction('houseOfStrangers', 'edit')}
+            />
             : null;
   const activeSection = section === 'leads' ? 'leads'
     : section === 'serviceStore' ? 'serviceStore'

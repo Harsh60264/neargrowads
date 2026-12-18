@@ -25,6 +25,7 @@ import { getCtaDestination, isSafePublicDestination } from '../../data/publicLin
 interface HeaderProps {
   currentPath: string;
   onNavigate: (path: string) => void;
+  onHouseOfStrangersNavigate: () => void;
   siteContent?: SiteContent;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
@@ -48,6 +49,7 @@ const categoryIcons = {
 export const Header: React.FC<HeaderProps> = ({
   currentPath,
   onNavigate,
+  onHouseOfStrangersNavigate,
   siteContent = DEFAULT_SITE_CONTENT,
   theme,
   onToggleTheme,
@@ -144,6 +146,7 @@ export const Header: React.FC<HeaderProps> = ({
       document.getElementById(path.split('#')[1])?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
+    if (path === '/houseofstrangers') onHouseOfStrangersNavigate();
     onNavigate(path);
   };
   const handlePublicDestination = (destination: string) => {
