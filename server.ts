@@ -7,11 +7,22 @@ import {
   createCashfreeActivationHandler,
   createCashfreeOrderHandler,
   createCashfreeWebhookHandler,
+  type CashfreeHttpRequest,
+  type CashfreeHttpResponse,
 } from './server/cashfreePaymentRoutes.ts';
 import {
   createAppCashfreeOrderHandler,
   createAppCustomerOrdersHandler,
 } from './server/appCashfreeRoutes.ts';
+import {
+  createHouseOfStrangersAvailabilityHandler,
+  createHouseOfStrangersCashfreeOrderHandler,
+  readHouseOfStrangersPassInventory,
+} from './server/houseOfStrangersRoutes.ts';
+import {
+  createHouseOfStrangersInventoryReadHandler,
+  createHouseOfStrangersInventoryUpdateHandler,
+} from './server/houseOfStrangersAdmin.ts';
 import { createClientWorkspaceRouter } from './server/clientWorkspaceRoutes.ts';
 import { createClientWorkspaceAdminRouter } from './server/clientWorkspaceAdminRoutes.ts';
 import { syncVerifiedServiceOrderToClientWorkspace } from './server/clientWorkspaceOrderSync.ts';
@@ -15626,6 +15637,62 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     getReadiness: cashfreeGatewayReadiness,
     getMode: () => resolveCashfreeEnvironment(process.env)?.mode || 'unconfigured',
   }));
+
+  app.get('/api/houseofstrangers/availability', createHouseOfStrangersAvailabilityHandler({
+    getCashfreeConfig: () => getCashfreeConfig(),
+    getReadiness: cashfreeGatewayReadiness,
+    readPassInventory: () => readHouseOfStrangersPassInventory(supabaseAdminRequest),
+  }));
+  app.post('/api/houseofstrangers/orders', createHouseOfStrangersCashfreeOrderHandler({
+    getCashfreeConfig: () => getCashfreeConfig(),
+    getReadiness: cashfreeGatewayReadiness,
+    readPassInventory: () => readHouseOfStrangersPassInventory(supabaseAdminRequest),
+    databaseRequest: supabaseAdminRequest,
+    getReturnUrl: (orderReference) => {
+      const returnUrl = new URL('/houseofstrangers', canonicalSiteOrigin());
+      returnUrl.searchParams.set('cashfree_order_id', orderReference);
+      return returnUrl.toString();
+    },
+    allowOrder: (req, res) => {
+      if (!isSameOriginRequest(req as Request)) {
+        res.status(403).json({ message: 'House of Strangers checkout must be started from this website.' });
+        return false;
+      }
+      return serviceOrderRateLimit(req as Request, res as Response);
+    },
+  }));
+
+  const houseOfStrangersAdminDependencies = {
+    requireOwner: (req: CashfreeHttpRequest, res: CashfreeHttpResponse) =>
+      requireOwner(req as Request, res as Response),
+    isSameOrigin: (req: CashfreeHttpRequest) => isSameOriginRequest(req as Request),
+    currentAdmin: (_req: CashfreeHttpRequest, res: CashfreeHttpResponse) => currentAdmin(res as Response),
+    reauthenticate: async (
+      req: CashfreeHttpRequest,
+      res: CashfreeHttpResponse,
+      identity: { id: string },
+      password: unknown,
+      message: string,
+    ) => {
+      const currentIdentity = currentAdmin(res as Response);
+      if (!currentIdentity || currentIdentity.id !== identity.id) return false;
+      return Boolean(await reauthenticateAdminRequest(
+        req as Request,
+        res as Response,
+        currentIdentity,
+        password,
+        message,
+      ));
+    },
+    readPassInventory: () => readHouseOfStrangersPassInventory(supabaseAdminRequest),
+    databaseRequest: supabaseAdminRequest,
+    writeAudit: (actorId: string, details: Record<string, unknown>) =>
+      writeAdminAudit(actorId, 'house_of_strangers.inventory.updated', 'settings', undefined, details),
+  };
+  app.get('/api/admin/houseofstrangers/inventory',
+    createHouseOfStrangersInventoryReadHandler(houseOfStrangersAdminDependencies));
+  app.put('/api/admin/houseofstrangers/inventory',
+    createHouseOfStrangersInventoryUpdateHandler(houseOfStrangersAdminDependencies));
 
   app.get('/api/catalogue/:slug', async (req: Request, res: Response): Promise<void> => {
     try {

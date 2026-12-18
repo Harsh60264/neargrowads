@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, Download, Eye, EyeOff, LoaderCircle, RefreshCw, Save, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
+import { AdminHouseOfStrangersInventory } from './AdminHouseOfStrangersInventory';
 import { getAdminArchiveOutcome } from './adminArchiveOutcome';
 import { canCancelAdminInvitation } from './adminInvitationPolicy';
 import {
@@ -1415,6 +1416,8 @@ export function AdminSettings({ onNavigate: _onNavigate }: { onNavigate: (path: 
           </div>}
         </Panel>
       )}
+
+      {isPrimaryOwner && <AdminHouseOfStrangersInventory currentPassword={reauthPassword} />}
 
       {isPrimaryOwner && <Panel title="Active Sessions" description="Revoke any administrator session immediately. Revocation is enforced by the server for every admin API call.">
         <div className="space-y-2">

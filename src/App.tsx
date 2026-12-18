@@ -17,6 +17,7 @@ const BlogPostPage = React.lazy(() => import('./components/blog/BlogPostPage').t
 const ContactPage = React.lazy(() => import('./components/contact/ContactPage').then((module) => ({ default: module.ContactPage })));
 const GetStartedPage = React.lazy(() => import('./components/contact/GetStartedPage').then((module) => ({ default: module.GetStartedPage })));
 const LocalDropPage = React.lazy(() => import('./components/partners/LocalDropPage').then((module) => ({ default: module.LocalDropPage })));
+const HouseOfStrangersPage = React.lazy(() => import('./components/houseOfStrangers/HouseOfStrangersPage').then((module) => ({ default: module.HouseOfStrangersPage })));
 const PartnerAuthPage = React.lazy(() => import('./components/partners/PartnerAuthPage').then((module) => ({ default: module.PartnerAuthPage })));
 const PrivacyPolicy = React.lazy(() => import('./components/legal/PrivacyPolicy').then((module) => ({ default: module.PrivacyPolicy })));
 const TermsPage = React.lazy(() => import('./components/legal/TermsPage').then((module) => ({ default: module.TermsPage })));
@@ -345,6 +346,10 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       '/partners/localdrop': {
         title: 'NearGrow WildCard | Delivery Partner Opportunities | NearGrow Ads',
         description: 'Explore NearGrow WildCard and share your interest in local promotional card campaigns as a delivery partner or business.',
+      },
+      '/houseofstrangers': {
+        title: 'House of Strangers | The Last House Party | NearGrow Ads',
+        description: 'Join House of Strangers in Janakpuri, New Delhi, on 31 December 2026. Explore event passes and age requirements.',
       },
       '/partners/portal-preview': {
         title: 'Partner Login | NearGrow WildCard',
@@ -708,6 +713,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     if (currentPath === '/get-started') {
       return <GetStartedPage onNavigate={navigate} siteContent={siteContent} />;
+    }
+    if (currentPath === '/houseofstrangers') {
+      return <HouseOfStrangersPage />;
     }
     if (currentPath === '/partners/localdrop') {
       return <LocalDropPage onNavigate={navigate} onBusinessModeChange={setLocalDropBusinessMode} />;

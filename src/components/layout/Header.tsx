@@ -377,6 +377,17 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+          <a
+            href="/houseofstrangers"
+            style={{ order: siteContent.navigation.length + 1 }}
+            onClick={(event) => handleNavigationAnchor(event, '/houseofstrangers')}
+            aria-current={currentPath === '/houseofstrangers' ? 'page' : undefined}
+            className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
+              currentPath === '/houseofstrangers' ? 'text-[#171A17]' : ''
+            }`}
+          >
+            House of Strangers
+          </a>
         </nav>
 
         {/* Zone 3: 1 Primary Action (Single CTA button) */}
@@ -517,20 +528,44 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {navItem('contact').label}
             </a>
-            <a
-              href="/partners/localdrop"
-              style={{ order: siteContent.navigation.length, width: 'calc(50% - 0.25rem)' }}
-              onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')}
-              aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
-              className={`min-h-11 p-2.5 rounded-lg text-left text-sm font-medium ${currentPath.startsWith('/partners/') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'text-[#626A63] bg-[#F7F9F6]'}`}
-            >
-              Wildcard Service
-            </a>
+            <div className="flex w-full flex-wrap gap-2" style={{ order: siteContent.navigation.length }}>
+              <button
+                type="button"
+                onClick={() => setPartnersOpen((open) => !open)}
+                aria-expanded={partnersOpen}
+                aria-controls="mobile-partners-navigation-menu"
+                aria-current={currentPath.startsWith('/partners/') ? 'page' : undefined}
+                className={`flex min-h-11 items-center justify-between rounded-lg p-2.5 text-left text-sm font-medium ${
+                  currentPath.startsWith('/partners/') ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'bg-[#F7F9F6] text-[#626A63]'
+                }`}
+                style={{ width: 'calc(50% - 0.25rem)' }}
+              >
+                Partners <ChevronDown className={`h-4 w-4 transition-transform ${partnersOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+              <a
+                href="/houseofstrangers"
+                onClick={(event) => handleNavigationAnchor(event, '/houseofstrangers')}
+                aria-current={currentPath === '/houseofstrangers' ? 'page' : undefined}
+                className={`min-h-11 rounded-lg p-2.5 text-left text-sm font-medium ${
+                  currentPath === '/houseofstrangers' ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'bg-[#F7F9F6] text-[#626A63]'
+                }`}
+                style={{ width: 'calc(50% - 0.25rem)' }}
+              >
+                House of Strangers
+              </a>
+              {partnersOpen && (
+                <div
+                  id="mobile-partners-navigation-menu"
+                  className={`w-full rounded-xl border p-2 ${
+                    theme === 'dark' ? 'border-[#253B2D] bg-[#101915]' : 'border-[#E5E9E4] bg-white'
+                  }`}
+                >
+                  <a href="/partners/localdrop" onClick={(event) => handleNavigationAnchor(event, '/partners/localdrop')} className={partnersMenuItemClass}>Wildcard Service</a>
+                  <a href="/partners/login" onClick={(event) => handleNavigationAnchor(event, '/partners/login')} className={partnersMenuItemClass}>Partner Login</a>
+                </div>
+              )}
+            </div>
           </div>
-
-          <a href="/partners/login" onClick={(event) => handleNavigationAnchor(event, '/partners/login')} className="block w-full min-h-11 rounded-lg bg-[#F7F9F6] p-2.5 text-left text-sm text-[#626A63]">
-            Partner Login
-          </a>
 
           <div className={`border-t pt-3 ${theme === 'dark' ? 'border-[#253B2D]' : 'border-[#E5E9E4]'}`}>
             <div className={`mb-2 text-xs font-semibold uppercase tracking-wider ${theme === 'dark' ? 'text-[#ECF3EE]' : 'text-[#171A17]'}`}>
