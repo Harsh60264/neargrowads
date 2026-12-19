@@ -76,6 +76,10 @@ test('confirmation email contains payment proof and a safe booking-ID entry pass
   assert.match(email.text, /Amount paid: ₹1,199/);
   assert.match(email.text, new RegExp(`Cashfree payment ID: ${confirmation.paymentId}`));
   assert.match(email.text, new RegExp(`Booking ID \\/ entry pass: ${confirmation.bookingId}`));
+  assert.match(email.text, /Age group: 18–35 years only\./);
+  assert.match(email.text, /Alcohol, if available, is charged separately\. It is not included in the pass price\./);
+  assert.match(email.html, /Age group: 18–35 years only\./);
+  assert.match(email.html, /Alcohol, if available, is charged separately\. It is not included in the pass price\./);
 });
 
 test('Resend request uses the booking ID as an idempotency key without sending a real email', async () => {

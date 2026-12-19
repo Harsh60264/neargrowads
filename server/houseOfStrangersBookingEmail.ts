@@ -1,5 +1,6 @@
 import {
   formatHouseOfStrangersPrice,
+  HOUSE_OF_STRANGERS_EVENT_CONDITIONS,
   getHouseOfStrangersPass,
 } from '../src/data/houseOfStrangers.ts';
 
@@ -94,12 +95,13 @@ export function buildHouseOfStrangersConfirmationEmail(email: HouseOfStrangersCo
     `Cashfree order reference: ${email.orderReference}`,
     `Cashfree payment ID: ${email.paymentId}`,
     `Booking ID / entry pass: ${email.bookingId}`,
+    ...HOUSE_OF_STRANGERS_EVENT_CONDITIONS,
     'Show your booking ID to event staff at entry. Staff will verify the paid booking and mark it checked in.',
   ].join('\n');
 
   return {
     subject,
-    html: `<!doctype html><html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#14251A"><h1>House of Strangers booking confirmed</h1><p>Hello ${escaped.name},</p><p>Your payment has been verified by Cashfree and your entry booking is confirmed.</p><h2>Payment receipt <small>(not a tax invoice)</small></h2><p><strong>Receipt reference:</strong> ${escaped.bookingId}<br><strong>Payment date:</strong> ${escaped.paymentDate} IST<br><strong>Amount paid:</strong> ${escapeHtml(amount)} INR</p><p><strong>Pass:</strong> ${escaped.pass}<br><strong>Quantity:</strong> ${email.quantity}<br><strong>Guests:</strong> ${email.guestCount}</p><p><strong>Cashfree order reference:</strong> ${escaped.orderReference}<br><strong>Cashfree payment ID:</strong> ${escaped.paymentId}</p><p><strong>Booking ID / entry pass:</strong> ${escaped.bookingId}</p><p>Show your booking ID to event staff at entry. Staff will verify the paid booking and mark it checked in.</p></body></html>`,
+    html: `<!doctype html><html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#14251A"><h1>House of Strangers booking confirmed</h1><p>Hello ${escaped.name},</p><p>Your payment has been verified by Cashfree and your entry booking is confirmed.</p><h2>Payment receipt <small>(not a tax invoice)</small></h2><p><strong>Receipt reference:</strong> ${escaped.bookingId}<br><strong>Payment date:</strong> ${escaped.paymentDate} IST<br><strong>Amount paid:</strong> ${escapeHtml(amount)} INR</p><p><strong>Pass:</strong> ${escaped.pass}<br><strong>Quantity:</strong> ${email.quantity}<br><strong>Guests:</strong> ${email.guestCount}</p><p><strong>Cashfree order reference:</strong> ${escaped.orderReference}<br><strong>Cashfree payment ID:</strong> ${escaped.paymentId}</p><p><strong>Booking ID / entry pass:</strong> ${escaped.bookingId}</p><h2>Event conditions</h2><ul>${HOUSE_OF_STRANGERS_EVENT_CONDITIONS.map((condition) => `<li>${escapeHtml(condition)}</li>`).join('')}</ul><p>Show your booking ID to event staff at entry. Staff will verify the paid booking and mark it checked in.</p></body></html>`,
     text,
   };
 }

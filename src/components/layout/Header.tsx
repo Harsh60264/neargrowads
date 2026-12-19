@@ -82,6 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [expandedMobileServiceCategories, setExpandedMobileServiceCategories] = useState<Set<string>>(new Set());
   const dropdownRef = useRef<HTMLDivElement>(null);
   const partnersDropdownRef = useRef<HTMLDivElement>(null);
+  const mobilePartnersDropdownRef = useRef<HTMLDivElement>(null);
   const servicesTriggerRef = useRef<HTMLButtonElement>(null);
   const servicesCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibleCategories = useMemo(
@@ -107,7 +108,10 @@ export const Header: React.FC<HeaderProps> = ({
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setServicesOpen(false);
       }
-      if (partnersDropdownRef.current && !partnersDropdownRef.current.contains(e.target as Node)) {
+      if (
+        !partnersDropdownRef.current?.contains(e.target as Node) &&
+        !mobilePartnersDropdownRef.current?.contains(e.target as Node)
+      ) {
         setPartnersOpen(false);
       }
     };
@@ -531,7 +535,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {navItem('contact').label}
             </a>
-            <div className="flex w-full flex-wrap gap-2" style={{ order: siteContent.navigation.length }}>
+            <div ref={mobilePartnersDropdownRef} className="flex w-full flex-wrap gap-2" style={{ order: siteContent.navigation.length }}>
               <button
                 type="button"
                 onClick={() => setPartnersOpen((open) => !open)}

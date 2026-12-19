@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, LoaderCircle, RefreshCw, Search } from 'lucide-react';
+import { HOUSE_OF_STRANGERS_EVENT_CONDITIONS } from '../../data/houseOfStrangers';
 
 interface HouseOfStrangersBooking {
   id: string;
@@ -137,6 +138,9 @@ export function AdminHouseOfStrangersBookings({ canCheckIn }: { canCheckIn: bool
             Search by the booking ID sent after verified payment, or review the latest 100 bookings.
             The booking ID is the entry credential; staff can verify and check it in here. QR scanning is not currently supported.
           </p>
+          <ul className="mt-2 list-inside list-disc space-y-1 text-xs leading-5 text-[#DCE8DD]" aria-label="House of Strangers event conditions">
+            {HOUSE_OF_STRANGERS_EVENT_CONDITIONS.map((condition) => <li key={condition}>{condition}</li>)}
+          </ul>
         </div>
         <button
           type="button"

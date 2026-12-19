@@ -60,10 +60,13 @@
 .hos-page .hos-duo-rule{padding:12px;border-radius:6px;background:#e1ebde}
 .hos-page .hos-form-message{padding:9px 11px;border-radius:6px;background:#e1ebde;line-height:1.45}
 .hos-page .hos-order-reference{padding:10px;border:1px solid #236046;border-radius:6px;overflow-wrap:anywhere;font-size:13px}
+.hos-page .hos-event-conditions{margin:12px 0;padding:12px 15px;border:1px solid #b99b63;border-radius:7px;background:#f3ecdc;color:#173b2c;font-size:13px;line-height:1.5}
+.hos-page .hos-event-conditions li+li{margin-top:4px}
+.hos-page .hos-passes .hos-event-conditions{max-width:450px}
 .hos-page .hos-secure-note{margin-top:12px;color:#486158;font-size:12px;line-height:1.45;text-align:center}
 .hos-page .hos-sound-error{position:absolute;inset:auto 16px 75px;text-align:center;color:#fff;font-size:13px}
 .hos-page .hos-guests{margin-top:6px;color:#345448}
-@media(max-width:600px){.hos-page .hos-availability{font-size:13px}.hos-page .hos-stock{font-size:11px}}
+@media(max-width:600px){.hos-page .hos-availability{font-size:13px}.hos-page .hos-stock{font-size:11px}.hos-page .hos-event-conditions{font-size:12px;padding:10px 74px 10px 12px}}
 :root:has(.hos-page){scroll-behavior:smooth;scroll-padding-top:68px}
 @media(max-width:600px){:root:has(.hos-page){scroll-padding-top:60px}}
 @media(prefers-reduced-motion:reduce){:root:has(.hos-page){scroll-behavior:auto}}

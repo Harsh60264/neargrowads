@@ -7,6 +7,7 @@ import {
 import { loadCashfreeCheckout } from '../../data/cashfreeSdk';
 import {
   formatHouseOfStrangersPrice,
+  HOUSE_OF_STRANGERS_EVENT_CONDITIONS,
   HOUSE_OF_STRANGERS_PASSES,
   type HouseOfStrangersPassId,
 } from '../../data/houseOfStrangers';
@@ -603,7 +604,10 @@ export function HouseOfStrangersPage({
             <div>
               <div className="hos-over">The guest list</div>
               <h2>Choose your <em>pass.</em></h2>
-              <p className="hos-note">Ages 18–25 only. Every pass includes food, soft drinks, live music and games.</p>
+              <p className="hos-note">Ages 18–35 only. Every pass includes food, soft drinks, live music and games.</p>
+              <ul className="hos-event-conditions" aria-label="Event conditions">
+                {HOUSE_OF_STRANGERS_EVENT_CONDITIONS.map((condition) => <li key={condition}>{condition}</li>)}
+              </ul>
               {availabilityError && <p className="hos-availability hos-availability-error" role="alert">{availabilityError}</p>}
               {availability && <p className="hos-availability" role="status">{availability.message} {availability.realPaymentsEnabled
                 ? 'Cashfree Production is enabled; successful payments transfer real funds.'
@@ -620,7 +624,7 @@ export function HouseOfStrangersPage({
                       ? '4 guests'
                       : '1 guest';
                   const inventoryDescription = passInventory?.unlimitedInventory
-                    ? ' · Limited entry · ages 18–25 only'
+                    ? ' · Limited entry · ages 18–35 only'
                     : passInventory?.remainingPasses !== null &&
                     passInventory?.remainingPasses !== undefined
                       ? ` · ${passInventory.remainingPasses} remaining`
@@ -669,9 +673,9 @@ export function HouseOfStrangersPage({
           <div><div className="hos-over">Before you come</div><h2>Good to <em>know.</em></h2></div>
           <div className="hos-faq">
             <details open><summary>Where’s the house?</summary><p>Janakpuri, New Delhi. The exact address will be shared privately with confirmed guests on 25 December 2026.</p></details>
-            <details><summary>Who can come?</summary><p>Guests aged 18–25 only. You’re welcome to come alone or with friends.</p></details>
-            <details><summary>Who can use a Duo Pass?</summary><p>Each Duo Pass admits one woman and one man, both aged 18–25. Two Duo Passes cover two women and two men.</p></details>
-            <details><summary>What’s included in my pass?</summary><p>Delhi food, soft drinks, a live singer, games and the midnight countdown are included in every pass.</p></details>
+            <details><summary>Who can come?</summary><p>Guests aged 18–35 only. You’re welcome to come alone or with friends.</p></details>
+            <details><summary>Who can use a Duo Pass?</summary><p>Each Duo Pass admits one woman and one man, both aged 18–35. Two Duo Passes cover two women and two men.</p></details>
+            <details><summary>What’s included in my pass?</summary><p>Delhi food, soft drinks, a live singer, games and the midnight countdown are included in every pass. Alcohol, if available, is charged separately and is not included in the pass price.</p></details>
           </div>
         </section>
 
@@ -697,19 +701,27 @@ export function HouseOfStrangersPage({
       <p>The Last House Party<br />{EVENT_DATE} · {LOCATION}</p>
       <div className="hos-bill"><span>{quantity} × {selectedPassInfo.name}{duoSummary ? ` · ${duoSummary}` : ''}</span><strong>{formatHouseOfStrangersPrice(totalPaise)}</strong></div>
       <p className="hos-guests">Entry for {guests} {guests === 1 ? 'guest' : 'guests'}{duoSummary ? ` · ${duoSummary} (one woman and one man per Duo Pass)` : ''}</p>
+      <ul className="hos-event-conditions" aria-label="Event conditions">
+        {HOUSE_OF_STRANGERS_EVENT_CONDITIONS.map((condition) => <li key={condition}>{condition}</li>)}
+      </ul>
       <form className="hos-booking-form" onSubmit={(event) => void submitBooking(event)}>
         <label>Full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label>Email<input required type="email" maxLength={255} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
         <label>Phone<input required type="tel" minLength={7} maxLength={25} autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-        <label className="hos-check"><input type="checkbox" checked={ageConfirmed} onChange={(event) => setAgeConfirmed(event.target.checked)} required /><span>I confirm every guest is aged 18–25.</span></label>
-        {selectedPass === 'duo' && <label className="hos-check hos-duo-rule"><input type="checkbox" checked={duoConfirmed} onChange={(event) => setDuoConfirmed(event.target.checked)} required /><span>I confirm each Duo Pass is for one woman and one man, both aged 18–25. For {quantity} Duo Pass{quantity === 1 ? '' : 'es'}: {duoSummary}.</span></label>}
+        <label className="hos-check"><input type="checkbox" checked={ageConfirmed} onChange={(event) => setAgeConfirmed(event.target.checked)} required /><span>I confirm every guest is aged 18–35.</span></label>
+        {selectedPass === 'duo' && <label className="hos-check hos-duo-rule"><input type="checkbox" checked={duoConfirmed} onChange={(event) => setDuoConfirmed(event.target.checked)} required /><span>I confirm each Duo Pass is for one woman and one man, both aged 18–35. For {quantity} Duo Pass{quantity === 1 ? '' : 'es'}: {duoSummary}.</span></label>}
         <label className="hos-check"><input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} required /><span>I agree to the <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and allow my details to be used to process this booking.</span></label>
         {availabilityError && <p className="hos-form-message" role="alert">{availabilityError}</p>}
         {availability && !availability.available && <p className="hos-form-message" role="status">{availability.message}</p>}
         {checkoutError && <p className="hos-form-message" role="alert">{checkoutError}</p>}
         {checkoutNotice && <p className="hos-form-message" role="status" aria-live="polite">{checkoutNotice}</p>}
         {paymentStatus && <p className="hos-form-message" role="status">{paymentStatus}</p>}
-        {bookingPassId && <p className="hos-order-reference" role="status">Digital entry pass — booking ID: <strong>{bookingPassId}</strong></p>}
+        {bookingPassId && <>
+          <p className="hos-order-reference" role="status">Digital entry pass — booking ID: <strong>{bookingPassId}</strong></p>
+          <ul className="hos-event-conditions" aria-label="Entry pass conditions">
+            {HOUSE_OF_STRANGERS_EVENT_CONDITIONS.map((condition) => <li key={condition}>{condition}</li>)}
+          </ul>
+        </>}
         {checkoutOrder && <p className="hos-order-reference">Order reference: <strong>{checkoutOrder.orderReference}</strong><br />{checkoutOrder.mode === 'production' ? 'Cashfree Production order · real payment' : 'Cashfree Sandbox order · no live payment'}</p>}
         <button type="submit" className="hos-cta" disabled={checkoutBusy || Boolean(checkoutOrder) || !selectedAvailability?.available}>
           {checkoutBusy ? 'Connecting to Cashfree…' : checkoutOrder ? 'Cashfree order created' : availability?.mode === 'production' ? 'Continue to Cashfree Production' : 'Continue to Cashfree Sandbox'}

@@ -5,6 +5,11 @@ export const HOUSE_OF_STRANGERS_PASSES = [
   { id: 'squad', code: 'HOS-SQUAD', name: 'Squad of 4', guestsPerPass: 4, pricePaise: 199_900 },
 ] as const;
 
+export const HOUSE_OF_STRANGERS_EVENT_CONDITIONS = [
+  'Age group: 18–35 years only.',
+  'Alcohol, if available, is charged separately. It is not included in the pass price.',
+] as const;
+
 export type HouseOfStrangersPassId = typeof HOUSE_OF_STRANGERS_PASSES[number]['id'];
 
 export function getHouseOfStrangersPass(passId: string) {
