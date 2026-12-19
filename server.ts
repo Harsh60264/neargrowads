@@ -119,6 +119,12 @@ import {
 } from './src/data/blogCategoryTaxonomy';
 import { buildServiceStructuredData } from './src/data/serviceStructuredData';
 import { buildBlogBreadcrumbStructuredData } from './src/data/blogBreadcrumbStructuredData';
+import {
+  buildHouseOfStrangersEventStructuredData,
+  buildToolsCollectionStructuredData,
+  HOUSE_OF_STRANGERS_PAGE_SEO,
+  TOOLS_PAGE_SEO,
+} from './src/data/publicPageSeo';
 import { shouldNoindexPublicPath } from './src/data/publicSeoPolicy';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
@@ -198,6 +204,7 @@ import {
   validateManualCoinAdjustment,
 } from './server/deliveryTeam';
 import { createPublicSitemapHandler } from './server/publicSitemap';
+import { applyPublicPageMetadata } from './server/publicPageMetadata';
 import { createPublicDynamicPageHandler, PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS } from './server/publicDynamicPages';
 import type { PublicInitialRenderData } from './src/ssr/publicRenderData';
 import {
@@ -6635,27 +6642,6 @@ function adminAuthRedirectOrigin(req: Request): string {
   return `${req.protocol}://${req.get('host')}`;
 }
 
-function escapeHtmlAttribute(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character] || character);
-}
-
-function replaceMetaContent(html: string, attribute: 'name' | 'property', name: string, content: string): string {
-  const tagPattern = new RegExp(`<meta\\s+${attribute}=["']${name}["'][^>]*>`, 'i');
-  return html.replace(tagPattern, (tag) => {
-    const escaped = escapeHtmlAttribute(content);
-    const contentPattern = /\scontent=(["'])[\s\S]*?\1/i;
-    return contentPattern.test(tag)
-      ? tag.replace(contentPattern, ` content="${escaped}"`)
-      : tag.replace(/\s*\/?>$/, ` content="${escaped}" />`);
-  });
-}
-
 async function resolvePublicPageMetadata(
   pathname: string,
   initialData?: PublicInitialRenderData,
@@ -6676,10 +6662,15 @@ async function resolvePublicPageMetadata(
   if (normalized === '/houseofstrangers') {
     return {
       found: true,
-      title: 'House of Strangers | The Last House Party | NearGrow Ads',
-      description: 'Come as strangers. Leave as friends.',
-      image: '/houseofstrangers/assets/poster.webp',
-      noindex: false,
+      ...HOUSE_OF_STRANGERS_PAGE_SEO,
+      noindex: shouldNoindexPublicPath(normalized),
+    };
+  }
+  if (normalized === '/tools') {
+    return {
+      found: true,
+      ...TOOLS_PAGE_SEO,
+      noindex: shouldNoindexPublicPath(normalized),
     };
   }
   const staticSeoPages = {
@@ -6781,6 +6772,7 @@ async function loadPublicInitialRenderData(
   const publicRoute = normalized === '/' || [
     '/services', '/catalogue', '/gmb-audit', '/work', '/about', '/blog', '/contact',
     '/get-started', '/privacy-policy', '/terms-and-conditions', '/partners/localdrop',
+    '/houseofstrangers', '/tools',
   ].includes(normalized) || /^\/(?:services|catalogue|blog)\/[a-z0-9-]+$/.test(normalized);
   if (!publicRoute) return undefined;
 
@@ -6878,18 +6870,21 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
   const imageUrl = metadata.image
     ? new URL(metadata.image, `${origin}/`).href
     : `${origin}/neargrow-mark.jpg`;
-  let rendered = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttribute(metadata.title)}</title>`);
-  rendered = replaceMetaContent(rendered, 'name', 'description', metadata.description);
-  rendered = replaceMetaContent(rendered, 'name', 'robots', metadata.noindex ? 'noindex, nofollow' : 'index, follow');
-  rendered = replaceMetaContent(rendered, 'property', 'og:title', metadata.title);
-  rendered = replaceMetaContent(rendered, 'property', 'og:description', metadata.description);
-  rendered = replaceMetaContent(rendered, 'property', 'og:type', pathname.startsWith('/blog/') ? 'article' : 'website');
-  rendered = replaceMetaContent(rendered, 'property', 'og:url', canonicalUrl);
-  rendered = replaceMetaContent(rendered, 'property', 'og:image', imageUrl);
-  rendered = replaceMetaContent(rendered, 'name', 'twitter:title', metadata.title);
-  rendered = replaceMetaContent(rendered, 'name', 'twitter:description', metadata.description);
-  rendered = replaceMetaContent(rendered, 'name', 'twitter:image', imageUrl);
-  rendered = rendered.replace(/<link\s+rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${escapeHtmlAttribute(canonicalUrl)}" />`);
+  const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  const pageStructuredData = normalizedPath === '/houseofstrangers'
+    ? buildHouseOfStrangersEventStructuredData(canonicalUrl)
+    : normalizedPath === '/tools'
+      ? buildToolsCollectionStructuredData(origin, canonicalUrl)
+      : undefined;
+  let rendered = applyPublicPageMetadata(html, {
+    title: metadata.title,
+    description: metadata.description,
+    noindex: metadata.noindex,
+    canonicalUrl,
+    imageUrl,
+    openGraphType: pathname.startsWith('/blog/') ? 'article' : 'website',
+    structuredData: pageStructuredData,
+  });
 
   if (initialData) {
     const article = initialData.blogPosts?.find((post) =>

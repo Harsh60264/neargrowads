@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       'import.meta.env.VITE_SITE_URL': JSON.stringify(siteOrigin),
+      'import.meta.env.VITE_VERCEL_ENV': JSON.stringify(env.VERCEL_ENV || process.env.VERCEL_ENV || ''),
     },
     resolve: {
       alias: {

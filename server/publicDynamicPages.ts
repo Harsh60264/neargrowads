@@ -23,6 +23,7 @@ export const PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS = [
   '/terms-and-conditions',
   '/thank-you',
   '/houseofstrangers',
+  '/tools',
   '/admin',
   '/admin/*',
   '/partners/localdrop',

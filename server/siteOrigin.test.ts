@@ -15,6 +15,14 @@ test('LocalDrop canonical pages always use the production host', () => {
   assert.equal(resolveCanonicalPageOrigin('/about', previewOrigin), previewOrigin);
 });
 
+test('the House of Strangers and Tools canonicals follow the configured site origin', () => {
+  const previewOrigin = 'https://staging.neargrowads.com';
+  for (const pathname of ['/houseofstrangers', '/tools']) {
+    assert.equal(resolveCanonicalPageOrigin(pathname, CANONICAL_PRODUCTION_ORIGIN), CANONICAL_PRODUCTION_ORIGIN);
+    assert.equal(resolveCanonicalPageOrigin(pathname, previewOrigin), previewOrigin);
+  }
+});
+
 test('production SITE_URL must use the canonical www origin', () => {
   assert.throws(() => resolveSiteOrigin(undefined, true), /SITE_URL/);
   assert.equal(resolveSiteOrigin(CANONICAL_PRODUCTION_ORIGIN, true), CANONICAL_PRODUCTION_ORIGIN);

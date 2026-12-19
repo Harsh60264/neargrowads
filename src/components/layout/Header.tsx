@@ -395,6 +395,17 @@ export const Header: React.FC<HeaderProps> = ({
           >
             House of Strangers
           </a>
+          <a
+            href="/tools"
+            style={{ order: siteContent.navigation.length + 2 }}
+            onClick={(event) => handleNavigationAnchor(event, '/tools')}
+            aria-current={currentPath === '/tools' ? 'page' : undefined}
+            className={`whitespace-nowrap transition-colors hover:text-[#70bf56] ${
+              currentPath === '/tools' ? 'text-[#171A17]' : ''
+            }`}
+          >
+            Tools
+          </a>
         </nav>
 
         {/* Zone 3: 1 Primary Action (Single CTA button) */}
@@ -559,6 +570,17 @@ export const Header: React.FC<HeaderProps> = ({
                 style={{ width: 'calc(50% - 0.25rem)' }}
               >
                 House of Strangers
+              </a>
+          <a
+                href="/tools"
+                onClick={(event) => handleNavigationAnchor(event, '/tools')}
+                aria-current={currentPath === '/tools' ? 'page' : undefined}
+                className={`min-h-11 rounded-lg p-2.5 text-left text-sm font-medium ${
+                  currentPath === '/tools' ? 'bg-[#EBF7EE] text-[#216F3D] font-semibold' : 'bg-[#F7F9F6] text-[#626A63]'
+                }`}
+                style={{ width: 'calc(50% - 0.25rem)' }}
+              >
+                Tools
               </a>
               {partnersOpen && (
                 <div

@@ -37,6 +37,8 @@ test('includes indexable core pages and published content using the canonical ho
   assert.ok(locs.includes(`${canonicalOrigin}/`));
   assert.ok(locs.includes(`${canonicalOrigin}/get-started`));
   assert.ok(locs.includes(`${canonicalOrigin}/partners/localdrop`));
+  assert.ok(locs.includes(`${canonicalOrigin}/houseofstrangers`));
+  assert.ok(locs.includes(`${canonicalOrigin}/tools`));
   assert.ok(locs.includes(`${canonicalOrigin}/services/local-seo`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/published-article`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/${GOOGLE_META_ADS_GUIDE.slug}`));
@@ -213,5 +215,7 @@ test('Vercel routes sitemap requests to the server function and robots reference
     destination: '/api/handler?__vercel_original_api_path=/sitemap.xml',
   });
   assert.match(robots, /^Sitemap: https:\/\/www\.neargrowads\.com\/sitemap\.xml$/m);
+  assert.match(robots, /^Allow: \/$/m);
+  assert.ok(!/^Disallow: \/(?:houseofstrangers|tools)(?:\/|$)/im.test(robots));
   assert.ok(!robots.includes('https://neargrowads.com/sitemap.xml'));
 });

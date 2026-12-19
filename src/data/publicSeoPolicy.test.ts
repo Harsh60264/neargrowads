@@ -17,14 +17,32 @@ test('keeps server-excluded utility, legal, admin, and partner routes noindex af
 });
 
 test('leaves public customer routes indexable unless they are CMS previews', () => {
-  for (const pathname of ['/', '/services', '/services/local-seo', '/blog', '/blog/article', '/partners/localdrop']) {
+  for (const pathname of [
+    '/',
+    '/services',
+    '/services/local-seo',
+    '/blog',
+    '/blog/article',
+    '/partners/localdrop',
+    '/houseofstrangers',
+    '/tools',
+  ]) {
     assert.equal(shouldNoindexPublicPath(pathname), false, `${pathname} should remain indexable`);
   }
   assert.equal(shouldNoindexPublicPath('/blog/article', true), true);
 });
 
 test('noindexes every public route in a Vercel Preview environment', () => {
-  for (const pathname of ['/', '/about', '/contact', '/services', '/catalogue', '/blog']) {
+  for (const pathname of [
+    '/',
+    '/about',
+    '/contact',
+    '/services',
+    '/catalogue',
+    '/blog',
+    '/houseofstrangers',
+    '/tools',
+  ]) {
     assert.equal(shouldNoindexPublicPath(pathname, false, true), true);
   }
 });

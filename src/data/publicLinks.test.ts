@@ -24,6 +24,16 @@ test('allows and routes the public House of Strangers destination', () => {
   assert.deepEqual(destinations, ['/houseofstrangers']);
 });
 
+test('allows and routes the public Tools destination, including tool deep links', () => {
+  assert.equal(isSafePublicDestination('/tools'), true);
+  assert.equal(isSafePublicDestination('/tools?tool=gst'), true);
+
+  const destinations: string[] = [];
+  followPublicDestination('/tools?tool=gst', (path) => destinations.push(path));
+
+  assert.deepEqual(destinations, ['/tools?tool=gst']);
+});
+
 test('routes allowed partner destinations through the client navigation callback', () => {
   const destinations: string[] = [];
   const onNavigate = (path: string) => destinations.push(path);

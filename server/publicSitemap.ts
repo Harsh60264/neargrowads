@@ -26,6 +26,8 @@ const PUBLIC_PAGE_PATHS = [
   '/contact',
   '/get-started',
   '/partners/localdrop',
+  '/houseofstrangers',
+  '/tools',
 ] as const;
 
 const CONTENT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

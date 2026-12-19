@@ -1,3 +1,4 @@
+import { ToolsPage } from './components/tools/ToolsPage';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
@@ -35,6 +36,7 @@ import { fetchBlogPosts, fetchPublicBlogCategories } from './data/blogApi';
 import type { BlogCategory } from './data/blogCategories';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from './data/siteContent';
 import { publicMedia } from './data/publicMedia';
+import { HOUSE_OF_STRANGERS_PAGE_SEO, TOOLS_PAGE_SEO } from './data/publicPageSeo';
 import { resolveCanonicalPageOrigin } from './data/siteCanonical';
 import { shouldNoindexPublicPath } from './data/publicSeoPolicy';
 import { captureFirstTouchCampaign } from './data/leadTracking';
@@ -343,7 +345,8 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       : undefined;
     const defaultSeo = page ? siteContent.seo[page] : undefined;
     const isAdminRoute = normalizedPath.startsWith('/admin');
-    const staticRouteSeo: Record<string, { title: string; description: string }> = {
+    const staticRouteSeo: Record<string, { title: string; description: string; image?: string }> = {
+      '/tools': TOOLS_PAGE_SEO,
       '/get-started': {
         title: 'Get Started | NearGrow Ads',
         description: 'Start a conversation with NearGrow Ads about your business goals.',
@@ -353,8 +356,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
         description: 'Explore NearGrow WildCard and share your interest in local promotional card campaigns as a delivery partner or business.',
       },
       '/houseofstrangers': {
-        title: 'House of Strangers | The Last House Party | NearGrow Ads',
-        description: 'Join House of Strangers in Janakpuri, New Delhi, on 31 December 2026. Explore event passes and age requirements.',
+        ...HOUSE_OF_STRANGERS_PAGE_SEO,
       },
       '/partners/portal-preview': {
         title: 'Partner Login | NearGrow WildCard',
@@ -404,7 +406,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
         staticService?.shortDescription || managedService?.shortDescription || (normalizedPath.startsWith('/services/')
           ? 'Explore NearGrow Ads services.'
           : 'The requested page is not available.'),
-      ogImage: '',
+      ogImage: specialRouteSeo?.image ?? '',
     };
     const previousTitle = document.title;
     document.title = seo.title;
@@ -415,7 +417,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const canonicalUrl = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
     const socialImage = defaultSeo
       ? publicMedia(siteContent.media, `seo.${page}.ogImage`, defaultSeo.ogImage, theme).url
-      : `${siteOrigin.replace(/\/+$/, '')}/neargrow-mark.jpg`;
+      : specialRouteSeo?.image
+        ? new URL(specialRouteSeo.image, `${siteOrigin.replace(/\/+$/, '')}/`).href
+        : `${siteOrigin.replace(/\/+$/, '')}/neargrow-mark.jpg`;
     const metaEntries = [
       ['name', 'description', seo.description],
       ['property', 'og:title', seo.title],
@@ -428,7 +432,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       ['name', 'twitter:title', seo.title],
       ['name', 'twitter:description', seo.description],
       ['name', 'twitter:image', new URL(socialImage, `${siteOrigin.replace(/\/+$/, '')}/`).href],
-      ['name', 'robots', shouldNoindexPublicPath(normalizedPath, isCmsPreview) ? 'noindex, nofollow' : 'index, follow'],
+      ['name', 'robots', shouldNoindexPublicPath(
+        normalizedPath,
+        isCmsPreview,
+        import.meta.env.VITE_VERCEL_ENV === 'preview',
+      ) ? 'noindex, nofollow' : 'index, follow'],
     ] as const;
     const previousMeta = metaEntries.map(([attribute, name, content]) => {
       const selector = `meta[${attribute}="${name}"]`;
@@ -733,6 +741,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     if (currentPath === '/blog') {
       return <BlogIndexPage onNavigate={navigate} posts={blogPosts} categories={blogCategories} siteContent={siteContent} theme={theme} />;
     }
+    if (currentPath === '/tools') return <ToolsPage />;
     if (currentPath === '/contact') {
       return <ContactPage onNavigate={navigate} siteContent={siteContent} />;
     }
