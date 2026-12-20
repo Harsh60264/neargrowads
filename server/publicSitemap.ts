@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { validServiceCatalogueSlug } from '../src/data/serviceCatalogueCategories';
 import { publicServicePackagePath } from '../src/data/serviceCatalogue';
+import { TOOL_SEO_PAGES } from '../src/data/toolSeo';
 
 export interface SitemapContentItem {
   slug: string;
@@ -59,10 +60,11 @@ function canonicalOrigin(value: string): string {
 export function buildPublicSitemapXml(origin: string, content: PublicSitemapContent): string {
   const siteOrigin = canonicalOrigin(origin);
   const urls = new Map<string, string | undefined>();
-  const siteLastModified = sitemapDate(content.siteContentPublishedAt);
-
   for (const pathname of PUBLIC_PAGE_PATHS) {
-    urls.set(pathname, siteLastModified);
+    urls.set(pathname, undefined);
+  }
+  for (const page of TOOL_SEO_PAGES) {
+    urls.set(`/tools/${page.slug}`, undefined);
   }
   for (const service of content.services) {
     if (service.status === 'published' && CONTENT_SLUG.test(service.slug)) {

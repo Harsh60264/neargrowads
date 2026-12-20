@@ -125,6 +125,8 @@ import {
   HOUSE_OF_STRANGERS_PAGE_SEO,
   TOOLS_PAGE_SEO,
 } from './src/data/publicPageSeo';
+import { getToolSeoBySlug, buildToolStructuredData } from './src/data/toolSeo';
+import { homePageNode, homeSeo } from './src/components/home-discovery/homeSeo';
 import { shouldNoindexPublicPath } from './src/data/publicSeoPolicy';
 import { DEFAULT_SITE_CONTENT as frontendDefaultSiteContent, type MascotSettings } from './src/data/siteContent';
 import {
@@ -206,6 +208,7 @@ import {
 import { createPublicSitemapHandler } from './server/publicSitemap';
 import { applyPublicPageMetadata } from './server/publicPageMetadata';
 import { createPublicDynamicPageHandler, PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS } from './server/publicDynamicPages';
+import { redirectLegacyToolQuery } from './server/toolRedirects';
 import type { PublicInitialRenderData } from './src/ssr/publicRenderData';
 import {
   findPublicServicePackage,
@@ -6673,6 +6676,33 @@ async function resolvePublicPageMetadata(
       noindex: shouldNoindexPublicPath(normalized),
     };
   }
+  if (normalized.startsWith('/tools/')) {
+    const tool = getToolSeoBySlug(normalized.slice('/tools/'.length));
+    return tool
+      ? {
+        found: true,
+        title: tool.title,
+        description: tool.description,
+        image: '/neargrow-mark.jpg',
+        noindex: shouldNoindexPublicPath(normalized, false, process.env.VERCEL_ENV === 'preview'),
+      }
+      : {
+        found: false,
+        title: 'Page Not Found | NearGrow Ads',
+        description: 'The requested page is not available.',
+        image: '',
+        noindex: true,
+      };
+  }
+  if (normalized === '/') {
+    return {
+      found: true,
+      title: homeSeo.title,
+      description: homeSeo.description,
+      image: homeSeo.image,
+      noindex: shouldNoindexPublicPath(normalized, false, process.env.VERCEL_ENV === 'preview'),
+    };
+  }
   const staticSeoPages = {
     '/': 'home',
     '/services': 'services',
@@ -6773,7 +6803,8 @@ async function loadPublicInitialRenderData(
     '/services', '/catalogue', '/gmb-audit', '/work', '/about', '/blog', '/contact',
     '/get-started', '/privacy-policy', '/terms-and-conditions', '/partners/localdrop',
     '/houseofstrangers', '/tools',
-  ].includes(normalized) || /^\/(?:services|catalogue|blog)\/[a-z0-9-]+$/.test(normalized);
+  ].includes(normalized) || /^\/(?:services|catalogue|blog)\/[a-z0-9-]+$/.test(normalized) ||
+    (normalized.startsWith('/tools/') && Boolean(getToolSeoBySlug(normalized.slice('/tools/'.length))));
   if (!publicRoute) return undefined;
 
   const initialData: PublicInitialRenderData = {
@@ -6871,10 +6902,17 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
     ? new URL(metadata.image, `${origin}/`).href
     : `${origin}/neargrow-mark.jpg`;
   const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-  const pageStructuredData = normalizedPath === '/houseofstrangers'
+  const toolPage = normalizedPath.startsWith('/tools/')
+    ? getToolSeoBySlug(normalizedPath.slice('/tools/'.length))
+    : undefined;
+  const pageStructuredData = normalizedPath === '/'
+    ? homePageNode
+    : normalizedPath === '/houseofstrangers'
     ? buildHouseOfStrangersEventStructuredData(canonicalUrl)
     : normalizedPath === '/tools'
       ? buildToolsCollectionStructuredData(origin, canonicalUrl)
+      : toolPage
+        ? buildToolStructuredData(origin, canonicalUrl, toolPage)
       : undefined;
   let rendered = applyPublicPageMetadata(html, {
     title: metadata.title,
@@ -6882,6 +6920,9 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
     noindex: metadata.noindex,
     canonicalUrl,
     imageUrl,
+    imageAlt: normalizedPath === '/' ? homeSeo.imageAlt : undefined,
+    imageWidth: normalizedPath === '/' ? homeSeo.imageWidth : undefined,
+    imageHeight: normalizedPath === '/' ? homeSeo.imageHeight : undefined,
     openGraphType: pathname.startsWith('/blog/') ? 'article' : 'website',
     structuredData: pageStructuredData,
   });
@@ -18128,6 +18169,7 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
 
   const isProduction = process.env.NODE_ENV === 'production';
 
+  app.get('/tools', redirectLegacyToolQuery);
   if (serverless || isProduction) {
     if (serverless) {
       const distPath = path.resolve(__dirname, process.env.VERCEL === '1' ? '..' : '.', 'dist');

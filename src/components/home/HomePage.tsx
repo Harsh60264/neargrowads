@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -31,7 +31,8 @@ import type { BlogPost } from '../../data/blogData';
 import type { CaseStudy } from '../../data/caseStudiesData';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from '../../data/siteContent';
 import type { WebsiteService } from '../../data/websiteServices';
-import { HeroOrbitBackground } from '../ui/HeroOrbitBackground';
+import type { WebsiteServiceCategory } from '../../data/servicePortfolio';
+import { HomeDirectory, HomeIntro } from '../home-discovery/HomeDiscovery';
 import { Skiper52Showcase } from './Skiper52Showcase';
 import { publicText } from '../../data/publicCopy';
 import { HOME_HERO_DARK_VIDEO_ID, HOME_HERO_LIGHT_VIDEO_ID, publicMedia } from '../../data/publicMedia';
@@ -49,6 +50,7 @@ interface HomePageProps {
   theme: HeroVideoTheme;
   initialCaseStudies?: CaseStudy[];
   initialServices?: WebsiteService[];
+  initialServiceCategories?: WebsiteServiceCategory[];
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -59,9 +61,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   theme,
   initialCaseStudies,
   initialServices,
+  initialServiceCategories,
 }) => {
   const text = (key: string) => publicText(siteContent.copy, key);
-  const heroVideoRef = useRef<HTMLVideoElement>(null);
   const globalReachPlaceholderRef = useRef<HTMLElement>(null);
   const [failedLightVideoUrl, setFailedLightVideoUrl] = useState('');
   const [globalReachLoaded, setGlobalReachLoaded] = useState(false);
@@ -178,6 +180,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       backgroundPositionY: media.backgroundPositionY,
     };
   });
+  const publishedServices = initialServices?.filter((service) => service.status === 'published') ?? [];
+  const publishedServiceCategories = initialServiceCategories?.filter((category) => category.active !== false) ?? [];
   const serviceCards = initialServices
     ? initialServices
       .filter((service) => service.status === 'published')
@@ -204,91 +208,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   const heroVideoMedia = heroVideoSource.mode === 'light' ? lightHeroVideoMedia : darkHeroVideoMedia;
   const heroVideoSourceRef = useRef<HeroVideoSource>(heroVideoSource);
   heroVideoSourceRef.current = heroVideoSource;
-  const handleHeroVideoFailure = (video: HTMLVideoElement, source: HeroVideoSource) => {
-    const currentSource = heroVideoSourceRef.current;
-    if (source.url !== currentSource.url || source.mode !== currentSource.mode) return;
+  const handleHeroVideoFailure = (video: HTMLVideoElement) => {
+    const source = heroVideoSourceRef.current;
     if (video.currentSrc && video.currentSrc !== new URL(source.url, window.location.href).href) return;
-
     if (source.mode === 'light') {
       setFailedLightVideoUrl(source.url);
       return;
     }
     console.error('[NearGrow Ads] Hero video could not be loaded.', video.error);
   };
-
-  useLayoutEffect(() => {
-    const video = heroVideoRef.current;
-    if (!video) return;
-    let isVisible = false;
-    let playAttempted = false;
-    let hasPlayed = false;
-    const attemptPlayback = () => {
-      if (
-        prefersReducedMotion ||
-        !siteContentLoaded ||
-        !isVisible ||
-        document.hidden ||
-        !video.paused ||
-        playAttempted
-      ) return;
-
-      playAttempted = true;
-      void video.play().then(() => {
-        hasPlayed = true;
-      }).catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') {
-          playAttempted = false;
-          return;
-        }
-        if (error instanceof Error && error.name === 'NotAllowedError') return;
-        if (error instanceof Error && error.name === 'NotSupportedError') {
-          handleHeroVideoFailure(video, heroVideoSource);
-          return;
-        }
-        console.error('[NearGrow Ads] Hero video could not be played.', error);
-      });
-    };
-    const syncPlayback = () => {
-      const shouldPlay = !prefersReducedMotion && siteContentLoaded && isVisible && !document.hidden;
-      if (!shouldPlay) {
-        if (!video.paused) {
-          video.pause();
-          if (hasPlayed) playAttempted = false;
-          hasPlayed = false;
-        }
-        return;
-      }
-
-      attemptPlayback();
-    };
-    const handleVisibilityChange = () => syncPlayback();
-    const cleanup = () => {
-      video.removeEventListener('canplay', syncPlayback);
-      video.removeEventListener('loadeddata', syncPlayback);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      video.pause();
-    };
-    video.addEventListener('canplay', syncPlayback);
-    video.addEventListener('loadeddata', syncPlayback);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(([entry]) => {
-        isVisible = entry.intersectionRatio >= 0.05;
-        syncPlayback();
-      }, { threshold: [0, 0.05] });
-      observer.observe(video);
-      return () => {
-        observer.disconnect();
-        cleanup();
-      };
-    }
-
-    isVisible = true;
-    syncPlayback();
-    return cleanup;
-  }, [heroVideoSource.mode, heroVideoSource.url, prefersReducedMotion, siteContentLoaded]);
-
   const heroPoster = publicMedia(siteContent.media, 'home.hero.poster', '', theme);
   const hospitalityProblem = publicMedia(siteContent.media, 'home.hospitality.problem', '', theme);
   const hospitalitySolution = publicMedia(siteContent.media, 'home.hospitality.solution', '', theme);
@@ -368,146 +296,35 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="home-page w-full">
-      {/* SECTION 2: HERO */}
-      <section className="relative flex min-h-[620px] items-center overflow-hidden border-b border-white/10 bg-[#050912] pt-12 pb-16 text-white isolate lg:min-h-[calc(100vh-4.5rem)] lg:pt-10 lg:pb-12">
-        <HeroOrbitBackground settings={siteContent.animations} />
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            {/* Left Column: Value Proposition */}
-            <div className="home-hero-copy lg:col-span-6 space-y-6 py-4 lg:py-10">
-              {/* Global growth positioning */}
-              <div className="home-hero-eyebrow inline-flex items-center gap-2 rounded-full border border-[#67D8B7]/25 bg-[#67D8B7]/10 px-3 py-1.5 text-[11px] font-semibold text-white/75">
-                <MapPin className="h-3.5 w-3.5 text-[#67D8B7]" />
-                <span className="text-[#67D8B7] font-bold">{siteContent.hero.eyebrow}</span>
-                <span aria-hidden="true" className="text-white/35">·</span>
-                <span>{text('home.hero.agencyLabel')}</span>
-              </div>
-
-              {/* Display Headline */}
-              <h1 className="home-hero-headline text-4xl sm:text-5xl lg:text-[3.75rem] font-extrabold tracking-tight text-white leading-[1.04] [text-wrap:balance]">
-                {siteContent.hero.headlineBefore}{' '}
-                <span className="text-[#67D8B7] underline decoration-[#F4B66B] decoration-[3px] underline-offset-[7px]">
-                  {siteContent.hero.headlineHighlight}
-                </span>{' '}
-                {siteContent.hero.headlineAfter}
-              </h1>
-
-              <div className="home-hero-google-trust inline-flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 text-[11px] font-medium text-white/80 shadow-lg backdrop-blur-md">
-                <span className="grid h-6 w-6 place-items-center rounded-lg bg-white text-[#4285F4]" aria-hidden="true">
-                  <MapPin className="h-3.5 w-3.5" />
-                </span>
-                <span>{text('home.hero.trust')}</span>
-                <span className="text-white/30" aria-hidden="true">|</span>
-                <span className="inline-flex items-center gap-1"><Star className="h-3 w-3 fill-[#C7F36B] text-[#C7F36B]" /> {text('home.hero.rating')}</span>
-              </div>
-
-              {/* Supporting Copy */}
-              <p className="home-hero-description text-sm sm:text-base text-white/70 leading-relaxed max-w-xl">
-                {siteContent.hero.description}
-              </p>
-
-              {/* Action Buttons */}
-              <div className="home-hero-actions pt-2 flex flex-wrap items-center gap-4">
-                <button
-                  onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.hero.primary', '/get-started'), onNavigate)}
-                  className="home-hero-cta group px-5 py-3 bg-[#159B80] hover:bg-[#20B395] active:scale-[0.98] text-white font-semibold text-sm rounded-full transition-all shadow-[0_10px_30px_rgba(21,155,128,0.22)] flex items-center gap-2 whitespace-nowrap"
-                >
-                  <span>{siteContent.hero.primaryCta}</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                </button>
-                <button
-                  onClick={() => followPublicDestination(getCtaDestination(siteContent, 'home.hero.secondary', '/services'), onNavigate)}
-                  className="home-hero-cta px-5 py-3 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm rounded-full border border-white/25 transition-all whitespace-nowrap"
-                >
-                  {siteContent.hero.secondaryCta}
-                </button>
-                <a
-                  href={getCtaDestination(siteContent, 'home.hero.caseStudies', '#home-case-studies')}
-                  onClick={(event) => {
-                    const destination = getCtaDestination(siteContent, 'home.hero.caseStudies', '#home-case-studies');
-                    if (destination.startsWith('/') || destination.startsWith('#')) event.preventDefault();
-                    followPublicDestination(destination, onNavigate);
-                  }}
-                  className="home-hero-cta inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-white/70 transition-colors hover:text-[#91E3C9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
-                >
-                  {text('home.hero.caseStudiesLink')}
-                  <ChevronDown className="h-4 w-4 text-[#67D8B7]" />
-                </a>
-              </div>
-
-              <div className="home-hero-trust-badges flex flex-wrap items-center gap-2.5" aria-label="Trust and transparency">
-                <a
-                  href="https://clutch.co/profile/neargrow-ads"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group inline-flex min-h-10 items-center gap-2 rounded-full border border-[#67D8B7]/25 bg-[#67D8B7]/[0.07] px-3.5 py-2 transition-colors hover:border-[#67D8B7]/50 hover:bg-[#67D8B7]/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#67D8B7]"
-                  aria-label="View NearGrow Ads on Clutch. The profile is listed but not yet reviewed. Opens in a new tab."
-                >
-                  <span className="text-xs font-extrabold tracking-tight text-white">Clutch<span className="text-[#67D8B7]">.</span></span>
-                  <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
-                  <span className="text-[10px] font-semibold text-white/70">{text('home.hero.clutchLabel')}</span>
-                  <ArrowRight className="h-3 w-3 text-[#67D8B7] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                </a>
-                <span className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-[10px] font-semibold text-white/65">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#67D8B7]" aria-hidden="true" />
-                  {text('home.hero.transparency')}
-                </span>
-              </div>
-
-              {/* Pillars kicker */}
-              <div className="home-hero-pillars pt-5 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-4 text-[11px] text-white/70">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#67D8B7] shrink-0" />
-                  <span>{text('home.hero.pillar1')}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#67D8B7] shrink-0" />
-                  <span>{text('home.hero.pillar2')}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#67D8B7] shrink-0" />
-                  <span>{text('home.hero.pillar3')}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Agency visual with an animated data overlay */}
-            <div className="lg:col-span-6 relative lg:-mr-[max(0px,calc((100vw-80rem)/2))]">
-              <div className="home-hero-visual relative mx-auto min-h-[300px] max-w-xl overflow-hidden rounded-[2rem] border border-white/15 bg-[#101A25] shadow-[0_32px_100px_rgba(0,0,0,0.45)] sm:min-h-[380px] lg:min-h-[500px]">
-                <video
-                  ref={heroVideoRef}
-                  muted
-                  loop
-                  playsInline
-                  preload="none"
-                  src={siteContentLoaded && !prefersReducedMotion ? heroVideoSource.url : undefined}
-                  aria-hidden="true"
-                  onError={(event) => handleHeroVideoFailure(event.currentTarget, heroVideoSource)}
-                  className={`absolute inset-0 h-full w-full object-cover ${theme === 'light' ? 'opacity-100' : 'opacity-85'}`}
-                  poster={heroVideoSource.mode === 'dark' ? heroPoster.url || undefined : undefined}
-                  style={{
-                    filter: theme === 'light' ? 'none' : 'brightness(1.2) contrast(1.1)',
-                    objectPosition: `${heroVideoMedia.focalX}% ${heroVideoMedia.focalY}%`,
-                  }}
-                >
-                </video>
-                <div className={`absolute inset-0 ${theme === 'light' ? 'bg-transparent' : 'bg-gradient-to-tr from-[#050912]/70 via-[#050912]/15 to-transparent'}`} />
-                <div className="absolute inset-0 opacity-50 [background-image:linear-gradient(rgba(103,216,183,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(103,216,183,0.12)_1px,transparent_1px)] [background-size:42px_42px]" />
-                <div className="absolute left-[22%] top-[30%] h-2.5 w-2.5 animate-pulse rounded-full bg-[#C7F36B] shadow-[0_0_24px_8px_rgba(199,243,107,0.45)]" />
-                <div className="absolute right-[27%] top-[48%] h-2 w-2 animate-pulse rounded-full bg-[#67D8B7] shadow-[0_0_20px_6px_rgba(103,216,183,0.5)]" />
-                <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                  <div className="rounded-2xl border border-white/15 bg-[#07100F]/70 p-4 backdrop-blur-md">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#C7F36B]">Cross-market · Live signals</p>
-                    <p className="mt-1 text-sm font-semibold text-white">Growth opportunities, made visible.</p>
-                  </div>
-                  <span className="hidden items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3 py-2 text-[10px] text-white/80 backdrop-blur sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-[#C7F36B]" /> Strategy in motion</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <HomeIntro
+        services={publishedServices}
+        reel={siteContentLoaded && !prefersReducedMotion ? heroVideoSource.url : ''}
+        videoPoster={heroPoster.url || '/home-discovery/poster.webp'}
+        videoPosterAlt={heroPoster.altText || 'NearGrow Ads brand film poster'}
+        videoStyle={{
+          filter: theme === 'light' ? 'none' : 'brightness(1.2) contrast(1.1)',
+          objectPosition: `${heroVideoMedia.focalX}% ${heroVideoMedia.focalY}%`,
+        }}
+        before="Grow Your Business With"
+        primary={getCtaDestination(siteContent, 'home.hero.primary', '/get-started')}
+        primaryLabel={siteContent.hero.primaryCta}
+        secondaryLabel={siteContent.hero.secondaryCta}
+        description={siteContent.hero.description}
+        eyebrow={<>India-based <span>·</span> Built for global growth</>}
+        onConsult={() => followPublicDestination(
+          getCtaDestination(siteContent, 'home.hero.primary', '/get-started'),
+          onNavigate,
+        )}
+        onVideoError={handleHeroVideoFailure}
+        proof={(
+          <>
+            <span><MapPin size={15} />{text('home.hero.trust')}</span>
+            <span><Star size={15} fill="#f5a623" stroke="#e59100" />{text('home.hero.rating')}</span>
+            <span>{text('home.hero.clutchLabel')}</span>
+            <span>{text('home.hero.transparency')}</span>
+          </>
+        )}
+      />
 
       {/* SECTION 3: TRUST AND VALUE PROPOSITION — PEOPLE · IDEAS · GROWTH */}
       <section className="py-16 bg-[#F7F9F6] border-b border-[#E5E9E4]">
@@ -560,7 +377,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
-
       {/* SECTION 4: OUR MISSION AND VISION */}
       <section className="py-16 bg-white border-b border-[#E5E9E4]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -643,7 +459,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {renderServiceIcon(service.icon)}
                     </div>
                     <div className="flex flex-1 flex-col p-5">
-                      <span className="mb-2 block text-[9px] font-semibold tracking-wide text-white/40">{String(index + 1).padStart(2, '0')} / 08</span>
+                      <span className="mb-2 block text-[9px] font-semibold tracking-wide text-white/40">{String(index + 1).padStart(2, '0')} / {String(serviceCards.length).padStart(2, '0')}</span>
                       <h3 className="min-h-[3rem] text-base font-bold leading-snug text-white transition-colors group-hover:text-[#C7F36B]">
                         <a
                           href={`/services/${encodeURIComponent(service.slug)}`}
@@ -671,6 +487,11 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
+
+      <HomeDirectory
+        services={publishedServices}
+        categories={publishedServiceCategories}
+      />
 
       {/* SECTION 6: HOSPITALITY GROWTH */}
       <section className="py-20 bg-[#F7F9F6] border-b border-[#E5E9E4]">

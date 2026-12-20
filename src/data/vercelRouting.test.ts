@@ -11,7 +11,8 @@ const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.
 test('Vercel normalizes trailing slashes without changing canonical route rewrites', () => {
   assert.equal(config.trailingSlash, false);
   for (const source of [
-    '/services', '/services/:path*', '/catalogue/:path*', '/blog/:path*', '/api/:path*', '/houseofstrangers', '/tools',
+    '/services', '/services/:path*', '/catalogue/:path*', '/blog/:path*', '/api/:path*', '/houseofstrangers',
+    '/tools', '/tools/:path*',
   ]) {
     assert.ok(config.rewrites.some((rewrite) => rewrite.source === source), `Expected existing rewrite ${source}`);
   }

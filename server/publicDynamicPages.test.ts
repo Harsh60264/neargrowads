@@ -223,6 +223,10 @@ test('configures exact 301 redirects and validates dynamic routes before SPA fal
     assert.ok(rootRoute.index < dynamicRoute.index);
     assert.equal(dynamicRoute.destination, `/api/handler?__vercel_original_api_path=${prefix}/:path*`);
   }
+  const toolRoutes = routes.get('/tools/:path*');
+  assert.ok(toolRoutes);
+  assert.ok((routes.get('/tools')?.index ?? Number.MAX_SAFE_INTEGER) < toolRoutes.index);
+  assert.equal(toolRoutes.destination, '/api/handler?__vercel_original_api_path=/tools/:path*');
   assert.deepEqual(routes.get('/sitemap.xml')?.destination,
     '/api/handler?__vercel_original_api_path=/sitemap.xml');
   assert.deepEqual(routes.get('/partners/localdrop')?.destination,
@@ -258,6 +262,7 @@ test('matches only routes inside the public dynamic page families', () => {
     '/thank-you',
     '/houseofstrangers',
     '/tools',
+    '/tools/photo-editor',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',
@@ -312,6 +317,7 @@ test('routes all public dynamic families through a status-aware page handler', a
     '/thank-you',
     '/houseofstrangers',
     '/tools',
+    '/tools/photo-editor',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',
@@ -344,6 +350,7 @@ test('routes all public dynamic families through a status-aware page handler', a
     '/thank-you',
     '/houseofstrangers',
     '/tools',
+    '/tools/photo-editor',
     '/admin',
     '/admin/explore-nearby',
     '/admin/security-monitoring',

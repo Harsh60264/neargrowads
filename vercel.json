@@ -202,6 +202,7 @@
   },
   "rewrites": [
     { "source": "/tools", "destination": "/api/handler?__vercel_original_api_path=/tools" },
+    { "source": "/tools/:path*", "destination": "/api/handler?__vercel_original_api_path=/tools/:path*" },
     {
       "source": "/",
       "destination": "/api/handler?__vercel_original_api_path=/"

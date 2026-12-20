@@ -87,6 +87,7 @@ test('restores only known public dynamic page families', () => {
     '/terms-and-conditions',
     '/thank-you',
     '/houseofstrangers',
+    '/tools/photo-editor',
     '/admin',
     '/admin/security-monitoring',
     '/partners/portal-preview',

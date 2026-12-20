@@ -24,6 +24,7 @@ export const PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS = [
   '/thank-you',
   '/houseofstrangers',
   '/tools',
+  '/tools/*',
   '/admin',
   '/admin/*',
   '/partners/localdrop',
@@ -44,6 +45,7 @@ export interface RenderedPublicDynamicPage {
 export function isPublicDynamicPagePath(pathname: string): boolean {
   return staticPagePaths.has(pathname) || pathname.startsWith('/admin/') ||
     pathname === '/partners/localdrop' || pathname === '/gmb-audit' || partnerAuthPagePaths.has(pathname) ||
+    /^\/tools\/.+$/.test(pathname) ||
     /^\/(?:services|catalogue|blog)\/.+$/.test(pathname);
 }
 

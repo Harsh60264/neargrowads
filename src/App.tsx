@@ -37,8 +37,10 @@ import type { BlogCategory } from './data/blogCategories';
 import { DEFAULT_SITE_CONTENT, type SiteContent } from './data/siteContent';
 import { publicMedia } from './data/publicMedia';
 import { HOUSE_OF_STRANGERS_PAGE_SEO, TOOLS_PAGE_SEO } from './data/publicPageSeo';
+import { getToolSeoBySlug } from './data/toolSeo';
 import { resolveCanonicalPageOrigin } from './data/siteCanonical';
 import { shouldNoindexPublicPath } from './data/publicSeoPolicy';
+import { homePageNode, homeSeo } from './components/home-discovery/homeSeo';
 import { captureFirstTouchCampaign } from './data/leadTracking';
 import { PublicActivityTracker } from './components/PublicActivityTracker';
 import { MarketingAnalyticsConsent } from './components/MarketingAnalyticsConsent';
@@ -333,6 +335,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       '/contact': 'contact',
     } as const;
     const normalizedPath = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
+    const toolPage = normalizedPath.startsWith('/tools/')
+      ? getToolSeoBySlug(normalizedPath.slice('/tools/'.length))
+      : undefined;
     const page = pageByPath[normalizedPath as keyof typeof pageByPath];
     const staticService = normalizedPath.startsWith('/services/')
       ? SERVICES.find((service) => service.slug === normalizedPath.slice('/services/'.length))
@@ -393,10 +398,12 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     };
     const specialRouteSeo = isAdminRoute
       ? { title: 'Admin | NearGrow Ads', description: 'Administrative workspace.' }
-      : staticRouteSeo[normalizedPath] ?? (normalizedPath === '/gmb-audit'
+      : staticRouteSeo[normalizedPath] ?? toolPage ?? (normalizedPath === '/gmb-audit'
         ? { title: siteContent.seo.catalogue.title, description: siteContent.seo.catalogue.description }
         : undefined);
-    const seo = defaultSeo ?? {
+    const seo = normalizedPath === '/'
+      ? { title: homeSeo.title, description: homeSeo.description, ogImage: homeSeo.image }
+      : defaultSeo ?? {
       title: article
         ? article.metaTitle || article.title
         : specialRouteSeo?.title || staticService?.seoTitle || managedService?.seoTitle ||
@@ -415,12 +422,14 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       import.meta.env.VITE_SITE_URL || window.location.origin,
     );
     const canonicalUrl = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
-    const socialImage = defaultSeo
+    const socialImage = normalizedPath === '/'
+      ? new URL(homeSeo.image, `${siteOrigin.replace(/\/+$/, '')}/`).href
+      : defaultSeo
       ? publicMedia(siteContent.media, `seo.${page}.ogImage`, defaultSeo.ogImage, theme).url
       : specialRouteSeo?.image
         ? new URL(specialRouteSeo.image, `${siteOrigin.replace(/\/+$/, '')}/`).href
         : `${siteOrigin.replace(/\/+$/, '')}/neargrow-mark.jpg`;
-    const metaEntries = [
+    const metaEntries: Array<readonly ['name' | 'property', string, string]> = [
       ['name', 'description', seo.description],
       ['property', 'og:title', seo.title],
       ['property', 'og:description', seo.description],
@@ -436,8 +445,16 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
         normalizedPath,
         isCmsPreview,
         import.meta.env.VITE_VERCEL_ENV === 'preview',
-      ) ? 'noindex, nofollow' : 'index, follow'],
-    ] as const;
+      ) || (normalizedPath.startsWith('/tools/') && !toolPage) ? 'noindex, nofollow' : 'index, follow'],
+    ];
+    if (normalizedPath === '/') {
+      metaEntries.push(
+        ['property', 'og:image:alt', homeSeo.imageAlt],
+        ['property', 'og:image:width', String(homeSeo.imageWidth)],
+        ['property', 'og:image:height', String(homeSeo.imageHeight)],
+        ['name', 'twitter:image:alt', homeSeo.imageAlt],
+      );
+    }
     const previousMeta = metaEntries.map(([attribute, name, content]) => {
       const selector = `meta[${attribute}="${name}"]`;
       let element = document.head.querySelector<HTMLMetaElement>(selector);
@@ -460,6 +477,20 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     const previousCanonical = canonicalElement.href;
     canonicalElement.href = canonicalUrl;
+
+    const structuredDataElement = document.head.querySelector<HTMLScriptElement>(
+      'script[type="application/ld+json"]',
+    );
+    if (structuredDataElement) {
+      const schema = JSON.parse(structuredDataElement.textContent || '{}') as {
+        '@graph'?: Array<{ '@id'?: string }>;
+      };
+      if (Array.isArray(schema['@graph'])) {
+        schema['@graph'] = schema['@graph'].filter((item) => item['@id'] !== homePageNode['@id']);
+        if (normalizedPath === '/') schema['@graph'].push(homePageNode);
+        structuredDataElement.textContent = JSON.stringify(schema);
+      }
+    }
 
     return () => {
       document.title = previousTitle;
@@ -720,7 +751,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
 
     // Exact routes
     if (currentPath === '/' || currentPath === '') {
-      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} initialCaseStudies={initialData?.caseStudies} initialServices={websiteServices} />;
+      return <HomePage onNavigate={navigate} blogPosts={blogPosts} siteContent={siteContent} siteContentLoaded={siteContentLoaded} theme={theme} initialCaseStudies={initialData?.caseStudies} initialServices={websiteServices} initialServiceCategories={serviceCategories} />;
     }
     if (currentPath === '/services') {
       return <ServicesIndexPage key={`${currentPath}-${transitionId}`} onNavigate={navigate} siteContent={siteContent} theme={theme} initialServices={websiteServices} categories={serviceCategories} directoryLoading={serviceDirectoryLoading} directoryError={serviceDirectoryError} previewMode={isServicePortfolioPreview} />;
@@ -742,6 +773,10 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       return <BlogIndexPage onNavigate={navigate} posts={blogPosts} categories={blogCategories} siteContent={siteContent} theme={theme} />;
     }
     if (currentPath === '/tools') return <ToolsPage />;
+    if (currentPath.startsWith('/tools/')) {
+      const toolSlug = currentPath.slice('/tools/'.length);
+      if (getToolSeoBySlug(toolSlug)) return <ToolsPage toolSlug={toolSlug} />;
+    }
     if (currentPath === '/contact') {
       return <ContactPage onNavigate={navigate} siteContent={siteContent} />;
     }

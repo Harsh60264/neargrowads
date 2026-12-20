@@ -1,0 +1,69 @@
+.ng-tool-seo {
+  width: min(100% - 2rem, 72rem);
+  margin: 3rem auto;
+  color: var(--brand-text, #17271f);
+  line-height: 1.7;
+}
+
+.ng-tool-seo nav ol,
+.ng-tool-seo nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.ng-tool-seo nav ol {
+  color: #64746b;
+  font-size: 0.875rem;
+}
+
+.ng-tool-seo a {
+  color: #20744c;
+  text-underline-offset: 0.18em;
+}
+
+.ng-tool-seo h1,
+.ng-tool-seo h2,
+.ng-tool-seo h3 {
+  color: inherit;
+  line-height: 1.25;
+}
+
+.ng-tool-seo h1 {
+  margin: 1.25rem 0 0.75rem;
+  font-size: clamp(1.75rem, 5vw, 2.75rem);
+}
+
+.ng-tool-seo h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+}
+
+.ng-tool-seo h3 {
+  margin: 1rem 0 0.35rem;
+  font-size: 1rem;
+}
+
+.ng-tool-seo p,
+.ng-tool-seo li {
+  max-width: 70ch;
+}
+
+.ng-tool-seo header > p:first-of-type {
+  font-size: 1.1rem;
+}
+
+.ng-tool-seo ul {
+  padding-left: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-tool-seo *,
+  .ng-tool-seo *::before,
+  .ng-tool-seo *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

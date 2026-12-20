@@ -8,6 +8,7 @@ import {
   HOUSE_OF_STRANGERS_PAGE_SEO,
   TOOLS_PAGE_SEO,
 } from '../src/data/publicPageSeo';
+import { homePageNode, homeSeo } from '../src/components/home-discovery/homeSeo';
 
 const origin = 'https://www.neargrowads.com';
 const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
@@ -15,6 +16,38 @@ const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf
 function countMatches(html: string, expression: RegExp): number {
   return [...html.matchAll(expression)].length;
 }
+
+test('emits homepage search and social metadata while merging one WebPage into the site graph', () => {
+  const html = applyPublicPageMetadata(indexHtml, {
+    title: homeSeo.title,
+    description: homeSeo.description,
+    noindex: false,
+    canonicalUrl: homeSeo.canonical,
+    imageUrl: homeSeo.image,
+    imageAlt: homeSeo.imageAlt,
+    imageWidth: homeSeo.imageWidth,
+    imageHeight: homeSeo.imageHeight,
+    openGraphType: 'website',
+    structuredData: homePageNode,
+  });
+  const graphScript = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(graphScript);
+  const graph = JSON.parse(graphScript[1]) as { '@graph': Array<{ '@id'?: string; '@type'?: string }> };
+
+  assert.match(html, /<title>NearGrow Ads \| Digital Marketing, Software &amp; AI Services<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/www\.neargrowads\.com\/"/);
+  assert.match(html, /<meta name="robots" content="index, follow"/);
+  assert.match(html, /<meta property="og:image:alt" content="Grow your business with NearGrow Ads/);
+  assert.match(html, /<meta property="og:image:width" content="1200"/);
+  assert.match(html, /<meta property="og:image:height" content="630"/);
+  assert.equal(countMatches(html, /<title>/g), 1);
+  assert.equal(countMatches(html, /<link\s+rel=["']canonical["']/g), 1);
+  assert.equal(countMatches(html, /<meta\s+property=["']og:title["']/g), 1);
+  assert.equal(countMatches(html, /<script type="application\/ld\+json">/g), 1);
+  assert.equal(graph['@graph'].filter((item) => item['@id'] === homePageNode['@id']).length, 1);
+  assert.ok(graph['@graph'].some((item) => item['@type'] === 'Organization'));
+  assert.ok(graph['@graph'].some((item) => item['@type'] === 'WebSite'));
+});
 
 test('emits unique indexable House of Strangers metadata and current Event JSON-LD', () => {
   const canonicalUrl = `${origin}/houseofstrangers`;

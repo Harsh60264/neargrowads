@@ -5,6 +5,7 @@ import test from 'node:test';
 import { buildPublicSitemapXml, createPublicSitemapHandler } from './publicSitemap';
 import { GOOGLE_META_ADS_GUIDE } from '../src/data/googleMetaAdsGuide';
 import { publicCataloguePackages } from '../src/data/serviceCatalogueCategories';
+import { TOOL_SEO_PAGES } from '../src/data/toolSeo';
 import type { ServiceCatalogueCategory, ServicePackage } from '../src/data/serviceCatalogue';
 
 const canonicalOrigin = 'https://www.neargrowads.com';
@@ -39,6 +40,11 @@ test('includes indexable core pages and published content using the canonical ho
   assert.ok(locs.includes(`${canonicalOrigin}/partners/localdrop`));
   assert.ok(locs.includes(`${canonicalOrigin}/houseofstrangers`));
   assert.ok(locs.includes(`${canonicalOrigin}/tools`));
+  for (const page of TOOL_SEO_PAGES) {
+    assert.ok(locs.includes(`${canonicalOrigin}/tools/${page.slug}`));
+  }
+  assert.equal(locs.filter((loc) => loc.startsWith(`${canonicalOrigin}/tools/`)).length, 20);
+  assert.ok(!xml.includes('/tools?tool='));
   assert.ok(locs.includes(`${canonicalOrigin}/services/local-seo`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/published-article`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/${GOOGLE_META_ADS_GUIDE.slug}`));
@@ -72,6 +78,10 @@ test('omits missing or invalid lastmod instead of inventing a timestamp', () => 
   assert.ok(serviceEntry);
   assert.ok(!serviceEntry[0].includes('<lastmod>'));
   assert.ok(!xml.includes('<lastmod>'));
+  const toolEntries = [...xml.matchAll(/<url>[\s\S]*?<\/url>/g)]
+    .map(([entry]) => entry)
+    .filter((entry) => entry.includes(`${canonicalOrigin}/tools`));
+  assert.ok(toolEntries.every((entry) => !entry.includes('<lastmod>')));
 });
 
 test('excludes packages in inactive or hidden catalogue categories', () => {
