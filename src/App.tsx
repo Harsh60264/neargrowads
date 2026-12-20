@@ -1,5 +1,9 @@
 import { ToolsPage } from './components/tools/ToolsPage';
-import { getPublicSeoMetadata } from './data/publicSeoMetadata';
+import {
+  getPublicSeoMetadata,
+  normalizePublicSeoPath,
+  resolvePublicSeoMetadataForPath,
+} from './data/publicSeoMetadata';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
@@ -464,16 +468,11 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       normalizedPath === '/privacy-policy' ||
       normalizedPath === '/terms-and-conditions'
     );
-    const proposedSeo = !isCmsPreview && isKnownPublicRoute
-      ? getPublicSeoMetadata(normalizedPath)
+    const routeSeo = !isCmsPreview && isKnownPublicRoute
+      ? resolvePublicSeoMetadataForPath(normalizedPath, serverSeoMetadata)
       : undefined;
-    const serverSeo = !isCmsPreview && serverSeoMetadata?.pathname === normalizedPath
-      ? serverSeoMetadata
-      : undefined;
-    const resolvedSeo = serverSeo
-      ? { ...seo, title: serverSeo.title, description: serverSeo.description }
-      : proposedSeo
-      ? { ...seo, title: proposedSeo.title, description: proposedSeo.description }
+    const resolvedSeo = routeSeo
+      ? { ...seo, title: routeSeo.title, description: routeSeo.description }
       : seo;
     const previousTitle = document.title;
     document.title = resolvedSeo.title;
@@ -606,11 +605,51 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     document.documentElement.dataset.home = currentPath === '/' ? 'true' : 'false';
   }, [currentPath]);
 
+  const syncPublicSeoForPath = useCallback((pathname: string) => {
+    if (isCmsPreview) return;
+    const normalizedPath = normalizePublicSeoPath(pathname);
+    const metadata = getPublicSeoMetadata(normalizedPath);
+    if (!metadata) return;
+
+    const applyMetadata = () => {
+      if (window.location.pathname !== normalizedPath) return;
+      document.title = metadata.title;
+      const setMetaContent = (name: 'description' | 'robots', content: string) => {
+        const element = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`) ??
+          document.head.appendChild(document.createElement('meta'));
+        element.name = name;
+        element.content = content;
+      };
+      setMetaContent('description', metadata.description);
+      setMetaContent(
+        'robots',
+        shouldNoindexPublicPath(
+          normalizedPath,
+          false,
+          import.meta.env.VITE_VERCEL_ENV === 'preview',
+        ) ? 'noindex, nofollow' : 'index, follow',
+      );
+
+      const siteOrigin = resolveCanonicalPageOrigin(
+        normalizedPath,
+        import.meta.env.VITE_SITE_URL || window.location.origin,
+      );
+      const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ??
+        document.head.appendChild(document.createElement('link'));
+      canonical.rel = 'canonical';
+      canonical.href = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
+    };
+    applyMetadata();
+    window.requestAnimationFrame(applyMetadata);
+  }, [isCmsPreview]);
+
   // Handle browser back and forward buttons
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handlePopState = () => {
       const nextPath = window.location.pathname || '/';
+      syncPublicSeoForPath(nextPath);
       if (nextPath === currentPath) return;
+      setServerSeoMetadata(undefined);
       if (!shouldRunPageTransition(currentPath, nextPath)) {
         setTransitionActive(false);
         setCurrentPath(nextPath);
@@ -619,9 +658,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       setTransitionId((current) => current + 1);
       setCurrentPath(nextPath);
     };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [currentPath]);
+    window.addEventListener('popstate', handlePopState, true);
+    return () => window.removeEventListener('popstate', handlePopState, true);
+  }, [currentPath, syncPublicSeoForPath]);
 
   useEffect(() => {
     const main = document.querySelector('main');
@@ -679,9 +718,12 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const pathChanged = nextPath !== (window.location.pathname || '/');
     if (!pathChanged && !destination.hash) {
       window.history.pushState({}, '', historyPath);
+      syncPublicSeoForPath(nextPath);
       return;
     }
     window.history.pushState({}, '', historyPath);
+    if (pathChanged) setServerSeoMetadata(undefined);
+    syncPublicSeoForPath(nextPath);
     pendingNavigationHashRef.current = destination.hash.slice(1);
     if (pathChanged && !destination.hash) window.scrollTo({ top: 0, behavior: 'smooth' });
     if (!shouldRunPageTransition(currentPath, nextPath)) {
@@ -691,7 +733,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     setTransitionId((current) => current + 1);
     setCurrentPath(nextPath);
-  }, [currentPath, isCmsPreview, isServicePortfolioPreview]);
+  }, [currentPath, isCmsPreview, isServicePortfolioPreview, syncPublicSeoForPath]);
 
   const startHouseOfStrangersFromNavigation = useCallback(() => {
     const runId = houseOfStrangersEntranceRunRef.current + 1;

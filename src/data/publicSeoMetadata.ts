@@ -3,6 +3,17 @@ export interface PublicSeoMetadata {
   description: string;
 }
 
+export const PRESERVED_PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = {
+  "/blog/how-to-run-google-meta-ads-guide": {
+    "title": "Google Ads vs Meta Ads for Small Businesses",
+    "description": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries."
+  },
+  "/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen": {
+    "title": "Who Invented Advertising? A Brief History of Ads",
+    "description": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time."
+  }
+};
+
 export const PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = {
   "/": {
     "title": "Digital Marketing, Web & AI Agency | NearGrow Ads",
@@ -368,10 +379,6 @@ export const PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = 
     "title": "5 Instagram Marketing Tips for Small Businesses in 2027",
     "description": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers."
   },
-  "/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen": {
-    "title": "Who Invented Advertising? A Brief History of Ads",
-    "description": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time."
-  },
   "/blog/google-business-profile-optimization-for-local-growth": {
     "title": "How to Optimise a Google Business Profile for Local Search",
     "description": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit."
@@ -391,10 +398,6 @@ export const PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = 
   "/blog/practical-ai-automation-for-small-business": {
     "title": "AI Automation for Small Businesses | Practical Examples",
     "description": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow."
-  },
-  "/blog/how-to-run-google-meta-ads-guide": {
-    "title": "Google Ads vs Meta Ads for Small Businesses",
-    "description": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries."
   },
   "/catalogue/google-maps-optimization-sprint": {
     "title": "Google Maps Optimisation Sprint | NearGrow Ads",
@@ -656,5 +659,24 @@ export function normalizePublicSeoPath(pathname: string): string {
 }
 
 export function getPublicSeoMetadata(pathname: string): PublicSeoMetadata | undefined {
-  return PUBLIC_SEO_METADATA[normalizePublicSeoPath(pathname)];
+  const normalizedPath = normalizePublicSeoPath(pathname);
+  return PUBLIC_SEO_METADATA[normalizedPath] ?? PRESERVED_PUBLIC_SEO_METADATA[normalizedPath];
+}
+
+export function getPreservedPublicSeoMetadata(pathname: string): PublicSeoMetadata | undefined {
+  return PRESERVED_PUBLIC_SEO_METADATA[normalizePublicSeoPath(pathname)];
+}
+
+export interface PathAwarePublicSeoMetadata extends PublicSeoMetadata {
+  pathname: string;
+}
+
+export function resolvePublicSeoMetadataForPath(
+  pathname: string,
+  serverMetadata?: PathAwarePublicSeoMetadata,
+): PathAwarePublicSeoMetadata | undefined {
+  const normalizedPath = normalizePublicSeoPath(pathname);
+  if (serverMetadata?.pathname === normalizedPath) return serverMetadata;
+  const metadata = getPublicSeoMetadata(normalizedPath);
+  return metadata ? { ...metadata, pathname: normalizedPath } : undefined;
 }

@@ -3,11 +3,13 @@ import test from 'node:test';
 import {
   getPublicSeoMetadata,
   normalizePublicSeoPath,
+  PRESERVED_PUBLIC_SEO_METADATA,
   PUBLIC_SEO_METADATA,
+  resolvePublicSeoMetadataForPath,
 } from './publicSeoMetadata';
 
-test('contains only complete proposed metadata for all 161 mapped paths', () => {
-  assert.equal(Object.keys(PUBLIC_SEO_METADATA).length, 161);
+test('contains complete proposed metadata for the 159 in-scope mapped paths', () => {
+  assert.equal(Object.keys(PUBLIC_SEO_METADATA).length, 159);
   for (const [pathname, metadata] of Object.entries(PUBLIC_SEO_METADATA)) {
     assert.ok(pathname.startsWith('/'));
     assert.deepEqual(Object.keys(metadata).sort(), ['description', 'title']);
@@ -16,10 +18,48 @@ test('contains only complete proposed metadata for all 161 mapped paths', () => 
   }
 });
 
+test('preserves the two screenshot articles at their existing live metadata', () => {
+  assert.deepEqual(PRESERVED_PUBLIC_SEO_METADATA, {
+    '/blog/how-to-run-google-meta-ads-guide': {
+      title: 'Google Ads vs Meta Ads for Small Businesses',
+      description: 'Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries.',
+    },
+    '/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen': {
+      title: 'Who Invented Advertising? A Brief History of Ads',
+      description: 'Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time.',
+    },
+  });
+  assert.equal(Object.keys(PRESERVED_PUBLIC_SEO_METADATA).length, 2);
+  assert.equal(
+    getPublicSeoMetadata('/blog/google-ads-vs-meta-ads-how-small-businesses-can-choose'),
+    undefined,
+  );
+});
+
 test('normalizes query strings and trailing slashes without changing route keys', () => {
   assert.equal(normalizePublicSeoPath('/services/local-seo/?utm_source=test'), '/services/local-seo');
   assert.equal(normalizePublicSeoPath('/?utm_source=test'), '/');
   assert.equal(getPublicSeoMetadata('/services/?utm_source=test')?.title, PUBLIC_SEO_METADATA['/services'].title);
+});
+
+test('resolves browser history routes from their own path, not stale metadata', () => {
+  const catalogueMetadata = {
+    pathname: '/catalogue',
+    title: 'Cached catalogue title',
+    description: 'Cached catalogue description',
+  };
+
+  assert.deepEqual(
+    resolvePublicSeoMetadataForPath('/services', catalogueMetadata),
+    {
+      ...PUBLIC_SEO_METADATA['/services'],
+      pathname: '/services',
+    },
+  );
+  assert.deepEqual(
+    resolvePublicSeoMetadataForPath('/catalogue', catalogueMetadata),
+    catalogueMetadata,
+  );
 });
 
 test('includes policy metadata while leaving indexing policy outside the map', () => {

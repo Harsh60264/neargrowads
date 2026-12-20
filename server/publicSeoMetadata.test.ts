@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { applyProposedPublicSeoMetadata } from './publicSeoMetadata';
-import { getPublicSeoMetadata } from '../src/data/publicSeoMetadata';
+import {
+  getPublicSeoMetadata,
+  PRESERVED_PUBLIC_SEO_METADATA,
+} from '../src/data/publicSeoMetadata';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -35,6 +38,23 @@ test('does not apply proposed metadata to an unresolved route', () => {
   };
 
   assert.deepEqual(applyProposedPublicSeoMetadata('/services/local-seo', resolved), resolved);
+});
+
+test('keeps excluded article metadata unchanged during server resolution', () => {
+  for (const [pathname, metadata] of Object.entries(PRESERVED_PUBLIC_SEO_METADATA)) {
+    const resolved = applyProposedPublicSeoMetadata(pathname, {
+      found: true,
+      title: 'CMS baseline title',
+      description: 'CMS baseline description',
+      image: 'current-image.jpg',
+      noindex: false,
+    }, {});
+
+    assert.equal(resolved.title, metadata.title);
+    assert.equal(resolved.description, metadata.description);
+    assert.equal(resolved.image, 'current-image.jpg');
+    assert.equal(resolved.noindex, false);
+  }
 });
 
 test('preserves noindex policy while applying the mapped policy-page metadata', () => {

@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { SEO_AUDIT_BASELINE_HASHES, type SeoBaselineHashes } from './seoAuditBaselineHashes';
-import { getPublicSeoMetadata, normalizePublicSeoPath } from '../src/data/publicSeoMetadata';
+import {
+  getPreservedPublicSeoMetadata,
+  getPublicSeoMetadata,
+  normalizePublicSeoPath,
+} from '../src/data/publicSeoMetadata';
 
 export interface PublicPageMetadataResolution {
   found: boolean;
@@ -17,6 +21,9 @@ export function applyProposedPublicSeoMetadata(
 ): PublicPageMetadataResolution {
   if (!resolved.found) return resolved;
   const normalized = normalizePublicSeoPath(pathname);
+  const preserved = getPreservedPublicSeoMetadata(normalized);
+  if (preserved) return { ...resolved, ...preserved };
+
   const proposed = getPublicSeoMetadata(normalized);
   if (!proposed) return resolved;
 
