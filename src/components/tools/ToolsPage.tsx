@@ -107,7 +107,7 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
         let attempts = 0
         const removeQueryAfterOpen = () => {
           if (!active) return
-          const dialog = host?.shadowRoot?.querySelector('[role="dialog"]')
+          const dialog = host?.shadowRoot?.querySelector('dialog')
           if (dialog) {
             const currentUrl = new URL(window.location.href)
             if (currentUrl.searchParams.get('tool') === page.id) {
