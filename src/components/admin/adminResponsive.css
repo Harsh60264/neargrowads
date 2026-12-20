@@ -34,7 +34,103 @@
     align-items: flex-start;
   }
 
+  .admin-portal[data-admin-ready='true'] .admin-workspace-header .admin-theme-toggle {
+    display: none !important;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-settings-admin-users-panel {
+    padding: 0.875rem;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    justify-content: stretch;
+    column-gap: 0.75rem;
+    row-gap: 0.5rem;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-summary > .admin-account-identity {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-identity-name {
+    overflow: visible;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-email {
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-role,
+  .admin-portal[data-admin-ready='true'] .admin-account-status {
+    min-width: 0;
+    font-size: 0.75rem;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-status {
+    grid-column: 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-last-login {
+    grid-column: 1;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .admin-portal[data-admin-ready='true'] .admin-account-expand {
+    grid-column: 2;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .admin-portal[data-admin-ready='true'] :is(
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']),
+    select,
+    textarea
+  ) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: max(16px, 1em) !important;
+  }
+
+  .admin-portal[data-admin-ready='true'] :is(button, [role='button']) {
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  #admin-mobile-navigation {
+    max-height: 100vh;
+    max-height: 100dvh;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #admin-mobile-navigation > nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .admin-portal[data-admin-ready='true'] :is(h1, h2, h3, h4, h5, p, a, button, td, th, label, span, li, code) {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 }

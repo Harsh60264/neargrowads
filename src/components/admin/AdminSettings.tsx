@@ -161,9 +161,9 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-function Panel({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
+function Panel({ title, description, actions, className, children }: { title: string; description?: string; actions?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className="admin-settings-panel rounded-2xl border border-[#304135] bg-[#19241D] p-5 sm:p-6">
+    <section className={`admin-settings-panel rounded-2xl border border-[#304135] bg-[#19241D] p-5 sm:p-6 ${className || ''}`}>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-[#ECF3EE]">{title}</h2>
@@ -962,7 +962,7 @@ export function AdminSettings({
 
       {isPrimaryOwner && (
         <>
-          <Panel title="Admin Users & Permissions" description="Roles and section-level permissions are checked by the server for every protected API request.">
+          <Panel title="Admin Users & Permissions" description="Roles and section-level permissions are checked by the server for every protected API request." className="admin-settings-admin-users-panel">
             <div className="admin-settings-alternative-login mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#304135] bg-[#131D16] p-4">
               <div>
                 <h3 className="text-sm font-semibold text-[#ECF3EE]">Alternative Login Accounts</h3>
@@ -1092,15 +1092,15 @@ export function AdminSettings({
               </div>
               {activeDelegatedUsers.map((user) => (
                 <article id={`admin-account-${user.id}`} key={user.id} className="overflow-hidden rounded-xl border border-[#304135] bg-[#131D16]">
-                  <button type="button" aria-expanded={expandedUserId === user.id} aria-controls={`admin-account-details-${user.id}`} onClick={() => toggleAccountDetails(user.id)} className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-white/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#67D8B7]">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{user.username ? `@${user.username}` : user.email}</span>
-                      <span className="mt-1 block break-all text-xs text-[#A9B8AD]">{user.email}</span>
+                  <button type="button" aria-expanded={expandedUserId === user.id} aria-controls={`admin-account-details-${user.id}`} onClick={() => toggleAccountDetails(user.id)} className="admin-account-summary flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-white/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#67D8B7]">
+                    <span className="admin-account-identity min-w-0 flex-1">
+                      <span className="admin-account-identity-name block truncate text-sm font-semibold">{user.username ? `@${user.username}` : user.email}</span>
+                      <span className="admin-account-email mt-1 block break-all text-xs text-[#A9B8AD]">{user.email}</span>
                     </span>
-                    <span className="text-left text-[10px] capitalize text-[#91A195] sm:min-w-24">{user.role.replace('_', ' ')}</span>
-                    <span className="text-left text-[10px] text-[#91A195] sm:min-w-32">{historyStatusLabel(user)}</span>
-                    <span className="text-left text-[10px] text-[#819286] sm:min-w-36">Last login: {user.lastLoginAt || user.authLastSignInAt ? new Date(user.lastLoginAt || user.authLastSignInAt || '').toLocaleString() : 'Never'}</span>
-                    <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-[#91A195] transition-transform ${expandedUserId === user.id ? 'rotate-180' : ''}`} />
+                    <span className="admin-account-role text-left text-[10px] capitalize text-[#91A195] sm:min-w-24">{user.role.replace('_', ' ')}</span>
+                    <span className="admin-account-status text-left text-[10px] text-[#91A195] sm:min-w-32">{historyStatusLabel(user)}</span>
+                    <span className="admin-account-last-login text-left text-[10px] text-[#819286] sm:min-w-36">Last login: {user.lastLoginAt || user.authLastSignInAt ? new Date(user.lastLoginAt || user.authLastSignInAt || '').toLocaleString() : 'Never'}</span>
+                    <ChevronDown aria-hidden="true" className={`admin-account-expand h-4 w-4 shrink-0 text-[#91A195] transition-transform ${expandedUserId === user.id ? 'rotate-180' : ''}`} />
                   </button>
                   {expandedUserId === user.id && <div id={`admin-account-details-${user.id}`} className="border-t border-[#304135] p-4">
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto_auto] xl:items-end">
