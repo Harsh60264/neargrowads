@@ -474,7 +474,6 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const resolvedSeo = routeSeo
       ? { ...seo, title: routeSeo.title, description: routeSeo.description }
       : seo;
-    const previousTitle = document.title;
     document.title = resolvedSeo.title;
     const siteOrigin = resolveCanonicalPageOrigin(
       normalizedPath,
@@ -513,28 +512,21 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
         ['property', 'og:image:height', String(homeSeo.imageHeight)],
         ['name', 'twitter:image:alt', homeSeo.imageAlt],
       );
+    } else {
+      document.head.querySelectorAll(
+        'meta[property="og:image:alt"], meta[property="og:image:width"], meta[property="og:image:height"], meta[name="twitter:image:alt"]',
+      ).forEach((element) => element.remove());
     }
-    const previousMeta = metaEntries.map(([attribute, name, content]) => {
+    metaEntries.forEach(([attribute, name, content]) => {
       const selector = `meta[${attribute}="${name}"]`;
-      let element = document.head.querySelector<HTMLMetaElement>(selector);
-      const created = !element;
-      if (!element) {
-        element = document.createElement('meta');
-        element.setAttribute(attribute, name);
-        document.head.append(element);
-      }
-      const previousContent = element.getAttribute('content');
+      const element = document.head.querySelector<HTMLMetaElement>(selector) ??
+        document.head.appendChild(document.createElement('meta'));
+      element.setAttribute(attribute, name);
       element.setAttribute('content', content);
-      return { element, created, previousContent };
     });
     const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    let createdCanonical = false;
     const canonicalElement = canonical ?? document.head.appendChild(document.createElement('link'));
-    if (!canonical) {
-      canonicalElement.rel = 'canonical';
-      createdCanonical = true;
-    }
-    const previousCanonical = canonicalElement.href;
+    canonicalElement.rel = 'canonical';
     canonicalElement.href = canonicalUrl;
 
     const structuredDataElement = document.head.querySelector<HTMLScriptElement>(
@@ -551,16 +543,6 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       }
     }
 
-    return () => {
-      document.title = previousTitle;
-      previousMeta.forEach(({ element, created, previousContent }) => {
-        if (created) element.remove();
-        else if (previousContent === null) element.removeAttribute('content');
-        else element.setAttribute('content', previousContent);
-      });
-      if (createdCanonical) canonicalElement.remove();
-      else if (previousCanonical) canonicalElement.href = previousCanonical;
-    };
   }, [blogPosts, currentPath, isCmsPreview, serverSeoMetadata, siteContent.media, siteContent.seo, theme, websiteServices]);
 
   useLayoutEffect(() => {
@@ -608,40 +590,40 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const syncPublicSeoForPath = useCallback((pathname: string) => {
     if (isCmsPreview) return;
     const normalizedPath = normalizePublicSeoPath(pathname);
-    const metadata = getPublicSeoMetadata(normalizedPath);
+    const metadata = resolvePublicSeoMetadataForPath(normalizedPath, serverSeoMetadata);
     if (!metadata) return;
 
-    const applyMetadata = () => {
-      if (window.location.pathname !== normalizedPath) return;
-      document.title = metadata.title;
-      const setMetaContent = (name: 'description' | 'robots', content: string) => {
-        const element = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`) ??
-          document.head.appendChild(document.createElement('meta'));
-        element.name = name;
-        element.content = content;
-      };
-      setMetaContent('description', metadata.description);
-      setMetaContent(
-        'robots',
-        shouldNoindexPublicPath(
-          normalizedPath,
-          false,
-          import.meta.env.VITE_VERCEL_ENV === 'preview',
-        ) ? 'noindex, nofollow' : 'index, follow',
-      );
-
-      const siteOrigin = resolveCanonicalPageOrigin(
-        normalizedPath,
-        import.meta.env.VITE_SITE_URL || window.location.origin,
-      );
-      const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ??
-        document.head.appendChild(document.createElement('link'));
-      canonical.rel = 'canonical';
-      canonical.href = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
+    if (window.location.pathname !== normalizedPath) return;
+    document.title = metadata.title;
+    const setMetaContent = (name: 'description' | 'robots', content: string) => {
+      const element = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`) ??
+        document.head.appendChild(document.createElement('meta'));
+      element.name = name;
+      element.content = content;
     };
-    applyMetadata();
-    window.requestAnimationFrame(applyMetadata);
-  }, [isCmsPreview]);
+    setMetaContent('description', metadata.description);
+    setMetaContent(
+      'robots',
+      shouldNoindexPublicPath(
+        normalizedPath,
+        false,
+        import.meta.env.VITE_VERCEL_ENV === 'preview',
+      ) ? 'noindex, nofollow' : 'index, follow',
+    );
+
+    const siteOrigin = resolveCanonicalPageOrigin(
+      normalizedPath,
+      import.meta.env.VITE_SITE_URL || window.location.origin,
+    );
+    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ??
+      document.head.appendChild(document.createElement('link'));
+    canonical.rel = 'canonical';
+    canonical.href = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
+  }, [isCmsPreview, serverSeoMetadata]);
+
+  useLayoutEffect(() => {
+    syncPublicSeoForPath(currentPath);
+  }, [currentPath, syncPublicSeoForPath]);
 
   // Handle browser back and forward buttons
   useLayoutEffect(() => {
