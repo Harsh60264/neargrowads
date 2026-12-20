@@ -68,8 +68,13 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
     const alreadyDefined = Boolean(customElements.get('nga-tools'))
     if (page) {
       const currentUrl = new URL(window.location.href)
+      const alreadyHasToolState = currentUrl.searchParams.has('tool')
       currentUrl.searchParams.set('tool', page.id)
-      window.history.replaceState(window.history.state, '', currentUrl)
+      window.history[alreadyHasToolState ? 'replaceState' : 'pushState'](
+        window.history.state,
+        '',
+        currentUrl,
+      )
     }
 
     const existing = document.querySelector<HTMLScriptElement>('script[src="' + path + '"]')
