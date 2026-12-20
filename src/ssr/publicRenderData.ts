@@ -14,6 +14,10 @@ export interface PublicCatalogueData {
 export interface PublicInitialRenderData {
   pathname: string;
   siteContent: SiteContent;
+  publicSeoMetadata?: {
+    title: string;
+    description: string;
+  };
   blogPosts?: ManagedBlogPost[];
   websiteServices?: WebsiteService[];
   serviceCategories?: WebsiteServiceCategory[];

@@ -1,4 +1,5 @@
 import { ToolsPage } from './components/tools/ToolsPage';
+import { getPublicSeoMetadata } from './data/publicSeoMetadata';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
@@ -132,6 +133,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     }
     return '/';
   });
+  const [serverSeoMetadata, setServerSeoMetadata] = useState<{
+    pathname: string;
+    title: string;
+    description: string;
+  } | undefined>(() => initialData?.publicSeoMetadata
+    ? { pathname: initialData.pathname, ...initialData.publicSeoMetadata }
+    : undefined);
   const houseOfStrangersEntranceMusicRef = useRef<HTMLAudioElement>(null);
   const houseOfStrangersEntranceRunRef = useRef(0);
   const [houseOfStrangersEntranceRunId, setHouseOfStrangersEntranceRunId] = useState(0);
@@ -200,6 +208,36 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       });
     return () => controller.abort();
   }, [currentPath, isCmsPreview, isServicePortfolioPreview, serviceCategories, websiteServices]);
+
+  useEffect(() => {
+    if (isCmsPreview) return;
+    const normalizedPath = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
+    if (!getPublicSeoMetadata(normalizedPath)) return;
+    const controller = new AbortController();
+    void fetch(`/api/public-seo-metadata?pathname=${encodeURIComponent(normalizedPath)}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Public page metadata unavailable (${response.status}).`);
+        return await response.json() as { pathname?: string; title?: string; description?: string };
+      })
+      .then((result) => {
+        if (result.pathname !== normalizedPath || !result.title || !result.description) {
+          throw new Error('The public page metadata API returned an invalid response.');
+        }
+        setServerSeoMetadata({
+          pathname: normalizedPath,
+          title: result.title,
+          description: result.description,
+        });
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === 'AbortError') return;
+        console.error('[NearGrow Ads] Current public page metadata could not be refreshed.', reason);
+      });
+    return () => controller.abort();
+  }, [currentPath, isCmsPreview]);
 
   useLayoutEffect(() => {
     if (initialData) setTheme(getSessionTheme());
@@ -415,8 +453,30 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
           : 'The requested page is not available.'),
       ogImage: specialRouteSeo?.image ?? '',
     };
+    const catalogueItem = initialData?.catalogue?.packages.some((item) =>
+      item.slug === normalizedPath.slice('/catalogue/'.length),
+    );
+    const isKnownPublicRoute = !isAdminRoute && (
+      Boolean(page || specialRouteSeo || staticService || managedService) ||
+      Boolean(article && article.status === 'published') ||
+      Boolean(normalizedPath === '/gmb-audit' || catalogueItem) ||
+      normalizedPath === '/catalogue' ||
+      normalizedPath === '/privacy-policy' ||
+      normalizedPath === '/terms-and-conditions'
+    );
+    const proposedSeo = !isCmsPreview && isKnownPublicRoute
+      ? getPublicSeoMetadata(normalizedPath)
+      : undefined;
+    const serverSeo = !isCmsPreview && serverSeoMetadata?.pathname === normalizedPath
+      ? serverSeoMetadata
+      : undefined;
+    const resolvedSeo = serverSeo
+      ? { ...seo, title: serverSeo.title, description: serverSeo.description }
+      : proposedSeo
+      ? { ...seo, title: proposedSeo.title, description: proposedSeo.description }
+      : seo;
     const previousTitle = document.title;
-    document.title = seo.title;
+    document.title = resolvedSeo.title;
     const siteOrigin = resolveCanonicalPageOrigin(
       normalizedPath,
       import.meta.env.VITE_SITE_URL || window.location.origin,
@@ -430,16 +490,16 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
         ? new URL(specialRouteSeo.image, `${siteOrigin.replace(/\/+$/, '')}/`).href
         : `${siteOrigin.replace(/\/+$/, '')}/neargrow-mark.jpg`;
     const metaEntries: Array<readonly ['name' | 'property', string, string]> = [
-      ['name', 'description', seo.description],
-      ['property', 'og:title', seo.title],
-      ['property', 'og:description', seo.description],
+      ['name', 'description', resolvedSeo.description],
+      ['property', 'og:title', resolvedSeo.title],
+      ['property', 'og:description', resolvedSeo.description],
       ['property', 'og:image', new URL(socialImage, `${siteOrigin.replace(/\/+$/, '')}/`).href],
       ['property', 'og:url', canonicalUrl],
       ['property', 'og:type', article ? 'article' : 'website'],
       ['property', 'og:site_name', 'NearGrow Ads'],
       ['name', 'twitter:card', 'summary_large_image'],
-      ['name', 'twitter:title', seo.title],
-      ['name', 'twitter:description', seo.description],
+      ['name', 'twitter:title', resolvedSeo.title],
+      ['name', 'twitter:description', resolvedSeo.description],
       ['name', 'twitter:image', new URL(socialImage, `${siteOrigin.replace(/\/+$/, '')}/`).href],
       ['name', 'robots', shouldNoindexPublicPath(
         normalizedPath,
@@ -502,7 +562,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
       if (createdCanonical) canonicalElement.remove();
       else if (previousCanonical) canonicalElement.href = previousCanonical;
     };
-  }, [blogPosts, currentPath, isCmsPreview, siteContent.media, siteContent.seo, theme, websiteServices]);
+  }, [blogPosts, currentPath, isCmsPreview, serverSeoMetadata, siteContent.media, siteContent.seo, theme, websiteServices]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;

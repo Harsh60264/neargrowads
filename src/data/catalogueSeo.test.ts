@@ -39,7 +39,26 @@ test('creates package-specific title and concise commercial description', () => 
   const description = cataloguePackageSeoDescription(packageItem);
   assert.ok(description.includes('cybersecurity & data protection'));
   assert.ok(description.includes('monthly package'));
-  assert.ok(description.length <= 158);
+  assert.ok(description.endsWith('starting price.'));
+  assert.ok(!description.includes('...'));
+});
+
+test('preserves long catalogue summaries instead of truncating them', () => {
+  const summary = `${'Review agreed security alerts during defined business hours '.repeat(5)}without clipping`;
+  const description = cataloguePackageSeoDescription({ ...packageItem, summary });
+
+  assert.ok(description.startsWith(`${summary}.`));
+  assert.ok(description.length > 158);
+  assert.ok(description.endsWith('starting price.'));
+});
+
+test('creates a complete fallback sentence when a package summary is empty', () => {
+  const description = cataloguePackageSeoDescription({ ...packageItem, summary: '  ' });
+
+  assert.equal(
+    description,
+    'Explore the cybersecurity & data protection monthly package scope, deliverables and starting price.',
+  );
 });
 
 test('builds package Service, Offer, Breadcrumb and FAQ structured data', () => {

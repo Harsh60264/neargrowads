@@ -9,13 +9,15 @@ export function cataloguePackageSeoDescription(
   item: Pick<ServicePackage, 'summary' | 'category' | 'billingType'>,
 ): string {
   const summary = item.summary.trim();
+  const completeSummary = summary
+    ? /[.!?…]$/.test(summary) ? summary : `${summary}.`
+    : '';
   const billing = item.billingType === 'monthly'
     ? 'monthly package'
     : item.billingType === 'per_session'
       ? 'per-session package'
       : 'one-time package';
-  const base = `${summary} Explore the ${item.category.toLowerCase()} ${billing} scope, deliverables and starting price.`;
-  return base.length <= 158 ? base : `${base.slice(0, 155).trimEnd()}...`;
+  return `${completeSummary ? `${completeSummary} ` : ''}Explore the ${item.category.toLowerCase()} ${billing} scope, deliverables and starting price.`;
 }
 
 export function buildCataloguePackageStructuredData(

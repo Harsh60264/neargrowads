@@ -206,7 +206,9 @@ import {
   validateManualCoinAdjustment,
 } from './server/deliveryTeam';
 import { createPublicSitemapHandler } from './server/publicSitemap';
+import { applyProposedPublicSeoMetadata } from './server/publicSeoMetadata';
 import { applyPublicPageMetadata } from './server/publicPageMetadata';
+import { getPublicSeoMetadata, normalizePublicSeoPath } from './src/data/publicSeoMetadata';
 import { createPublicDynamicPageHandler, PUBLIC_DYNAMIC_PAGE_ROUTE_PATTERNS } from './server/publicDynamicPages';
 import { redirectLegacyToolQuery } from './server/toolRedirects';
 import type { PublicInitialRenderData } from './src/ssr/publicRenderData';
@@ -6645,7 +6647,7 @@ function adminAuthRedirectOrigin(req: Request): string {
   return `${req.protocol}://${req.get('host')}`;
 }
 
-async function resolvePublicPageMetadata(
+async function resolveBasePublicPageMetadata(
   pathname: string,
   initialData?: PublicInitialRenderData,
 ): Promise<{
@@ -6792,6 +6794,20 @@ async function resolvePublicPageMetadata(
   return { found: false, title: 'Page Not Found | NearGrow Ads', description: 'The requested page is not available.', image: '', noindex: true };
 }
 
+async function resolvePublicPageMetadata(
+  pathname: string,
+  initialData?: PublicInitialRenderData,
+): Promise<{
+  found: boolean;
+  title: string;
+  description: string;
+  image: string;
+  noindex: boolean;
+}> {
+  const resolved = await resolveBasePublicPageMetadata(pathname, initialData);
+  return applyProposedPublicSeoMetadata(pathname, resolved);
+}
+
 async function loadPublicInitialRenderData(
   pathname: string,
 ): Promise<PublicInitialRenderData | undefined> {
@@ -6891,6 +6907,12 @@ async function renderInitialPageHtml(pathname: string, html: string): Promise<{ 
     }
   }
   const metadata = await resolvePublicPageMetadata(pathname, initialData);
+  if (initialData && metadata.found) {
+    initialData.publicSeoMetadata = {
+      title: metadata.title,
+      description: metadata.description,
+    };
+  }
   const previewUrl = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL
     ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
     : undefined;
@@ -14263,6 +14285,36 @@ async function createApplication(serverless = false): Promise<{ app: express.Exp
     } catch (error) {
       console.error('[NearGrow Ads] Ownership transfer cancellation failed:', error);
       res.status(503).json({ message: 'The ownership transfer could not be cancelled.' });
+    }
+  });
+
+  app.get('/api/public-seo-metadata', async (req: Request, res: Response): Promise<void> => {
+    const requestedPath = typeof req.query.pathname === 'string' ? req.query.pathname : '';
+    const pathname = normalizePublicSeoPath(requestedPath);
+    if (!getPublicSeoMetadata(pathname)) {
+      res.status(404).json({ message: 'Public page metadata was not found.' });
+      return;
+    }
+
+    try {
+      const initialData = await loadPublicInitialRenderData(pathname);
+      const metadata = await resolvePublicPageMetadata(pathname, initialData);
+      if (!metadata.found) {
+        res.status(404).json({ message: 'Public page metadata was not found.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        pathname,
+        title: metadata.title,
+        description: metadata.description,
+      });
+    } catch (error) {
+      console.error('[NearGrow Ads] Public SEO metadata could not be resolved.', {
+        pathname,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      res.status(503).json({ message: 'Public page metadata is temporarily unavailable.' });
     }
   });
 
