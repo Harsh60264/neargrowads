@@ -280,12 +280,9 @@ export const BlogPostPage = ({
   useEffect(() => {
     if (previewEditing) return;
     const metadataPath = window.location.pathname;
-    const originalTitle = document.title;
-    document.title = post.metaTitle || post.title;
     const canonicalOrigin = import.meta.env.VITE_SITE_URL || window.location.origin;
     const canonicalUrl = new URL(window.location.pathname, `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
     const metaValues = [
-      ['name', 'description', post.metaDescription || post.excerpt],
       ['property', 'og:type', 'article'],
       ['property', 'og:url', canonicalUrl],
       ['property', 'og:title', post.socialTitle || post.metaTitle || post.title],
@@ -309,19 +306,14 @@ export const BlogPostPage = ({
       element.setAttribute('content', content);
       return { element, created, previousContent };
     });
-    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    const previousCanonical = canonical?.href;
-    canonical?.setAttribute('href', canonicalUrl);
 
     return () => {
       if (window.location.pathname !== metadataPath) return;
-      document.title = originalTitle;
       previousMeta.forEach(({ element, created, previousContent }) => {
         if (created) element.remove();
         else if (previousContent === null) element.removeAttribute('content');
         else element.setAttribute('content', previousContent);
       });
-      if (canonical && previousCanonical) canonical.href = previousCanonical;
     };
   }, [post.excerpt, post.featuredImage, post.featuredImageAltText, post.featuredImageVariants, post.metaDescription, post.metaTitle, post.socialImage, post.socialImageVariants, post.socialTitle, post.title, theme, previewEditing]);
 

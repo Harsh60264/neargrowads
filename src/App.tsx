@@ -457,7 +457,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
           : 'The requested page is not available.'),
       ogImage: specialRouteSeo?.image ?? '',
     };
-    const catalogueItem = initialData?.catalogue?.packages.some((item) =>
+    const catalogueItem = initialData?.catalogue?.packages.find((item) =>
       item.slug === normalizedPath.slice('/catalogue/'.length),
     );
     const isKnownPublicRoute = !isAdminRoute && (
@@ -482,6 +482,8 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
     const canonicalUrl = new URL(normalizedPath, `${siteOrigin.replace(/\/+$/, '')}/`).href;
     const socialImage = normalizedPath === '/'
       ? new URL(homeSeo.image, `${siteOrigin.replace(/\/+$/, '')}/`).href
+      : catalogueItem?.imageUrl
+        ? new URL(catalogueItem.imageUrl, `${siteOrigin.replace(/\/+$/, '')}/`).href
       : defaultSeo
       ? publicMedia(siteContent.media, `seo.${page}.ogImage`, defaultSeo.ogImage, theme).url
       : specialRouteSeo?.image

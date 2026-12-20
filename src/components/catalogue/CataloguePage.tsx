@@ -44,8 +44,6 @@ import { loadCashfreeCheckout } from '../../data/cashfreeSdk';
 import {
   buildCatalogueItemListStructuredData,
   buildCataloguePackageStructuredData,
-  cataloguePackageSeoDescription,
-  cataloguePackageSeoTitle,
 } from '../../data/catalogueSeo';
 import {
   cashfreeCustomerPaymentStatus,
@@ -432,22 +430,12 @@ export function CataloguePage({
 
   useEffect(() => {
     const item = slug ? findPublicServicePackage(packages, slug) : undefined;
-    const previousTitle = document.title;
-    const description = document.head.querySelector<HTMLMetaElement>('meta[name="description"]');
-    const previousDescription = description?.content;
-    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    const previousCanonical = canonical?.href;
     const canonicalPathname = canonicalPath || (item ? publicServicePackagePath(item) : window.location.pathname);
     const canonicalOrigin = resolveCanonicalPageOrigin(
       canonicalPathname,
       import.meta.env.VITE_SITE_URL || window.location.origin,
     );
     const canonicalUrl = new URL(canonicalPathname, `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
-    const seoTitle = item ? cataloguePackageSeoTitle(item) : siteContent.seo.catalogue.title;
-    const seoDescription = item ? cataloguePackageSeoDescription(item) : siteContent.seo.catalogue.description;
-    const socialImageUrl = item?.imageUrl
-      ? new URL(item.imageUrl, `${canonicalOrigin.replace(/\/+$/, '')}/`).href
-      : new URL('/neargrow-mark.jpg', `${canonicalOrigin.replace(/\/+$/, '')}/`).href;
     const structuredData = item
       ? buildCataloguePackageStructuredData(canonicalOrigin, canonicalUrl, item)
       : buildCatalogueItemListStructuredData(canonicalOrigin, packages);
@@ -456,46 +444,10 @@ export function CataloguePage({
     structuredDataScript.dataset.catalogueStructuredData = 'true';
     structuredDataScript.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
     document.head.appendChild(structuredDataScript);
-    document.title = seoTitle;
-    description?.setAttribute('content', seoDescription);
-    canonical?.setAttribute('href', canonicalUrl);
-    const socialMetaEntries = [
-      ['property', 'og:type', 'website'],
-      ['property', 'og:url', canonicalUrl],
-      ['property', 'og:title', seoTitle],
-      ['property', 'og:description', seoDescription],
-      ['property', 'og:site_name', 'NearGrow Ads'],
-      ['property', 'og:image', socialImageUrl],
-      ['name', 'twitter:card', 'summary_large_image'],
-      ['name', 'twitter:title', seoTitle],
-      ['name', 'twitter:description', seoDescription],
-      ['name', 'twitter:image', socialImageUrl],
-      ['name', 'robots', 'index, follow'],
-    ] as const;
-    const previousSocialMeta = socialMetaEntries.map(([attribute, name, content]) => {
-      let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${name}"]`);
-      if (!element) {
-        element = document.createElement('meta');
-        element.setAttribute(attribute, name);
-        document.head.appendChild(element);
-      }
-      const previousContent = element?.getAttribute('content') ?? null;
-      if (element) element.setAttribute('content', content);
-      return { element, previousContent };
-    });
     return () => {
       structuredDataScript.remove();
-      document.title = previousTitle;
-      if (description && previousDescription !== undefined) description.content = previousDescription;
-      if (canonical && previousCanonical) canonical.href = previousCanonical;
-      previousSocialMeta.forEach(({ element, previousContent }) => {
-        if (element) {
-          if (previousContent !== null) element.setAttribute('content', previousContent);
-          else element.remove();
-        }
-      });
     };
-  }, [slug, canonicalPath, packages, siteContent.seo.catalogue]);
+  }, [slug, canonicalPath, packages]);
 
   const categoryOptions = useMemo(() => {
     return [
