@@ -61,11 +61,24 @@ function ToolSeoContent({ page }: { page: ToolSeoPage }) {
 }
 
 export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
-  const [error, setError] = useState(false)
   const page = toolSlug ? getToolSeoBySlug(toolSlug) : undefined
+  const [error, setError] = useState(false)
+  const [toolReady, setToolReady] = useState(!page)
   useEffect(() => {
     let active = true
+    let openObserver: MutationObserver | undefined
+    let openTimeout: number | undefined
+    setError(false)
+    setToolReady(!page)
     const alreadyDefined = Boolean(customElements.get('nga-tools'))
+    const clearToolState = () => {
+      if (!page) return
+      const currentUrl = new URL(window.location.href)
+      if (currentUrl.searchParams.get('tool') === page.id) {
+        currentUrl.searchParams.delete('tool')
+        window.history.replaceState(window.history.state, '', currentUrl)
+      }
+    }
     if (page) {
       const currentUrl = new URL(window.location.href)
       const alreadyHasToolState = currentUrl.searchParams.has('tool')
@@ -81,13 +94,7 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
     const script = existing || document.createElement('script')
     const fail = () => {
       script.remove()
-      if (page) {
-        const currentUrl = new URL(window.location.href)
-        if (currentUrl.searchParams.get('tool') === page.id) {
-          currentUrl.searchParams.delete('tool')
-          window.history.replaceState(window.history.state, '', currentUrl)
-        }
-      }
+      clearToolState()
       setError(true)
     }
     script.addEventListener('error', fail)
@@ -102,46 +109,44 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })).then(() => {
         if (!active) return
-        if (alreadyDefined) window.dispatchEvent(new PopStateEvent('popstate'))
         const host = document.querySelector('nga-tools')
-        let attempts = 0
-        const removeQueryAfterOpen = () => {
-          if (!active) return
-          const dialog = host?.shadowRoot?.querySelector('dialog')
-          if (dialog) {
-            const currentUrl = new URL(window.location.href)
-            if (currentUrl.searchParams.get('tool') === page.id) {
-              currentUrl.searchParams.delete('tool')
-              window.history.replaceState(window.history.state, '', currentUrl)
-            }
-            return
-          }
-          if (attempts >= 120) {
-            const currentUrl = new URL(window.location.href)
-            if (currentUrl.searchParams.get('tool') === page.id) {
-              currentUrl.searchParams.delete('tool')
-              window.history.replaceState(window.history.state, '', currentUrl)
-            }
-            setError(true)
-            return
-          }
-          attempts += 1
-          requestAnimationFrame(removeQueryAfterOpen)
+        const shadowRoot = host?.shadowRoot
+        if (!shadowRoot) {
+          clearToolState()
+          setError(true)
+          return
         }
-        requestAnimationFrame(removeQueryAfterOpen)
+        const finishWhenOpen = () => {
+          if (!shadowRoot.querySelector('dialog[open]')) return
+          openObserver?.disconnect()
+          if (openTimeout !== undefined) window.clearTimeout(openTimeout)
+          clearToolState()
+          setToolReady(true)
+        }
+        openObserver = new MutationObserver(finishWhenOpen)
+        openObserver.observe(shadowRoot, {
+          attributes: true,
+          attributeFilter: ['open'],
+          childList: true,
+          subtree: true,
+        })
+        openTimeout = window.setTimeout(() => {
+          if (!active) return
+          openObserver?.disconnect()
+          clearToolState()
+          setError(true)
+        }, 10_000)
+        if (alreadyDefined) window.dispatchEvent(new PopStateEvent('popstate'))
+        finishWhenOpen()
       })
     }
 
     return () => {
       active = false
+      openObserver?.disconnect()
+      if (openTimeout !== undefined) window.clearTimeout(openTimeout)
       script.removeEventListener('error', fail)
-      if (page) {
-        const currentUrl = new URL(window.location.href)
-        if (currentUrl.searchParams.get('tool') === page.id) {
-          currentUrl.searchParams.delete('tool')
-          window.history.replaceState(window.history.state, '', currentUrl)
-        }
-      }
+      clearToolState()
     }
   }, [page])
   if (error)
@@ -192,7 +197,7 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
               </section>
             </noscript>
           )}
-          <p role="status">Opening tools…</p>
+          {page && !toolReady && <p role="status">Opening tools…</p>}
         </>,
       )}
       {page && <ToolSeoContent page={page} />}
