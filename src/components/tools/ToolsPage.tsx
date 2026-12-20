@@ -117,7 +117,15 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
           return
         }
         const finishWhenOpen = () => {
-          if (!shadowRoot.querySelector('dialog[open]')) return
+          const toolName = page.name.trim().toLocaleLowerCase()
+          const dialogOpen = Boolean(shadowRoot.querySelector('dialog[open]'))
+          const matchingHeading = Array.from(shadowRoot.querySelectorAll('h1, h2, h3')).some(
+            (heading) => heading.textContent?.trim().toLocaleLowerCase().includes(toolName),
+          )
+          const matchingFrame = Array.from(shadowRoot.querySelectorAll('iframe')).some(
+            (frame) => frame.title.trim().toLocaleLowerCase().includes(toolName),
+          )
+          if (!dialogOpen && !matchingHeading && !matchingFrame) return
           openObserver?.disconnect()
           if (openTimeout !== undefined) window.clearTimeout(openTimeout)
           clearToolState()
@@ -127,6 +135,7 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
         openObserver.observe(shadowRoot, {
           attributes: true,
           attributeFilter: ['open'],
+          characterData: true,
           childList: true,
           subtree: true,
         })
