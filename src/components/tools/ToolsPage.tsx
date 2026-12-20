@@ -64,37 +64,80 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
   const [error, setError] = useState(false)
   const page = toolSlug ? getToolSeoBySlug(toolSlug) : undefined
   useEffect(() => {
-    if (customElements.get('nga-tools')) return
+    let active = true
+    const alreadyDefined = Boolean(customElements.get('nga-tools'))
+    if (page) {
+      const currentUrl = new URL(window.location.href)
+      currentUrl.searchParams.set('tool', page.id)
+      window.history.replaceState(window.history.state, '', currentUrl)
+    }
+
     const existing = document.querySelector<HTMLScriptElement>('script[src="' + path + '"]')
     const script = existing || document.createElement('script')
     const fail = () => {
       script.remove()
+      if (page) {
+        const currentUrl = new URL(window.location.href)
+        if (currentUrl.searchParams.get('tool') === page.id) {
+          currentUrl.searchParams.delete('tool')
+          window.history.replaceState(window.history.state, '', currentUrl)
+        }
+      }
       setError(true)
     }
     script.addEventListener('error', fail)
-    if (!existing) {
+    if (!alreadyDefined && !existing) {
       script.src = path
       script.async = true
       document.head.appendChild(script)
     }
-    return () => script.removeEventListener('error', fail)
-  }, [])
-  useEffect(() => {
-    if (!page) return
-    let active = true
-    void customElements.whenDefined('nga-tools').then(() => new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-    })).then(() => {
-      if (!active) return
-      const currentUrl = new URL(window.location.href)
-      if (currentUrl.searchParams.get('tool') === page.id) return
-      currentUrl.searchParams.set('tool', page.id)
-      window.history.replaceState(window.history.state, '', currentUrl)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-      currentUrl.searchParams.delete('tool')
-      window.history.replaceState(window.history.state, '', currentUrl)
-    })
-    return () => { active = false }
+
+    if (page) {
+      void customElements.whenDefined('nga-tools').then(() => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })).then(() => {
+        if (!active) return
+        if (alreadyDefined) window.dispatchEvent(new PopStateEvent('popstate'))
+        const host = document.querySelector('nga-tools')
+        let attempts = 0
+        const removeQueryAfterOpen = () => {
+          if (!active) return
+          const dialog = host?.shadowRoot?.querySelector('[role="dialog"]')
+          if (dialog) {
+            const currentUrl = new URL(window.location.href)
+            if (currentUrl.searchParams.get('tool') === page.id) {
+              currentUrl.searchParams.delete('tool')
+              window.history.replaceState(window.history.state, '', currentUrl)
+            }
+            return
+          }
+          if (attempts >= 120) {
+            const currentUrl = new URL(window.location.href)
+            if (currentUrl.searchParams.get('tool') === page.id) {
+              currentUrl.searchParams.delete('tool')
+              window.history.replaceState(window.history.state, '', currentUrl)
+            }
+            setError(true)
+            return
+          }
+          attempts += 1
+          requestAnimationFrame(removeQueryAfterOpen)
+        }
+        requestAnimationFrame(removeQueryAfterOpen)
+      })
+    }
+
+    return () => {
+      active = false
+      script.removeEventListener('error', fail)
+      if (page) {
+        const currentUrl = new URL(window.location.href)
+        if (currentUrl.searchParams.get('tool') === page.id) {
+          currentUrl.searchParams.delete('tool')
+          window.history.replaceState(window.history.state, '', currentUrl)
+        }
+      }
+    }
   }, [page])
   if (error)
     return (
