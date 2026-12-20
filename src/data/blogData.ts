@@ -74,6 +74,173 @@ export interface BlogPost {
   metaDescription: string;
 }
 
+export const MOBILE_WEBSITE_CONVERSION_GUIDE: BlogPost & { status: 'published'; updatedAt: string } = {
+  slug: 'mobile-website-conversion-mistakes',
+  title: '5 Mobile Website Mistakes That Make Enquiries Harder',
+  excerpt:
+    'Check five practical sources of friction on mobile websites, from slow pages and difficult forms to contact options that are hard to use.',
+  category: 'Website Development',
+  readTime: '5 min read',
+  publishedDate: 'September 14, 2026',
+  author: {
+    name: 'NearGrow Ads Engineering Team',
+    role: 'Frontend & UX Architects',
+  },
+  metaTitle: '5 Mobile Website Mistakes That Cost You Enquiries',
+  metaDescription:
+    'Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.',
+  focusKeywords: [
+    'mobile website conversion',
+    'mobile website usability mistakes',
+    'mobile enquiry form usability',
+    'tap-to-call website',
+  ],
+  relatedServiceSlug: 'website-development',
+  status: 'published',
+  updatedAt: '2026-09-14T09:00:00.000Z',
+  faqs: [
+    {
+      question: 'How can I make website enquiries easier on mobile?',
+      answer:
+        'Make the next step visible, keep forms focused on necessary details, use clear labels and error messages, and test contact links on a phone.',
+    },
+    {
+      question: 'What should I check on a mobile enquiry form?',
+      answer:
+        'Check that fields are easy to tap, labels remain visible, the keyboard suits each field, validation explains how to fix an error, and submitted forms show a clear confirmation.',
+    },
+    {
+      question: 'Should a mobile website use a sticky contact button?',
+      answer:
+        'It can help when it stays unobtrusive, works with assistive technology and does not cover content, form controls or the browser’s safe areas.',
+    },
+  ],
+  contentSections: [
+    {
+      heading: 'Start with the enquiry journey',
+      paragraphs: [
+        'A phone visitor should be able to understand what the business offers, decide whether it fits, and find a usable next step. Review the complete journey on a real phone, not only in a desktop preview.',
+        'These five checks focus on common sources of friction. For help planning a responsive site, see [NearGrow Ads website development](/services/website-development).',
+      ],
+    },
+    {
+      heading: '1. Slow or unstable pages',
+      paragraphs: [
+        'Large images, unnecessary scripts and layout shifts can make a page feel difficult to use on a mobile connection. Resize and compress images, defer non-essential work, and check that important text and controls remain available while the page loads.',
+        'Test the page on more than one device and connection. A fast desktop result does not tell you how the same page behaves on a phone.',
+      ],
+    },
+    {
+      heading: '2. Navigation that is hard to use',
+      paragraphs: [
+        'Small tap targets, crowded menus, tiny text and horizontal scrolling make it harder to find services or contact details. Keep the menu clear, use readable type, and make interactive controls comfortable to tap.',
+        'Check that banners and sticky headers do not hide the page heading, form fields or primary action while someone scrolls.',
+      ],
+    },
+    {
+      heading: '3. Forms that take too much effort',
+      paragraphs: [
+        'Ask only for information needed to respond. Give every field a visible label, use suitable input types, preserve entered values after validation errors, and explain how to correct a problem.',
+        'Try completing the form with one hand and the on-screen keyboard open. Confirm that the submit button and success message remain visible and understandable.',
+      ],
+    },
+    {
+      heading: '4. Contact options that are not phone-friendly',
+      paragraphs: [
+        'Make phone numbers real tap-to-call links and ensure email addresses open a message composer. If the business supports messaging, provide a clear link and explain what customers can expect after contacting the team.',
+        'Test each link on a phone and confirm that it opens the intended app or action rather than a broken page.',
+      ],
+    },
+    {
+      heading: '5. Pop-ups or sticky elements that block the next step',
+      paragraphs: [
+        'Prompts, cookie notices and fixed bars can cover content or controls when the screen is short. Keep them dismissible, prevent them from overlapping forms, and check that closing one does not move the page unexpectedly.',
+        'A simple mobile review is to open the page, scroll to the contact form, enter sample information and submit it. Note every point where the task becomes unclear or obstructed.',
+      ],
+    },
+  ],
+};
+
+export const PRACTICAL_AI_AUTOMATION_GUIDE: BlogPost & { status: 'published'; updatedAt: string } = {
+  slug: 'practical-ai-automation-for-small-business',
+  title: 'Practical AI Automation for Small Businesses: Useful Examples',
+  excerpt:
+    'Explore small, reviewable workflows for handling enquiries and routine information, with people responsible for exceptions and customer decisions.',
+  category: 'AI & Automation',
+  readTime: '6 min read',
+  publishedDate: 'August 22, 2026',
+  author: {
+    name: 'NearGrow Ads Automation Team',
+    role: 'Workflow Engineers',
+  },
+  metaTitle: 'AI Automation for Small Businesses | Practical Examples',
+  metaDescription:
+    'See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.',
+  focusKeywords: [
+    'AI automation for small businesses',
+    'small business workflow automation',
+    'AI automation examples',
+    'human review in AI workflows',
+  ],
+  relatedServiceSlug: 'ai-automation',
+  status: 'published',
+  updatedAt: '2026-08-22T09:00:00.000Z',
+  faqs: [
+    {
+      question: 'What are practical AI automation examples for a small business?',
+      answer:
+        'A team might classify incoming enquiries for review, draft a summary of a long request, or route a completed form to the person responsible. Start only when the process and data handling are understood.',
+    },
+    {
+      question: 'Which business task should I automate first?',
+      answer:
+        'Choose a frequent, clearly defined task with a measurable completion step, a person who owns exceptions and a safe manual fallback.',
+    },
+    {
+      question: 'Should AI send customer responses without review?',
+      answer:
+        'Not by default. Review customer-facing drafts and keep a human decision-maker for sensitive, ambiguous or consequential requests.',
+    },
+  ],
+  contentSections: [
+    {
+      heading: 'Start with a repeatable workflow',
+      paragraphs: [
+        'Begin with a frequent, structured task such as capturing a form enquiry, routing it to the right person, and sending a timely response. Keep a person responsible for decisions and exceptions.',
+        'The goal is to make a defined process easier to manage, not to automate every conversation. See [NearGrow Ads AI automation services](/services/ai-automation) for the current service scope.',
+      ],
+    },
+    {
+      heading: 'Example: sort and route incoming enquiries',
+      paragraphs: [
+        'A workflow can place new enquiries in one queue, identify fields such as topic or requested service, and notify the appropriate team member. A person should confirm uncertain classifications and handle requests that do not fit the agreed categories.',
+        'Record the source and status needed for follow-up, and avoid collecting extra personal information just because a tool can process it.',
+      ],
+    },
+    {
+      heading: 'Example: prepare summaries for staff review',
+      paragraphs: [
+        'A tool can draft a short summary of a long enquiry, meeting note or support thread so a team member can review the original and decide what to do next. Keep the source available and make it clear that the summary is a draft.',
+        'Do not treat generated text as a verified fact or send it to a customer without the review appropriate to the task.',
+      ],
+    },
+    {
+      heading: 'Keep a person in control',
+      paragraphs: [
+        'Set clear limits for what the workflow may do, who can approve an action, and how the team can pause or correct it. Human review is especially important when an answer could affect money, access, safety or a customer commitment.',
+        'Check the tool’s data handling, user permissions and retention settings before sending business or customer information to it.',
+      ],
+    },
+    {
+      heading: 'Test one workflow before expanding',
+      paragraphs: [
+        'Write down the expected input, output, owner and failure path. Test ordinary cases and edge cases, keep a manual fallback, and review errors and staff feedback before adding another workflow.',
+        'If a workflow cannot be checked or safely stopped, simplify it before connecting it to more systems.',
+      ],
+    },
+  ],
+};
+
 export const BLOG_POSTS: BlogPost[] = [
   {
     slug: 'google-business-profile-optimization-guide',
@@ -164,91 +331,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
     ],
   },
-  {
-    slug: 'mobile-website-conversion-mistakes',
-    title: '5 Subtle Website Flaws That Silently Kill Inquiries on Mobile Devices',
-    excerpt:
-      'From intrusive sticky banners to cumbersome forms, here is why your mobile website visitors leave without calling or submitting inquiries.',
-    category: 'Website Development',
-    readTime: '5 min read',
-    publishedDate: 'September 14, 2026',
-    author: {
-      name: 'NearGrow Ads Engineering Team',
-      role: 'Frontend & UX Architects',
-    },
-    metaDescription:
-      'Learn the 5 critical mobile website usability mistakes that hurt conversions and how to fix them for more calls and qualified inquiries.',
-    relatedServiceSlug: 'website-development',
-    contentSections: [
-      {
-        heading: 'The 80% Mobile Reality',
-        paragraphs: [
-          'In India and across urban markets, over 80% of local service and retail searches happen on smartphones over cellular networks. Yet many agencies design websites exclusively on 27-inch desktop monitors, only testing mobile as an afterthought.',
-          'When a prospect visits your site on a phone while walking or in traffic, friction points that seemed minor on desktop become instant dealbreakers.',
-        ],
-      },
-      {
-        heading: '1. Giant Sticky Headers Devouring Screen Real Estate',
-        paragraphs: [
-          'A header with two lines of navigation, promotional banners, and social icons often occupies 40% of a mobile screen. When the user scrolls, they have a tiny 60% viewport slot to read your actual content.',
-          'Keep your mobile header to a lean, single-row height containing only your brand mark and a clean menu trigger.',
-        ],
-      },
-      {
-        heading: '2. Missing One-Tap Communication Options',
-        paragraphs: [
-          'On mobile, users do not want to fill out a 10-field form to ask a quick pricing question. If you do not provide a verified WhatsApp click-to-chat button or a direct tap-to-call link, users will click back to the Google search results and call your competitor.',
-        ],
-        callout:
-          'Ensure all phone numbers on your site use the standard tel: protocol and WhatsApp links use direct wa.me formatting with polite pre-filled context.',
-      },
-      {
-        heading: '3. Slow Initial Load Times on 4G Networks',
-        paragraphs: [
-          'Every additional second of page load time on cellular data drops conversion rates by over 12%. Uncompressed multi-megabyte hero images and bloated third-party tracking scripts are the most frequent culprits.',
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'practical-ai-automation-for-small-business',
-    title: 'Pragmatic AI Automation for Small Businesses: What Actually Works Today',
-    excerpt:
-      'Cut through the hype and discover real-world automation systems that save time, prevent lead drop-off, and streamline daily team communications.',
-    category: 'AI & Automation',
-    readTime: '6 min read',
-    publishedDate: 'August 22, 2026',
-    author: {
-      name: 'NearGrow Ads Automation Team',
-      role: 'Workflow Engineers',
-    },
-    metaDescription:
-      'Discover real, practical AI automation workflows for small and medium businesses that reduce response times and eliminate manual data entry.',
-    relatedServiceSlug: 'ai-automation',
-    contentSections: [
-      {
-        heading: 'Separating Marketing Hype from Operational Utility',
-        paragraphs: [
-          'The internet is flooded with claims that artificial intelligence will magically automate entire companies overnight. In reality, attempting to build complex autonomous agent swarms for a 15-person business usually leads to maintenance headaches and erratic customer interactions.',
-          'Where AI and modern automation genuinely excel is in high-frequency, structured operational workflows: capturing form data, categorizing inquiries, triggering instant mobile alerts, and eliminating manual copy-pasting between disparate software tools.',
-        ],
-      },
-      {
-        heading: 'Workflow 1: The 60-Second Lead Response Rule',
-        paragraphs: [
-          'Studies consistently show that contacting a prospect within 5 minutes of their inquiry makes them 21 times more likely to enter the sales pipeline than waiting 30 minutes. Yet most small businesses check form submission emails once at the end of the day.',
-          'By using lightweight webhooks via n8n or Make, an incoming inquiry is instantly parsed, enriched, and sent directly to the sales director’s phone via WhatsApp or Telegram with one-tap dial buttons.',
-        ],
-      },
-      {
-        heading: 'Workflow 2: Automated Review and FAQ Categorization',
-        paragraphs: [
-          'Natural language models can read customer emails or reviews and instantly tag the core sentiment, service category, and urgency level. This allows customer service teams to address urgent inquiries immediately rather than sifting through a crowded inbox.',
-        ],
-        callout:
-          'Start small: Automate one painful 15-minute daily manual task first, verify reliability for 30 days, then expand to the next workflow.',
-      },
-    ],
-  },
+  MOBILE_WEBSITE_CONVERSION_GUIDE,
+  PRACTICAL_AI_AUTOMATION_GUIDE,
   GOOGLE_META_ADS_GUIDE,
 ];

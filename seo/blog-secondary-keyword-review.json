@@ -1,0 +1,1642 @@
+{
+  "createdAt": "2026-12-20",
+  "status": "applied_via_authorized_blog_management_ui",
+  "notForDirectProductionImport": true,
+  "scope": {
+    "blogIndex": "/blog",
+    "articleCount": 8,
+    "sitemapStatus": 200,
+    "sitemapArticleUrls": 8,
+    "searchConsoleConnected": false
+  },
+  "evidence": {
+    "searchConsole": "Unavailable in this session. No query impressions, clicks, rankings, or search volumes are asserted.",
+    "googleAutocompleteChecked": [
+      {
+        "query": "who invented advertising",
+        "suggestions": [
+          "who invented advertising",
+          "who invented advertising on tv",
+          "who created advertising",
+          "who discovered advertising",
+          "who made advertising",
+          "who invented ads"
+        ]
+      },
+      {
+        "query": "small business instagram marketing tips",
+        "suggestions": [
+          "small business social media marketing ideas"
+        ]
+      },
+      {
+        "query": "google business profile optimization local businesses",
+        "suggestions": []
+      },
+      {
+        "query": "google business profile multiple locations management",
+        "suggestions": []
+      },
+      {
+        "query": "local seo vs google ads small business",
+        "suggestions": []
+      },
+      {
+        "query": "mobile website conversion mistakes",
+        "suggestions": []
+      },
+      {
+        "query": "small business ai automation examples",
+        "suggestions": []
+      },
+      {
+        "query": "google ads vs meta ads small business",
+        "suggestions": []
+      }
+    ],
+    "method": "Autocomplete is directional phrasing evidence only, not volume or performance evidence. Other intent choices follow each live article's current headings, FAQs, and actual subject."
+  },
+  "applicationInstructions": {
+    "supportedWorkflow": "Authorized Blog Management editor only",
+    "publishFromThisFile": false,
+    "preserveFields": [
+      "author",
+      "publishedDate",
+      "featuredImage",
+      "featuredImageAltText",
+      "inlineImages",
+      "canonical",
+      "robots",
+      "status"
+    ],
+    "staleEditGuard": "Before applying an article patch, confirm its current updatedAt still equals sourceUpdatedAt. If it differs, review the newer CMS edit and merge rather than replacing it.",
+    "updatedAt": "Let the CMS editor set the real updated timestamp when an authorized editor saves."
+  },
+  "blogIndex": {
+    "path": "/blog",
+    "title": "SEO, Advertising & Small Business Guides | NearGrow Ads",
+    "description": "Learn how to improve your Google Business Profile, plan ad campaigns, fix mobile conversion problems and choose tasks to automate.",
+    "change": "No metadata or visible copy change proposed; existing index already describes the article mix."
+  },
+  "articles": [
+    {
+      "path": "/blog/instagram-marketing-tips-small-business-2027",
+      "slug": "instagram-marketing-tips-small-business-2027",
+      "sourceUpdatedAt": "2026-12-17T15:33:09.112Z",
+      "topic": "Instagram marketing tips for small businesses",
+      "secondaryIntents": [
+        "Instagram profile improvements",
+        "Reels planning for a small business",
+        "Calls to action and reviewing results"
+      ],
+      "cmsPatch": {
+        "metaTitle": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "metaDescription": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers.",
+        "focusKeywords": [
+          "Instagram marketing tips for small businesses",
+          "Instagram profile optimization",
+          "Instagram Reels for small businesses",
+          "Instagram calls to action"
+        ],
+        "excerpt": "Five practical Instagram marketing tips for small businesses in 2027: improve your profile, plan useful Reels, add clear calls to action and learn from your results."
+      },
+      "contentChange": "Keep the five existing tip sections and FAQs. The excerpt corrects the current 2026/2027 mismatch. Leave image alt text unchanged until the featured image has been visually reviewed.",
+      "url": "https://www.neargrowads.com/blog/instagram-marketing-tips-small-business-2027",
+      "current": {
+        "cmsArticleTitle": "5 Simple Instagram Tips to Grow Your Business in 2027",
+        "cmsMetaTitle": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "cmsMetaDescription": "Learn 5 practical Instagram marketing tips for small businesses in 2027. Improve your profile, create better Reels, boost engagement and attract customers.",
+        "renderedTitle": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "renderedDescription": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers.",
+        "canonical": "https://www.neargrowads.com/blog/instagram-marketing-tips-small-business-2027",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "Instagram marketing tips for small businesses",
+          "Instagram growth",
+          "Instagram tips",
+          "Instagram marketing",
+          "Instagram SEO",
+          "Instagram Reels",
+          "Reels tips",
+          "Reels ideas",
+          "Instagram reach",
+          "Instagram engagement",
+          "Instagram algorithm",
+          "Instagram followers",
+          "Instagram business",
+          "Instagram strategy",
+          "Instagram content",
+          "Instagram hashtags",
+          "Instagram bio tips",
+          "Instagram insights",
+          "Instagram promotion",
+          "Instagram ads",
+          "Instagram branding",
+          "Instagram leads",
+          "Instagram views",
+          "Instagram CTA",
+          "social media tips",
+          "social media growth",
+          "business Instagram",
+          "small business marketing",
+          "grow on Instagram",
+          "increase Instagram reach"
+        ],
+        "excerpt": "Discover five practical Instagram marketing tips for small businesses in 2026, from optimizing your profile and creating Reels to improving engagement and generating enquiries.",
+        "updatedAt": "2026-12-17T15:33:09.112Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/instagram-marketing-tips-small-business-2027",
+        "contentSections": [
+          {
+            "callout": "",
+            "heading": "5 Simple Instagram Tips to Grow Your Business in 2027 🚀",
+            "paragraphs": [
+              "<p>Instagram is more than a platform for sharing photos and Reels. For small businesses, it&#39;s a way to introduce products, answer customer questions, build trust, and turn interested viewers into potential customers.</p><p></p>",
+              "<p>But posting randomly isn&#39;t enough. You need a clear profile, useful content, and a simple way for people to contact your business.</p><p></p>",
+              "<p>Here are five Instagram marketing tips you can start using today.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "1. Optimize Your Instagram Profile First",
+            "paragraphs": [
+              "<p>Your Instagram profile is often the first thing a potential customer checks after discovering your business.</p><p></p>",
+              "<p>Make sure visitors can understand what you offer within a few seconds.</p><p></p>",
+              "<ul><li><p>Use a recognizable business logo or professional profile photo.</p></li><li><p>Write a short bio explaining what you sell and who you help.</p></li><li><p>Add your website or booking link.</p></li><li><p>Include a clear contact option, such as WhatsApp, email, or Instagram DM.</p></li><li><p>Organize important information into Highlights, such as Services, Products, Reviews, and FAQs.</p></li></ul><p></p>",
+              "<p><strong>Quick tip:</strong> Instead of writing only “Best Digital Marketing Agency,” explain the service you provide and the audience you serve.</p><p></p>",
+              "<p>A clear profile makes it easier for visitors to decide whether your business is relevant to them.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "2. Post Reels Consistently",
+            "paragraphs": [
+              "<p>Reels can help your business reach people who don&#39;t already follow your account.</p><p></p>",
+              "<p>You don&#39;t need expensive equipment or a complicated production setup. A smartphone, clear audio, and a useful idea can be enough.</p><p></p>",
+              "<p>Try creating Reels that show:</p><ul><li><p>Your products in action.</p></li><li><p>Before-and-after results.</p></li><li><p>Frequently asked customer questions.</p></li><li><p>Behind-the-scenes moments.</p></li><li><p>Quick tips related to your industry.</p></li></ul><p></p>",
+              "<p>Start with a manageable schedule, such as three Reels per week. Increase or reduce it based on the time available and your results.</p><p></p><p></p>",
+              "<p><strong>Quick tip:</strong> Don&#39;t force every Reel to be 7–15 seconds long. Use the length needed to communicate your message clearly.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "3. Capture Attention in the First Three Seconds",
+            "paragraphs": [
+              "<p>People scroll quickly, so the beginning of your video matters.</p><p>Instead of starting with a long introduction, open with a question, problem, or interesting result.</p><p></p>",
+              "<p>For example:</p><ul><li><p>“Your Instagram gets views but no customers?”</p></li><li><p>“Three mistakes small businesses make on Instagram.”</p></li><li><p>“Here&#39;s how we improved this product video.”</p></li><li><p>“Before spending money on ads, check this.”</p></li></ul><p>Then deliver what the opening promises.</p><p></p>",
+              "<p><strong>Quick tip:</strong> Use clear on-screen text and show the product, problem, or result early. Avoid exaggerated claims that your video cannot support.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "4. Add a Clear Call to Action (CTA)",
+            "paragraphs": [
+              "<p>A Reel may get attention, but viewers still need to know what to do next.</p><p></p><p></p>",
+              "<p>Choose one action that matches the goal of your content.</p><p></p>",
+              "<p>For awareness:</p><p>“Follow us for more practical marketing tips.”</p><p>For enquiries:</p><p>“DM us to discuss your business.”</p><p>For product discovery:</p><p>“Explore the collection through the link in our bio.”</p><p>For engagement:</p><p>“Which option would you choose? Tell us in the comments.”</p><p></p>",
+              "<p><strong>Quick tip:</strong> One clear CTA usually feels more natural than asking viewers to follow, comment, share, visit your website, and send a DM all at once.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "5. Stay Consistent and Learn From Your Results",
+            "paragraphs": [
+              "<p>Consistency is important, but it doesn&#39;t mean publishing content every day regardless of quality.</p><p></p><p></p>",
+              "<p>Create a realistic posting routine and pay attention to what your audience responds to.</p><p></p><p></p>",
+              "<p>Review:</p><ul><li><p>Reach and views.</p></li><li><p>Watch time and audience retention.</p></li><li><p>Saves and shares.</p></li><li><p>Profile visits.</p></li><li><p>Website clicks, enquiries, and DMs.</p></li></ul><p></p>",
+              "<p>If product demonstrations bring more enquiries than generic motivational posts, create more product demonstrations.</p><p></p>",
+              "<p><strong>Quick tip:</strong> Review your Instagram Insights regularly and adjust your content plan based on results, not just follower counts.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "Final Thoughts",
+            "paragraphs": [
+              "<p>Growing a business on Instagram takes more than posting attractive content. You need a profile that explains your business, Reels that offer value, strong opening lines, useful CTAs, and a willingness to improve.</p><p></p>",
+              "<p>Start with these five steps, track what works, and keep making your content more helpful to potential customers.</p><p></p>"
+            ]
+          },
+          {
+            "id": "9882f92d-41c0-47a8-8ab8-bcde8dc77758",
+            "callout": "",
+            "heading": "Need help managing your business's Instagram presence?",
+            "paragraphs": [
+              "<p>NearGrow Ads helps businesses with social media marketing, content planning, creative campaigns, and digital advertising.</p><p>Visit <a href=\"https://www.neargrowads.com/\"><strong>https://www.neargrowads.com/</strong></a> to explore our services.</p><p></p>"
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "Start with a clear business profile, publish useful Reels and posts consistently, engage with customers, and use Instagram Insights to improve your content strategy.",
+            "question": "How can a small business grow on Instagram in 2027?"
+          },
+          {
+            "answer": "Three Reels per week can be a manageable starting point, but the right frequency depends on your resources, audience and content quality.",
+            "question": "How often should a small business post Instagram Reels?"
+          },
+          {
+            "answer": "Product demonstrations, customer FAQs, behind-the-scenes videos, useful tips, and authentic testimonials can help potential customers understand and trust your business.",
+            "question": "What type of Instagram content attracts customers?"
+          },
+          {
+            "answer": "Relevant hashtags can provide content context and support discovery, but strong content, audience relevance and engagement matter more than using large numbers of hashtags.",
+            "question": "Do Instagram hashtags help business growth?"
+          },
+          {
+            "answer": "Yes. A clear profile, useful content, contact options and relevant calls to action can encourage interested viewers to enquire through DMs, WhatsApp or a business website.",
+            "question": "Can Instagram marketing generate leads for small businesses?"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "5 Simple Instagram Tips to Grow Your Business in 2027",
+        "cmsMetaTitle": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "cmsMetaDescription": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers.",
+        "focusKeywords": [
+          "Instagram marketing tips for small businesses",
+          "Instagram profile optimization",
+          "Instagram Reels for small businesses",
+          "Instagram calls to action"
+        ],
+        "primaryKeyword": "Instagram marketing tips for small businesses",
+        "secondaryKeywords": [
+          "Instagram profile optimization",
+          "Instagram Reels for small businesses",
+          "Instagram calls to action"
+        ],
+        "excerpt": "Five practical Instagram marketing tips for small businesses in 2027: improve your profile, plan useful Reels, add clear calls to action and learn from your results.",
+        "contentChange": "Keep the five existing tip sections and FAQs. The excerpt corrects the current 2026/2027 mismatch. Leave image alt text unchanged until the featured image has been visually reviewed.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "renderedDescription": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers.",
+        "articleTitle": "5 Simple Instagram Tips to Grow Your Business in 2027"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-17T15:33:09.112Z",
+        "currentUpdatedAt": "2026-12-17T15:33:09.112Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:09:50.086Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/instagram-marketing-tips-small-business-2027",
+        "robots": "index, follow",
+        "title": "5 Instagram Marketing Tips for Small Businesses in 2027",
+        "description": "Make it easier for Instagram visitors to become customers. Try these five changes to your profile, Reels and conversations with followers.",
+        "contentSections": 8,
+        "faqCount": 5,
+        "internalServiceLink": null
+      }
+    },
+    {
+      "path": "/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+      "slug": "who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+      "sourceUpdatedAt": "2026-12-16T05:28:24.441Z",
+      "topic": "Who invented advertising and how advertising developed",
+      "secondaryIntents": [
+        "History and origins of advertising",
+        "First television advertisement",
+        "First online advertisement"
+      ],
+      "cmsPatch": {
+        "metaTitle": "Who Invented Advertising? A Brief History of Ads",
+        "metaDescription": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time.",
+        "focusKeywords": [
+          "who invented advertising",
+          "history of advertising",
+          "origin of advertising",
+          "first online advertisement"
+        ]
+      },
+      "contentChange": "Keep the existing history and FAQ copy. Remove broad or misspelled focus-keyword entries; no factual or date edits proposed.",
+      "url": "https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+      "current": {
+        "cmsArticleTitle": "Who Invented Advertising? The Fascinating Story Behind Every Ad You've Ever Seen",
+        "cmsMetaTitle": "Who Invented Advertising? The Fascinating Story Behind Every Ad You've Ever Seen | Neargrow Ads",
+        "cmsMetaDescription": "From a 3,000-year-old Egyptian papyrus to the first online banner ad — discover the wild, surprising history of advertising and how it shaped the world we live in today.",
+        "renderedTitle": "Who Invented Advertising? A Brief History of Ads",
+        "renderedDescription": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time.",
+        "canonical": "https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "Who invented advertising",
+          "history of advertising",
+          "first advertisement in the world",
+          "origin of advertising",
+          "evolution of advertising",
+          "ancient advertising",
+          "modern advertising",
+          "digital advertising history",
+          "first online advertisement",
+          "history of marketing",
+          "advertising industry",
+          "traditional advertising",
+          "digital marketing",
+          "NearGrow Ads",
+          "ads",
+          "Adverstisement"
+        ],
+        "excerpt": "Who invented advertising? Explore the fascinating history of advertising, from ancient Egyptian papyrus and printed advertisements to television commercials, Google Ads and modern digital marketing. Discover how these developments continue to shape business growth today.",
+        "updatedAt": "2026-12-16T05:28:24.441Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+        "contentSections": [
+          {
+            "id": "ca974eb1-6139-486b-953b-876bf36afda1",
+            "callout": "",
+            "heading": "Who Invented Advertising? The Fascinating Story Behind Every Ad You've Ever Seen",
+            "paragraphs": [
+              "<p>From a 3,000-year-old Egyptian papyrus to the first online banner ad — discover the wild, surprising history of advertising and how it shaped the world we live in today.</p><p></p><p></p>",
+              "<p>No one person &quot;invented&quot; advertising — it evolved over 5,000 years. But the story of how it got here? That&#39;s wild.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "It started with a missing slave.",
+            "paragraphs": [
+              "<h2></h2><p>The world&#39;s first known written advertisement was discovered in the ancient city of Thebes, Egypt, dating back to around 3000 BC. It was a papyrus that served a dual purpose — tracking down a runaway slave while subtly promoting the owner&#39;s weaving shop. (Testbook)</p><p></p>",
+              "<p>Sneaky? Absolutely. Effective? Apparently, yes.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "Then came the town criers, signs & shouting.",
+            "paragraphs": [
+              "<p>Before printing, three major forms of advertisement existed: trademarks (symbols like moons and stars), town criers, and signboards. (Wikipedia)</p><p></p><p></p>",
+              "<p>Word of mouth was the algorithm of the ancient world.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "Gutenberg changed everything.",
+            "paragraphs": [
+              "<p>Johannes Gutenberg&#39;s invention of the printing press around 1440 paved the way for mass-media publishing — magazines, business cards, billboards, and posters. (G2)</p><p></p><p></p>",
+              "<p>The ad industry as we know it was born in ink.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "The \"Father of Modern Advertising\" had a catchy soap slogan.",
+            "paragraphs": [
+              "<p>Thomas J. Barratt of London has been called &quot;the father of modern advertising.&quot; Working for the Pears soap company, he created targeted slogans, used celebrity endorsements, and introduced many ideas that lie behind successful advertising. (Wikipedia)</p><p></p>",
+              "<p>In 1882, he recruited a famous actress to endorse Pears soap — making her the first-ever celebrity brand ambassador.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "The first newspaper ad was about real estate.",
+            "paragraphs": [
+              "<h2></h2><p>The first newspaper ad appeared in the Boston News-Letter on May 8, 1704. It was a real estate advertisement selling a plantation on Oyster Bay, Long Island. (Feedough)</p><p></p>",
+              "<p>Even 300 years ago, property was a hot sell.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "The first TV ad lasted just 10 seconds.",
+            "paragraphs": [
+              "<p>The first television commercial aired in 1941 by the Bulova Watch Company. It was ten seconds long and seen by only 4,000 people in New York. (Swaay)</p><p></p>",
+              "<p>Today, a Super Bowl ad slot costs millions for 30 seconds.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "And the first online banner ad? A 44% click-through rate.",
+            "paragraphs": [
+              "<p>The first online display ad was created in 1994 by AT&amp;T and had a click-through rate of 44% — a number that would shock modern-day marketers. (Swaay)</p><p></p>",
+              "<p></p><p>(Today, 1% is considered great.)</p><p></p>"
+            ]
+          },
+          {
+            "id": "98b7a5f7-9d9b-4c51-9dc0-ae9e86c0129a",
+            "callout": "",
+            "heading": "The takeaway?",
+            "paragraphs": [
+              "<p>Advertising has always been about one thing: connecting the right message to the right audience at the right moment.</p><p></p>",
+              "<p>That&#39;s exactly what we help businesses do at NearGrowAds — just with smarter tools and better targeting than a papyrus scroll.</p><p></p><p></p>",
+              "Ready to grow? Let&#39;s talk.<p></p>"
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "Advertising was not invented by a single person. It evolved over thousands of years through ancient merchants, printed publications, traditional media and digital technology.",
+            "question": "Who invented advertising?"
+          },
+          {
+            "answer": "Thomas J. Barratt is widely regarded as the father of modern advertising for his pioneering work with Pears Soap, branding and promotional campaigns.",
+            "question": "Who is the father of modern advertising?"
+          },
+          {
+            "answer": "Advertising originated thousands of years ago. Ancient civilizations used public notices, symbols, painted signs and verbal announcements to promote goods and services.",
+            "question": "When did advertising first begin?"
+          },
+          {
+            "answer": "Bulova Watches aired a pioneering paid television commercial in the United States on July 1, 1941.",
+            "question": "What was the first television advertisement?"
+          },
+          {
+            "answer": "Modern web banner advertising emerged in 1994, when HotWired launched clickable advertisements from several brands, including AT&T.",
+            "question": "When did digital advertising begin?"
+          },
+          {
+            "answer": "Advertising helps small businesses increase visibility, attract relevant customers, build brand awareness and generate business enquiries.",
+            "question": "Why is advertising important for small businesses?"
+          },
+          {
+            "answer": "NearGrow Ads helps businesses build their online presence through digital marketing, SEO, Google Ads, social media marketing and website development.",
+            "question": "How can NearGrow Ads help businesses grow?"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "Who Invented Advertising? The Fascinating Story Behind Every Ad You've Ever Seen",
+        "cmsMetaTitle": "Who Invented Advertising? A Brief History of Ads",
+        "cmsMetaDescription": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time.",
+        "focusKeywords": [
+          "who invented advertising",
+          "history of advertising",
+          "origin of advertising",
+          "first online advertisement"
+        ],
+        "primaryKeyword": "who invented advertising",
+        "secondaryKeywords": [
+          "history of advertising",
+          "origin of advertising",
+          "first online advertisement"
+        ],
+        "excerpt": "Who invented advertising? Explore the fascinating history of advertising, from ancient Egyptian papyrus and printed advertisements to television commercials, Google Ads and modern digital marketing. Discover how these developments continue to shape business growth today.",
+        "contentChange": "Keep the existing history and FAQ copy. Remove broad or misspelled focus-keyword entries; no factual or date edits proposed.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "Who Invented Advertising? A Brief History of Ads",
+        "renderedDescription": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time.",
+        "articleTitle": "Who Invented Advertising? The Fascinating Story Behind Every Ad You've Ever Seen"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-16T05:28:24.441Z",
+        "currentUpdatedAt": "2026-12-16T05:28:24.441Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "excluded_untouched",
+        "updatedAt": "2026-12-16T05:28:24.441Z",
+        "allCmsBaselineFieldsUnchanged": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataUnchanged": true,
+        "canonical": "https://www.neargrowads.com/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen",
+        "robots": "index, follow",
+        "title": "Who Invented Advertising? A Brief History of Ads",
+        "description": "Follow advertising from an ancient Egyptian notice to the first web banner and see how businesses have caught people’s attention over time."
+      }
+    },
+    {
+      "path": "/blog/google-business-profile-optimization-for-local-growth",
+      "slug": "google-business-profile-optimization-for-local-growth",
+      "sourceUpdatedAt": "2026-12-06T17:35:48.752Z",
+      "topic": "Google Business Profile optimization for local businesses",
+      "secondaryIntents": [
+        "Business profile categories and opening hours",
+        "Photos and customer reviews",
+        "Local search discovery"
+      ],
+      "cmsPatch": {
+        "metaTitle": "How to Optimise a Google Business Profile for Local Search",
+        "metaDescription": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit.",
+        "focusKeywords": [
+          "Google Business Profile optimization",
+          "Google Business Profile for local businesses",
+          "Google Business Profile categories",
+          "Google Business Profile photos and reviews"
+        ]
+      },
+      "contentChange": "Keep existing sections and FAQs; they cover the listed intents. The existing service link remains relevant.",
+      "url": "https://www.neargrowads.com/blog/google-business-profile-optimization-for-local-growth",
+      "current": {
+        "cmsArticleTitle": "Google Business Profile Optimization: A Guide for Local Businesses",
+        "cmsMetaTitle": "Google Business Profile Optimization | NearGrow Ads",
+        "cmsMetaDescription": "Learn how to optimize your Google Business Profile with accurate details, useful photos, customer reviews and local SEO to help nearby customers find you.",
+        "renderedTitle": "How to Optimise a Google Business Profile for Local Search",
+        "renderedDescription": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit.",
+        "canonical": "https://www.neargrowads.com/blog/google-business-profile-optimization-for-local-growth",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "google business profile optimization",
+          "Google Business Profile",
+          "Google Business Profile optimization",
+          "Google My Business optimization",
+          "GMB optimization",
+          "Google Maps optimization",
+          "local SEO",
+          "local business visibility",
+          "Google Business Profile setup",
+          "Google Business Profile verification",
+          "Google Business Profile categories",
+          "Google Business Profile photos",
+          "Google business reviews",
+          "Google Maps business listing",
+          "local search optimization",
+          "local SEO for small businesses",
+          "improve Google Business Profile",
+          "business listing optimization",
+          "Google Business Profile management"
+        ],
+        "excerpt": "Help nearby customers discover your business on Google Search and Maps. Learn how to improve your Google Business Profile with accurate information, relevant categories, real photos, reviews and a useful local website.",
+        "updatedAt": "2026-12-06T17:35:48.752Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/google-business-profile-optimization-for-local-growth",
+        "contentSections": [
+          {
+            "id": "6da48735-b04e-408b-b92a-540f1ce9526e",
+            "callout": "",
+            "heading": "How to Make Your Business Visible on Google",
+            "paragraphs": [
+              "<p><span style=\"color:#000000\">In today’s digital world, many customers use Google to find nearby shops, restaurants, clinics, and service providers. If your business is visible on Google, more people can discover your products and services.</span></p><p></p>",
+              "<h2><strong>1. Create a Google Business Profile </strong></h2><p><span style=\"color:#000000\">Add your business name, address, phone number, working hours, and services. Keep all information accurate and updated so customers can easily contact you.</span></p><p></p>",
+              "<h2><strong>2. Upload Real Photos</strong></h2><p>Share clear, attractive photos of your shop, products, team, and services. Real photos help customers understand your business and build trust.</p><p></p>",
+              "<h2><strong>3. Collect Customer Reviews</strong></h2><p>Ask satisfied customers to leave honest reviews on your Google Business Profile. Reply politely to reviews and answer customer questions.</p><p></p>",
+              "<h2><strong>4. Use Local SEO</strong></h2><p>Include relevant local keywords on your website and in your business content. Mention your service areas naturally to help nearby customers find you.</p><p></p>",
+              "<h2><strong><i>5. Build a Website and Share Content</i></strong></h2><p>A simple website with useful blogs, service details, and contact information can improve your online presence. You can also share engaging social media posts and reels to reach more people.</p><p></p>",
+              "<p>Grow Your Business with NearGrow Ads</p><p>NearGrow Ads helps businesses improve their online visibility through local SEO and digital marketing strategies. Start building your online presence today and make it easier for local customers to discover your business.</p><p></p>"
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "Create a Google Business Profile and keep your business details updated.",
+            "question": "How can I make my business visible on Google?"
+          },
+          {
+            "answer": "Yes, creating a Google Business Profile is free.",
+            "question": "Is Google Business Profile free?"
+          },
+          {
+            "answer": "No. Local rankings depend on several factors, including relevance, distance and prominence. Optimization helps improve your profile, but it cannot guarantee a position.",
+            "question": "Can Google Business Profile optimization guarantee the top position?"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "Google Business Profile Optimization: A Guide for Local Businesses",
+        "cmsMetaTitle": "How to Optimise a Google Business Profile for Local Search",
+        "cmsMetaDescription": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit.",
+        "focusKeywords": [
+          "Google Business Profile optimization",
+          "Google Business Profile for local businesses",
+          "Google Business Profile categories",
+          "Google Business Profile photos and reviews"
+        ],
+        "primaryKeyword": "Google Business Profile optimization",
+        "secondaryKeywords": [
+          "Google Business Profile for local businesses",
+          "Google Business Profile categories",
+          "Google Business Profile photos and reviews"
+        ],
+        "excerpt": "Help nearby customers discover your business on Google Search and Maps. Learn how to improve your Google Business Profile with accurate information, relevant categories, real photos, reviews and a useful local website.",
+        "contentChange": "Keep existing sections and FAQs; they cover the listed intents. The existing service link remains relevant.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "How to Optimise a Google Business Profile for Local Search",
+        "renderedDescription": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit.",
+        "articleTitle": "Google Business Profile Optimization: A Guide for Local Businesses"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-06T17:35:48.752Z",
+        "currentUpdatedAt": "2026-12-06T17:35:48.752Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:11:02.481Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/google-business-profile-optimization-for-local-growth",
+        "robots": "index, follow",
+        "title": "How to Optimise a Google Business Profile for Local Search",
+        "description": "Run a local shop, clinic or restaurant? Check your opening hours, categories, photos and reviews so customers can find you and plan a visit.",
+        "contentSections": 1,
+        "faqCount": 3,
+        "internalServiceLink": null
+      }
+    },
+    {
+      "path": "/blog/google-business-profile-optimization-guide",
+      "slug": "google-business-profile-optimization-guide",
+      "sourceUpdatedAt": "2026-12-07T16:04:54.902Z",
+      "topic": "Google Business Profile management for multiple locations",
+      "secondaryIntents": [
+        "Consistent branch details",
+        "Multi-location categories and photos",
+        "Review replies and reporting"
+      ],
+      "cmsPatch": {
+        "metaTitle": "Google Business Profile Guide for Multiple Locations",
+        "metaDescription": "Keep branch details consistent on Google. Learn how to manage categories, local photos, review replies and reporting across several locations.",
+        "focusKeywords": [
+          "Google Business Profile management for multiple locations",
+          "multi-location local SEO",
+          "Google Business Profile location consistency",
+          "Google Business Profile reporting"
+        ]
+      },
+      "contentChange": "Keep the existing detailed playbook and six FAQs; no body rewrite proposed.",
+      "url": "https://www.neargrowads.com/blog/google-business-profile-optimization-guide",
+      "current": {
+        "cmsArticleTitle": "Google Business Profile Optimization: A Playbook for Growing Brands",
+        "cmsMetaTitle": "Google Business Profile Optimization for Growing Brands",
+        "cmsMetaDescription": "Optimize Google Business Profiles across your locations with accurate details, relevant categories, real photos, review responses and practical reporting.",
+        "renderedTitle": "Google Business Profile Guide for Multiple Locations",
+        "renderedDescription": "Keep branch details consistent on Google. Learn how to manage categories, local photos, review replies and reporting across several locations.",
+        "canonical": "https://www.neargrowads.com/blog/google-business-profile-optimization-guide",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "Google Business Profile optimization",
+          "Google Business Profile management",
+          "how to optimize Google Business Profile",
+          "Google Maps SEO",
+          "Google Business Profile ranking",
+          "local SEO for small businesses",
+          "Google Maps optimization",
+          "Google Business Profile optimization checklist",
+          "improve Google Maps visibility",
+          "Google Business Profile categories",
+          "Google Business Profile photos",
+          "Google Business Profile reviews",
+          "multi-location local SEO",
+          "Google Business Profile insights",
+          "Google Business Profile optimization India"
+        ],
+        "excerpt": "A practical Google Business Profile optimization playbook for growing brands. Learn how to manage location details, categories, photos, reviews and performance tracking through a consistent, repeatable process.",
+        "updatedAt": "2026-12-07T16:04:54.902Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/google-business-profile-optimization-guide",
+        "contentSections": [
+          {
+            "heading": "1. Build a Profile Customers Can Rely On",
+            "paragraphs": [
+              "<p style=\"text-align:left\">When someone discovers your business on Google, they often need a quick answer: Are you open? Do you offer the service they need? Where should they go, and how can they contact you?</p>",
+              "Google Business Profile optimization starts with making those answers clear.<p></p>",
+              "For growing brands, the challenge is consistency. One location may have updated opening hours while another shows an old phone number. A new service might appear on your website but be missing from your profile.<p></p>",
+              "This playbook explains how to build a practical process for keeping your profiles accurate, useful and aligned with the business customers actually experience.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "2. Audit Your Existing Profiles Before Making Changes",
+            "paragraphs": [
+              "<p>Start by reviewing the information already available for each location.</p><p></p><p></p>",
+              "Check the business name, phone number, website link, opening hours, map pin and address or service area. Compare these details with your website and your internal business records.<p></p>",
+              "Record anything that needs attention in a simple spreadsheet. Include the location, issue, person responsible and date checked.<p></p>",
+              "Look for duplicate listings and access problems before creating additional profiles. If your business already has a profile, investigate the ownership or access process rather than immediately creating another.<p></p>",
+              "For example, a salon opening a second branch should review each branch’s contact details and booking destination separately. Customers should reach the location they intended to visit.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "3. Choose Categories That Describe the Real Business",
+            "paragraphs": [
+              "Your primary category should describe your main business activity as accurately as possible. Additional categories should reflect other activities you genuinely provide.<p></p>",
+              "Avoid choosing categories simply because they sound popular.<p></p>",
+              "A business should also keep its listed services clear and specific. Explain what customers can actually book or purchase, using language they understand.<p></p>",
+              "<p>Review categories and services when your offering changes. This is especially useful for brands expanding into new service lines or updating their positioning.</p><p></p><p></p>",
+              "<p>Keep your business name consistent with your real-world branding. Place service descriptions in the appropriate fields rather than adding promotional phrases to the name.</p><h3></h3><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "4. Keep Location Information Consistent",
+            "paragraphs": [
+              "For businesses with multiple locations, use a shared checklist while preserving the details that make each location different.<p></p>",
+              "Each eligible location should have accurate information about its own opening hours, contact details and customer experience. Avoid copying a head-office phone number or generic address without checking whether it helps customers reach the right place.<p></p>",
+              "Where appropriate, link to a useful location page on your website. That page can explain the branch’s services, contact options, directions and relevant local information.<p></p>",
+              "<p>Review holiday hours and temporary changes before they affect customers.</p><p></p><p></p>",
+              "A consistent process helps prevent avoidable problems, such as someone travelling to a closed branch because its online hours were never updated.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "5. Use Photos That Help Customers Recognize Your Business",
+            "paragraphs": [
+              "Choose genuine photos that answer practical questions.<p></p>",
+              "Show the entrance, storefront, customer areas, relevant products and examples of your work. Clear exterior photos can help visitors recognize the correct building when they arrive.<p></p>",
+              "Keep images current. If your signage, layout or main products change, update the photos accordingly.<p></p>",
+              "For a brand with several locations, use real photographs of each branch instead of repeating the same image everywhere.<p></p>",
+              "Prioritize clarity and relevance over excessive editing. Customers should see a realistic picture of what to expect.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "6. Create a Consistent Review Response Process",
+            "paragraphs": [
+              "Customer reviews deserve a clear internal process.<p></p>",
+              "Decide who monitors reviews, who responds and how sensitive complaints are escalated. Keep responses specific, courteous and relevant to the customer’s experience.<p></p>",
+              "A positive review can receive a brief, personal acknowledgement. A complaint may need an explanation, an apology where appropriate and a practical way to continue the conversation privately.<p></p>",
+              "<p>Avoid sharing customer information in public replies.</p><p></p><p></p>",
+              "<p>Ask customers for honest feedback without pressuring them to leave a particular rating. The goal is to understand the experience and respond constructively.</p><p></p><p></p>",
+              "For growing brands, review themes can also reveal operational issues that deserve attention beyond the marketing team.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "7. Publish Updates That Answer Real Customer Questions",
+            "paragraphs": [
+              "Use profile updates when you have something useful to communicate: a new service, a seasonal opening schedule, an event or a meaningful business announcement.<p></p>",
+              "Keep the message specific. Explain what has changed, who it is relevant to and what the customer can do next.<p></p>",
+              "Check that any linked page matches the update. A post about a particular service should lead to relevant information rather than an unrelated page.<p></p>",
+              "Do not publish repetitive content simply to fill a calendar. A manageable schedule of useful updates is easier to maintain and review.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "8. Measure Customer Actions, Not Just Visibility",
+            "paragraphs": [
+              "<p>Review the performance information available for your profile and connect it with your broader business reporting.</p><p></p><p></p>",
+              "<p>Depending on the available data, examine website clicks, calls, direction requests and other recorded interactions. Compare meaningful periods and note events that may influence the results, such as holidays, seasonal demand or changes in opening hours.</p><p></p><p></p>",
+              "These interactions are not automatically confirmed leads or sales.<p></p>",
+              "Use your enquiry records, booking system or CRM to understand what happened after someone contacted the business. Where appropriate, use tagged website links to distinguish profile traffic in your analytics.<p></p>",
+              "The aim is to identify which information and customer journeys need improvement.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "9. Assign Ownership and Review Regularly",
+            "paragraphs": [
+              "<p>As a brand grows, profile management should have a clear owner.</p><p></p><p></p>",
+              "Keep a record of who can access each profile, which team member approves changes and who handles customer-facing information. Use the platform’s access controls rather than sharing a single password across the team.<p></p>",
+              "<p>A practical review schedule might include:</p><ul><li>Weekly checks for reviews and urgent customer-facing changes.</li><li>Monthly checks of services, links, photos and contact information.</li><li>Checks before holidays, relocations or new launches.</li><li>Access reviews when team members change roles or leave.</li></ul><p>Choose a schedule that your team can maintain consistently.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "10. Know What Optimization Can and Cannot Do",
+            "paragraphs": [
+              "<p>Google Business Profile optimization helps make your business information more useful and dependable.</p><p></p><p></p>",
+              "It does not guarantee a particular ranking, a fixed number of enquiries or increased revenue. Local results depend on several factors, including relevance, distance and prominence.<p></p>",
+              "Focus on improvements you can maintain: accurate information, relevant services, useful photos, thoughtful review responses and a clear website experience.<p></p>",
+              "For growing brands, that consistency creates a stronger foundation for customer discovery and decision-making.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "11. Build Your Next Steps with NearGrow Ads",
+            "paragraphs": [
+              "NearGrow Ads offers Google Business Profile audits, optimization and management services for businesses improving their local presence.<p></p>",
+              "<p>Start by identifying the work you need: correcting information, reviewing categories, improving profile content or establishing an ongoing management process.</p><p></p><p></p>",
+              "Explore the Google Business Profile Management service to review the available scope and discuss your business requirements.<p></p>",
+              "A clear plan should explain what will be reviewed, what changes are included and which responsibilities remain with your team.<p></p>"
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "It is the process of improving the accuracy and usefulness of your business profile, including business details, categories, services, photos, website links and review responses.",
+            "question": "1. What is Google Business Profile optimization?"
+          },
+          {
+            "answer": "Use a shared management checklist while keeping each eligible location’s information accurate. Assign responsibility for updates, review responses and access management.",
+            "question": "2. How should a brand manage profiles for multiple locations?"
+          },
+          {
+            "answer": "Update important information whenever it changes. A regular review can help identify outdated hours, incorrect links, missing services and unanswered reviews.",
+            "question": "3. How often should I update my Google Business Profile?"
+          },
+          {
+            "answer": "Brand presentation can be consistent, but photos and location details should reflect the actual branch. Use genuine images and relevant information for each location.",
+            "question": "4. Does every location need the same photos and content?"
+          },
+          {
+            "answer": "No. Local rankings depend on several factors, including relevance, distance and prominence. No optimization service can guarantee a specific position.",
+            "question": "5. Can optimization guarantee first place on Google Maps?"
+          },
+          {
+            "answer": "Review the available profile interactions alongside website analytics, enquiries and bookings. Calls, clicks and direction requests should not automatically be treated as completed sales.",
+            "question": "6. How can I measure whether profile improvements are helping?"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "Google Business Profile Optimization: A Playbook for Growing Brands",
+        "cmsMetaTitle": "Google Business Profile Guide for Multiple Locations",
+        "cmsMetaDescription": "Keep branch details consistent on Google. Learn how to manage categories, local photos, review replies and reporting across several locations.",
+        "focusKeywords": [
+          "Google Business Profile management for multiple locations",
+          "multi-location local SEO",
+          "Google Business Profile location consistency",
+          "Google Business Profile reporting"
+        ],
+        "primaryKeyword": "Google Business Profile management for multiple locations",
+        "secondaryKeywords": [
+          "multi-location local SEO",
+          "Google Business Profile location consistency",
+          "Google Business Profile reporting"
+        ],
+        "excerpt": "A practical Google Business Profile optimization playbook for growing brands. Learn how to manage location details, categories, photos, reviews and performance tracking through a consistent, repeatable process.",
+        "contentChange": "Keep the existing detailed playbook and six FAQs; no body rewrite proposed.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "Google Business Profile Guide for Multiple Locations",
+        "renderedDescription": "Keep branch details consistent on Google. Learn how to manage categories, local photos, review replies and reporting across several locations.",
+        "articleTitle": "Google Business Profile Optimization: A Playbook for Growing Brands"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-07T16:04:54.902Z",
+        "currentUpdatedAt": "2026-12-07T16:04:54.902Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:11:29.419Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/google-business-profile-optimization-guide",
+        "robots": "index, follow",
+        "title": "Google Business Profile Guide for Multiple Locations",
+        "description": "Keep branch details consistent on Google. Learn how to manage categories, local photos, review replies and reporting across several locations.",
+        "contentSections": 11,
+        "faqCount": 6,
+        "internalServiceLink": null
+      }
+    },
+    {
+      "path": "/blog/local-seo-vs-google-ads-guide",
+      "slug": "local-seo-vs-google-ads-guide",
+      "sourceUpdatedAt": "2026-12-11T12:59:23.475Z",
+      "topic": "Local SEO vs Google Ads for small businesses",
+      "secondaryIntents": [
+        "Cost and timing trade-offs",
+        "Search intent and channel fit",
+        "When to combine organic and paid search"
+      ],
+      "cmsPatch": {
+        "metaTitle": "Local SEO vs Google Ads for Small Businesses",
+        "metaDescription": "Compare costs, timing and customer intent to decide whether to start with local search optimisation, paid search or a mix of both.",
+        "focusKeywords": [
+          "local SEO vs Google Ads",
+          "local SEO or Google Ads for a small business",
+          "Google Ads vs local SEO",
+          "combining local SEO and paid search"
+        ]
+      },
+      "contentChange": "Keep the existing comparison, decision process, example and FAQs. Avoid claims that either channel guarantees placement or results.",
+      "url": "https://www.neargrowads.com/blog/local-seo-vs-google-ads-guide",
+      "current": {
+        "cmsArticleTitle": "Local SEO vs. Google Ads: Which Strategy Should Your Business Prioritize?",
+        "cmsMetaTitle": "Local SEO vs Google Ads: Which Is Better for Your Business?",
+        "cmsMetaDescription": "Compare Local SEO and Google Ads by cost, visibility, customer intent and long-term effort. Learn which strategy fits your small business.",
+        "renderedTitle": "Local SEO vs Google Ads for Small Businesses",
+        "renderedDescription": "Compare costs, timing and customer intent to decide whether to start with local search optimisation, paid search or a mix of both.",
+        "canonical": "https://www.neargrowads.com/blog/local-seo-vs-google-ads-guide",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "local SEO vs Google Ads",
+          "local SEO or Google Ads",
+          "Google Ads vs local SEO",
+          "local SEO for small business",
+          "Google Ads for local business"
+        ],
+        "excerpt": "Local SEO or Google Ads? Compare costs, visibility, customer intent and practical strategies to choose the right marketing approach for your small business.",
+        "updatedAt": "2026-12-11T12:59:23.475Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/local-seo-vs-google-ads-guide",
+        "contentSections": [
+          {
+            "heading": "Local SEO vs. Google Ads: Which Strategy Should Your Business Prioritize?",
+            "paragraphs": [
+              "<p>For a small business, choosing between Local SEO and Google Ads is not simply about which channel brings more visitors. It is about reaching the right customers, at the right time, with a budget and strategy your business can realistically manage.</p>",
+              "<p>Local SEO helps people discover your business through unpaid local and organic search results. Google Ads allows you to compete for paid placements when eligible customers search for relevant products or services.</p><p></p>",
+              "<p>Both can support business growth, but they work differently. The right starting point depends on your goals, service area, budget, competition and ability to handle enquiries.</p><h2></h2><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "What Is Local SEO?",
+            "paragraphs": [
+              "<p>Local Search Engine Optimization (Local SEO) is the process of improving how easily nearby customers can find and evaluate your business through Google Search and Maps.</p><p></p><p></p>",
+              "<p>It involves more than adding keywords to your website. Effective local SEO may include:</p><p></p>",
+              "<p></p><ul><li><p>Maintaining accurate Google Business Profile information.</p></li><li><p>Creating useful service and location pages.</p></li><li><p>Keeping business hours, contact details and service areas updated.</p></li><li><p>Encouraging genuine customer reviews.</p></li><li><p>Improving website usability and mobile accessibility.</p></li><li><p>Building credibility through relevant local mentions.</p></li></ul><p></p>",
+              "<p>Google describes relevance, distance and prominence as important factors in local search results.</p><p></p><p></p>",
+              "<p>Local SEO can support long-term visibility, but higher rankings and customer enquiries are never guaranteed.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "What Is Google Ads?",
+            "paragraphs": [
+              "<p>Google Ads is Google&#39;s paid advertising platform. Businesses can create campaigns to compete for advertising placements related to selected searches, audiences and locations.</p><p></p>",
+              "<p>For example, a local repair company could advertise its services to people searching for repairs within a particular geographic area.</p><p></p><p></p>",
+              "<p>Google Ads can help businesses test customer demand, reach relevant searches and promote time-sensitive services.</p><p></p>",
+              "<p>However, running advertisements does not automatically produce qualified leads or sales.</p><p></p><p></p>",
+              "<p>Campaign performance depends on factors such as targeting, competition, ad quality, landing-page relevance, budget and customer follow-up.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "Local SEO vs. Google Ads: Key Differences",
+            "paragraphs": [
+              "<h2></h2><table><tbody><tr><th>Factor</th><th>Local SEO</th><th>Google Ads</th></tr><tr><td>Visibility</td><td>Unpaid local and organic search results</td><td>Paid advertising placements</td></tr><tr><td>Cost</td><td>Ongoing optimization, content and management expenses</td><td>Advertising spend plus campaign management</td></tr><tr><td>Speed</td><td>Improvements may take time to become visible</td><td>Campaigns can begin gathering data sooner when eligible</td></tr><tr><td>Sustainability</td><td>Existing work may continue providing value, but rankings can change</td><td>Paid delivery generally stops when campaigns stop</td></tr><tr><td>Targeting</td><td>Strong emphasis on relevance and local business information</td><td>Campaign-level targeting and search-term controls</td></tr><tr><td>Measurement</td><td>Search visibility, enquiries, calls and business actions</td><td>Clicks, costs, conversions and qualified leads</td></tr><tr><td>Best suited for</td><td>Building useful local discovery and business credibility</td><td>Testing demand and reaching selected searches</td></tr></tbody></table><p></p>",
+              "<p>Neither approach is completely free or guaranteed to work.</p><p>The better investment is the one that supports your actual business objectives.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "When Should You Prioritize Google Ads?",
+            "paragraphs": [
+              "<p>Google Ads may be worth testing first when your business needs faster feedback about customer demand.</p><p></p><p></p>",
+              "<p>For example, you might be launching a new service, entering a new market or promoting a time-sensitive offer.</p><p></p>",
+              "<p>Before starting, make sure you have:</p><ul><li><p>A clearly defined service or product.</p></li><li><p>A realistic advertising budget.</p></li><li><p>A relevant landing page.</p></li><li><p>Accurate geographic targeting.</p></li><li><p>A working enquiry or purchase process.</p></li><li><p>A way to measure qualified leads.</p></li></ul><p>Start with a manageable campaign rather than advertising every service simultaneously.</p><p></p>",
+              "<p>Review actual search terms, identify irrelevant traffic and evaluate lead quality instead of focusing only on clicks.</p><p></p>",
+              "<p>A successful campaign is not necessarily the one receiving the most visitors. It is the one helping your business achieve measurable, worthwhile outcomes.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "When Should You Prioritize Local SEO?",
+            "paragraphs": [
+              "<p>Local SEO may deserve priority when customers regularly search for businesses in your service area and need trustworthy information before making contact.</p><p></p>",
+              "<p>Consider a neighbourhood salon, repair service, clinic or professional service provider.</p><p></p><p></p>",
+              "<p>Customers may want to confirm:</p><ul><li><p>What services are available?</p></li><li><p>Where is the business located?</p></li><li><p>Which areas does it serve?</p></li><li><p>What are its operating hours?</p></li><li><p>How can they contact the business?</p></li><li><p>What do previous customers say?</p></li></ul><p>An accurate Google Business Profile and a useful website can help answer these questions.</p><p></p>",
+              "<p>Local SEO is especially valuable as an ongoing business activity, but it requires maintenance, useful information and realistic expectations.</p><p></p>"
+            ]
+          },
+          {
+            "id": "e1d35870-3a15-4931-a55f-cd19ecb3bf1d",
+            "callout": "",
+            "heading": "Can Local SEO and Google Ads Work Together?",
+            "paragraphs": [
+              "<p>Yes. Both channels can complement each other when a business has the budget and resources to manage them.</p><p></p>",
+              "<p>For example, Google Ads could be used to test interest in a particular service while the business improves its website and local business information.</p><p></p>",
+              "<p>The campaign might reveal which enquiries are relevant, while ongoing SEO work helps customers understand the business through unpaid search results.</p><p></p>",
+              "<p></p><p>However, running both channels is not automatically the best choice.</p><p>If your budget is limited, focus on one clearly defined goal first. Expand only when you can properly measure and manage the additional activity.</p><p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "A Practical Six-Step Decision Process",
+            "paragraphs": [
+              "<h3>1. Define Your Business Goal</h3><p>Decide what success means.</p><p>It could be phone enquiries, appointment bookings, quotation requests, store visits or completed purchases.</p><p></p>",
+              "<h3>2. Understand Your Service Area</h3><p>Identify the locations your business can realistically serve.</p><p>Avoid targeting areas where your team cannot provide the advertised service.</p><p></p>",
+              "<h3>3. Review Your Existing Online Presence</h3><p>Check your website, Google Business Profile, contact details and customer enquiry process.</p><p>Fix important problems before spending money to attract additional traffic.</p><p></p>",
+              "<h3>4. Choose a Manageable Starting Strategy</h3><p>Select either a focused advertising test or a defined local SEO improvement plan based on your business needs.</p><p></p>",
+              "<h3>5. Measure Qualified Enquiries</h3><p>Track useful business outcomes rather than impressions alone.</p><p>Consider enquiry quality, follow-up effort, costs and actual customer conversations.</p><p></p>",
+              "<h3>6. Review and Adjust</h3><p>Use the evidence you collect to decide whether to continue, improve, expand or pause your strategy.</p><p><br></p><p></p>",
+              "Avoid making major decisions based on a single day of performance.<p></p>"
+            ]
+          },
+          {
+            "callout": "",
+            "heading": "Example: A Local Repair Business",
+            "paragraphs": [
+              "<p>Imagine a repair business serving customers in a specific neighbourhood.</p><p></p>",
+              "<p>Its website receives occasional visitors, but the owner does not know which services generate enquiries.</p><p></p>",
+              "<p>The business could begin by improving service descriptions, location details and contact options.</p><p></p><p></p>",
+              "<p>It might then test a narrowly targeted Google Ads campaign for one repair service.</p><p></p><p></p>",
+              "<p>During the test, the owner records qualified calls, quotation requests, advertising expenses and follow-up outcomes.</p><p></p><p></p>",
+              "<p>This provides a more useful basis for future decisions than simply comparing website traffic.</p><p></p>",
+              "<p>The example illustrates a possible process, not a prediction of results.</p><p></p>"
+            ]
+          },
+          {
+            "id": "5296b414-cbae-4c79-beb6-2af026fd7465",
+            "callout": "",
+            "heading": "Final Thoughts",
+            "paragraphs": [
+              "<p>Local SEO and Google Ads are not competing answers to every marketing problem.</p><p></p>",
+              "<p>Local SEO focuses on helping customers discover and evaluate your business through unpaid search results. Google Ads provides a way to compete for paid visibility and test specific opportunities.</p><p></p>",
+              "<p></p><p>For small businesses, the right decision begins with understanding customer needs, available resources and measurable goals.</p><p></p>",
+              "<p>Rather than chasing traffic alone, focus on building a marketing approach that helps the right customers find and contact your business.</p><p></p>",
+              "<p><strong>Need help planning your next step?</strong> Explore NearGrow Ads&#39; <a href=\"https://www.neargrowads.com/services/local-seo\">Local SEO services</a>, <a href=\"https://www.neargrowads.com/services/google-ads\">Google Ads services</a> and <a href=\"https://www.neargrowads.com/services/google-business-profile\">Google Business Profile management</a>.</p><p></p>"
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "No. Paying for Google Ads does not directly improve your organic local search ranking. Paid advertisements and unpaid local search results operate through different systems.",
+            "question": "1. Do Google Ads improve Local SEO rankings?"
+          },
+          {
+            "answer": "Local SEO does not require payment for each organic click, but it still involves content, optimization and ongoing management costs. Google Ads requires advertising spend and may also involve campaign management expenses. The better option depends on your business goals and resources.\nCopy answer",
+            "question": "2. Is Local SEO cheaper than Google Ads?"
+          },
+          {
+            "answer": "A new business should first establish accurate business information, a useful website and a working contact process. Google Ads may then help test demand sooner, while Local SEO can support ongoing local discovery. The priority depends on budget, competition and business needs.",
+            "question": "3. Which is better for a new local business?"
+          },
+          {
+            "answer": "Yes. Businesses can use Google Ads to test selected search opportunities while improving their local search presence. Both should be evaluated using qualified enquiries and meaningful business outcomes rather than traffic alone.",
+            "question": "4. Can Local SEO and Google Ads work together?"
+          },
+          {
+            "answer": "There is no guaranteed timeline. Results depend on competition, website quality, business relevance and other factors. Improvements should be monitored over time rather than judged against a fixed ranking deadline.\nCopy answer",
+            "question": "5. How long does Local SEO take to work?  Question"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "Local SEO vs. Google Ads: Which Strategy Should Your Business Prioritize?",
+        "cmsMetaTitle": "Local SEO vs Google Ads for Small Businesses",
+        "cmsMetaDescription": "Compare costs, timing and customer intent to decide whether to start with local search optimisation, paid search or a mix of both.",
+        "focusKeywords": [
+          "local SEO vs Google Ads",
+          "local SEO or Google Ads for a small business",
+          "Google Ads vs local SEO",
+          "combining local SEO and paid search"
+        ],
+        "primaryKeyword": "local SEO vs Google Ads",
+        "secondaryKeywords": [
+          "local SEO or Google Ads for a small business",
+          "Google Ads vs local SEO",
+          "combining local SEO and paid search"
+        ],
+        "excerpt": "Local SEO or Google Ads? Compare costs, visibility, customer intent and practical strategies to choose the right marketing approach for your small business.",
+        "contentChange": "Keep the existing comparison, decision process, example and FAQs. Avoid claims that either channel guarantees placement or results.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "Local SEO vs Google Ads for Small Businesses",
+        "renderedDescription": "Compare costs, timing and customer intent to decide whether to start with local search optimisation, paid search or a mix of both.",
+        "articleTitle": "Local SEO vs. Google Ads: Which Strategy Should Your Business Prioritize?"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-11T12:59:23.475Z",
+        "currentUpdatedAt": "2026-12-11T12:59:23.475Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:11:50.508Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/local-seo-vs-google-ads-guide",
+        "robots": "index, follow",
+        "title": "Local SEO vs Google Ads for Small Businesses",
+        "description": "Compare costs, timing and customer intent to decide whether to start with local search optimisation, paid search or a mix of both.",
+        "contentSections": 10,
+        "faqCount": 5,
+        "internalServiceLink": null
+      }
+    },
+    {
+      "path": "/blog/mobile-website-conversion-mistakes",
+      "slug": "mobile-website-conversion-mistakes",
+      "sourceUpdatedAt": "2026-09-14T09:00:00.000Z",
+      "topic": "Mobile website usability and enquiry conversion",
+      "secondaryIntents": [
+        "Mobile website usability mistakes",
+        "Mobile enquiry forms",
+        "Tap-to-call and contact options"
+      ],
+      "cmsPatch": {
+        "title": "5 Mobile Website Mistakes That Make Enquiries Harder",
+        "metaTitle": "5 Mobile Website Mistakes That Cost You Enquiries",
+        "metaDescription": "Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.",
+        "focusKeywords": [
+          "mobile website conversion",
+          "mobile website usability mistakes",
+          "mobile enquiry form usability",
+          "tap-to-call website"
+        ],
+        "excerpt": "Check five practical sources of friction on mobile websites, from slow pages and difficult forms to contact options that are hard to use.",
+        "contentSource": "src/data/blogData.ts#MOBILE_WEBSITE_CONVERSION_GUIDE",
+        "faqsSource": "src/data/blogData.ts#MOBILE_WEBSITE_CONVERSION_GUIDE.faqs"
+      },
+      "contentChange": "Replace the 26-word CMS body with the reviewed five-issue article and three FAQs in the referenced seed constant. The draft avoids unsupported conversion statistics and includes the relevant website-development link.",
+      "url": "https://www.neargrowads.com/blog/mobile-website-conversion-mistakes",
+      "current": {
+        "cmsArticleTitle": "5 Subtle Website Flaws That Silently Kill Inquiries on Mobile Devices",
+        "cmsMetaTitle": null,
+        "cmsMetaDescription": "Learn how to fix common mobile usability mistakes that hurt website conversions.",
+        "renderedTitle": "5 Mobile Website Mistakes That Cost You Enquiries",
+        "renderedDescription": "Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.",
+        "canonical": "https://www.neargrowads.com/blog/mobile-website-conversion-mistakes",
+        "robots": "index, follow",
+        "focusKeywords": null,
+        "excerpt": "From intrusive banners to cumbersome forms, discover why mobile visitors leave without enquiring.",
+        "updatedAt": "2026-09-14T09:00:00.000Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/mobile-website-conversion-mistakes",
+        "contentSections": [
+          {
+            "heading": "Make mobile journeys effortless",
+            "paragraphs": [
+              "Design for small screens first. Keep navigation compact, contact options one tap away, and forms short enough to complete on a phone."
+            ]
+          }
+        ],
+        "faqs": []
+      },
+      "proposed": {
+        "cmsArticleTitle": "5 Mobile Website Mistakes That Make Enquiries Harder",
+        "cmsMetaTitle": "5 Mobile Website Mistakes That Cost You Enquiries",
+        "cmsMetaDescription": "Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.",
+        "focusKeywords": [
+          "mobile website conversion",
+          "mobile website usability mistakes",
+          "mobile enquiry form usability",
+          "tap-to-call website"
+        ],
+        "primaryKeyword": "mobile website conversion",
+        "secondaryKeywords": [
+          "mobile website usability mistakes",
+          "mobile enquiry form usability",
+          "tap-to-call website"
+        ],
+        "excerpt": "Check five practical sources of friction on mobile websites, from slow pages and difficult forms to contact options that are hard to use.",
+        "contentChange": "Replace the 26-word CMS body with the reviewed five-issue article and three FAQs in the referenced seed constant. The draft avoids unsupported conversion statistics and includes the relevant website-development link.",
+        "contentSource": "src/data/blogData.ts#MOBILE_WEBSITE_CONVERSION_GUIDE",
+        "faqsSource": "src/data/blogData.ts#MOBILE_WEBSITE_CONVERSION_GUIDE.faqs",
+        "renderedTitle": "5 Mobile Website Mistakes That Cost You Enquiries",
+        "renderedDescription": "Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.",
+        "articleTitle": "5 Mobile Website Mistakes That Make Enquiries Harder",
+        "contentSections": [
+          {
+            "heading": "Start with the enquiry journey",
+            "paragraphs": [
+              "A phone visitor should be able to understand what the business offers, decide whether it fits, and find a usable next step. Review the complete journey on a real phone, not only in a desktop preview.",
+              "These five checks focus on common sources of friction. For help planning a responsive site, see [NearGrow Ads website development](/services/website-development)."
+            ]
+          },
+          {
+            "heading": "1. Slow or unstable pages",
+            "paragraphs": [
+              "Large images, unnecessary scripts and layout shifts can make a page feel difficult to use on a mobile connection. Resize and compress images, defer non-essential work, and check that important text and controls remain available while the page loads.",
+              "Test the page on more than one device and connection. A fast desktop result does not tell you how the same page behaves on a phone."
+            ]
+          },
+          {
+            "heading": "2. Navigation that is hard to use",
+            "paragraphs": [
+              "Small tap targets, crowded menus, tiny text and horizontal scrolling make it harder to find services or contact details. Keep the menu clear, use readable type, and make interactive controls comfortable to tap.",
+              "Check that banners and sticky headers do not hide the page heading, form fields or primary action while someone scrolls."
+            ]
+          },
+          {
+            "heading": "3. Forms that take too much effort",
+            "paragraphs": [
+              "Ask only for information needed to respond. Give every field a visible label, use suitable input types, preserve entered values after validation errors, and explain how to correct a problem.",
+              "Try completing the form with one hand and the on-screen keyboard open. Confirm that the submit button and success message remain visible and understandable."
+            ]
+          },
+          {
+            "heading": "4. Contact options that are not phone-friendly",
+            "paragraphs": [
+              "Make phone numbers real tap-to-call links and ensure email addresses open a message composer. If the business supports messaging, provide a clear link and explain what customers can expect after contacting the team.",
+              "Test each link on a phone and confirm that it opens the intended app or action rather than a broken page."
+            ]
+          },
+          {
+            "heading": "5. Pop-ups or sticky elements that block the next step",
+            "paragraphs": [
+              "Prompts, cookie notices and fixed bars can cover content or controls when the screen is short. Keep them dismissible, prevent them from overlapping forms, and check that closing one does not move the page unexpectedly.",
+              "A simple mobile review is to open the page, scroll to the contact form, enter sample information and submit it. Note every point where the task becomes unclear or obstructed."
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "question": "How can I make website enquiries easier on mobile?",
+            "answer": "Make the next step visible, keep forms focused on necessary details, use clear labels and error messages, and test contact links on a phone."
+          },
+          {
+            "question": "What should I check on a mobile enquiry form?",
+            "answer": "Check that fields are easy to tap, labels remain visible, the keyboard suits each field, validation explains how to fix an error, and submitted forms show a clear confirmation."
+          },
+          {
+            "question": "Should a mobile website use a sticky contact button?",
+            "answer": "It can help when it stays unobtrusive, works with assistive technology and does not cover content, form controls or the browser’s safe areas."
+          }
+        ]
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-09-14T09:00:00.000Z",
+        "currentUpdatedAt": "2026-09-14T09:00:00.000Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:14:33.328Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/mobile-website-conversion-mistakes",
+        "robots": "index, follow",
+        "title": "5 Mobile Website Mistakes That Cost You Enquiries",
+        "description": "Find out where phone visitors give up before getting in touch. Check five common mobile website problems and learn how to make enquiries easier.",
+        "contentSections": 6,
+        "faqCount": 3,
+        "internalServiceLink": "/services/website-development"
+      }
+    },
+    {
+      "path": "/blog/practical-ai-automation-for-small-business",
+      "slug": "practical-ai-automation-for-small-business",
+      "sourceUpdatedAt": "2026-08-22T09:00:00.000Z",
+      "topic": "Practical AI automation examples for small businesses",
+      "secondaryIntents": [
+        "Small-business workflow automation",
+        "AI-assisted enquiry triage and summaries",
+        "Human review and safe fallback"
+      ],
+      "cmsPatch": {
+        "title": "Practical AI Automation for Small Businesses: Useful Examples",
+        "metaTitle": "AI Automation for Small Businesses | Practical Examples",
+        "metaDescription": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.",
+        "focusKeywords": [
+          "AI automation for small businesses",
+          "small business workflow automation",
+          "AI automation examples",
+          "human review in AI workflows"
+        ],
+        "excerpt": "Explore small, reviewable workflows for handling enquiries and routine information, with people responsible for exceptions and customer decisions.",
+        "contentSource": "src/data/blogData.ts#PRACTICAL_AI_AUTOMATION_GUIDE",
+        "faqsSource": "src/data/blogData.ts#PRACTICAL_AI_AUTOMATION_GUIDE.faqs"
+      },
+      "contentChange": "Replace the 28-word CMS body with the reviewed practical examples and three FAQs in the referenced seed constant. The draft keeps people responsible for decisions and includes a manual fallback.",
+      "url": "https://www.neargrowads.com/blog/practical-ai-automation-for-small-business",
+      "current": {
+        "cmsArticleTitle": "Pragmatic AI Automation for Small Businesses: What Actually Works Today",
+        "cmsMetaTitle": null,
+        "cmsMetaDescription": "Explore practical automation workflows for small businesses that reduce response times and manual work.",
+        "renderedTitle": "AI Automation for Small Businesses | Practical Examples",
+        "renderedDescription": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.",
+        "canonical": "https://www.neargrowads.com/blog/practical-ai-automation-for-small-business",
+        "robots": "index, follow",
+        "focusKeywords": null,
+        "excerpt": "Real-world systems that save time, prevent lead drop-off, and streamline daily communication.",
+        "updatedAt": "2026-08-22T09:00:00.000Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/practical-ai-automation-for-small-business",
+        "contentSections": [
+          {
+            "heading": "Start with a repeatable workflow",
+            "paragraphs": [
+              "Begin with a frequent, structured task such as capturing a form enquiry, routing it to the right person, and sending a timely response."
+            ]
+          }
+        ],
+        "faqs": []
+      },
+      "proposed": {
+        "cmsArticleTitle": "Practical AI Automation for Small Businesses: Useful Examples",
+        "cmsMetaTitle": "AI Automation for Small Businesses | Practical Examples",
+        "cmsMetaDescription": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.",
+        "focusKeywords": [
+          "AI automation for small businesses",
+          "small business workflow automation",
+          "AI automation examples",
+          "human review in AI workflows"
+        ],
+        "primaryKeyword": "AI automation for small businesses",
+        "secondaryKeywords": [
+          "small business workflow automation",
+          "AI automation examples",
+          "human review in AI workflows"
+        ],
+        "excerpt": "Explore small, reviewable workflows for handling enquiries and routine information, with people responsible for exceptions and customer decisions.",
+        "contentChange": "Replace the 28-word CMS body with the reviewed practical examples and three FAQs in the referenced seed constant. The draft keeps people responsible for decisions and includes a manual fallback.",
+        "contentSource": "src/data/blogData.ts#PRACTICAL_AI_AUTOMATION_GUIDE",
+        "faqsSource": "src/data/blogData.ts#PRACTICAL_AI_AUTOMATION_GUIDE.faqs",
+        "renderedTitle": "AI Automation for Small Businesses | Practical Examples",
+        "renderedDescription": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.",
+        "articleTitle": "Practical AI Automation for Small Businesses: Useful Examples",
+        "contentSections": [
+          {
+            "heading": "Start with a repeatable workflow",
+            "paragraphs": [
+              "Begin with a frequent, structured task such as capturing a form enquiry, routing it to the right person, and sending a timely response. Keep a person responsible for decisions and exceptions.",
+              "The goal is to make a defined process easier to manage, not to automate every conversation. See [NearGrow Ads AI automation services](/services/ai-automation) for the current service scope."
+            ]
+          },
+          {
+            "heading": "Example: sort and route incoming enquiries",
+            "paragraphs": [
+              "A workflow can place new enquiries in one queue, identify fields such as topic or requested service, and notify the appropriate team member. A person should confirm uncertain classifications and handle requests that do not fit the agreed categories.",
+              "Record the source and status needed for follow-up, and avoid collecting extra personal information just because a tool can process it."
+            ]
+          },
+          {
+            "heading": "Example: prepare summaries for staff review",
+            "paragraphs": [
+              "A tool can draft a short summary of a long enquiry, meeting note or support thread so a team member can review the original and decide what to do next. Keep the source available and make it clear that the summary is a draft.",
+              "Do not treat generated text as a verified fact or send it to a customer without the review appropriate to the task."
+            ]
+          },
+          {
+            "heading": "Keep a person in control",
+            "paragraphs": [
+              "Set clear limits for what the workflow may do, who can approve an action, and how the team can pause or correct it. Human review is especially important when an answer could affect money, access, safety or a customer commitment.",
+              "Check the tool’s data handling, user permissions and retention settings before sending business or customer information to it."
+            ]
+          },
+          {
+            "heading": "Test one workflow before expanding",
+            "paragraphs": [
+              "Write down the expected input, output, owner and failure path. Test ordinary cases and edge cases, keep a manual fallback, and review errors and staff feedback before adding another workflow.",
+              "If a workflow cannot be checked or safely stopped, simplify it before connecting it to more systems."
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "question": "What are practical AI automation examples for a small business?",
+            "answer": "A team might classify incoming enquiries for review, draft a summary of a long request, or route a completed form to the person responsible. Start only when the process and data handling are understood."
+          },
+          {
+            "question": "Which business task should I automate first?",
+            "answer": "Choose a frequent, clearly defined task with a measurable completion step, a person who owns exceptions and a safe manual fallback."
+          },
+          {
+            "question": "Should AI send customer responses without review?",
+            "answer": "Not by default. Review customer-facing drafts and keep a human decision-maker for sensitive, ambiguous or consequential requests."
+          }
+        ]
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-08-22T09:00:00.000Z",
+        "currentUpdatedAt": "2026-08-22T09:00:00.000Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "published_via_authorized_blog_management_ui",
+        "updatedAt": "2026-12-20T14:15:51.249Z",
+        "editorReadbackVerified": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataMatched": true,
+        "canonical": "https://www.neargrowads.com/blog/practical-ai-automation-for-small-business",
+        "robots": "index, follow",
+        "title": "AI Automation for Small Businesses | Practical Examples",
+        "description": "See which repetitive tasks a small team can automate, where a human should review the work and how to start with one manageable workflow.",
+        "contentSections": 5,
+        "faqCount": 3,
+        "internalServiceLink": "/services/ai-automation"
+      }
+    },
+    {
+      "path": "/blog/how-to-run-google-meta-ads-guide",
+      "slug": "how-to-run-google-meta-ads-guide",
+      "sourceUpdatedAt": "2026-12-16T05:31:11.742Z",
+      "topic": "Google Ads vs Meta Ads for small businesses",
+      "secondaryIntents": [
+        "Search intent vs discovery advertising",
+        "Campaign objectives and budgeting",
+        "Conversion tracking and lead review"
+      ],
+      "cmsPatch": {
+        "metaTitle": "Google Ads vs Meta Ads for Small Businesses",
+        "metaDescription": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries.",
+        "focusKeywords": [
+          "Google Ads vs Meta Ads for small businesses",
+          "Google Search Ads vs Meta Ads",
+          "Google Ads or Facebook and Instagram ads",
+          "ad budget and conversion tracking"
+        ]
+      },
+      "contentChange": "Keep the existing detailed comparison, official platform references and five FAQs. Remove broad or duplicative focus-keyword entries.",
+      "url": "https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide",
+      "current": {
+        "cmsArticleTitle": "Google Ads vs Meta Ads: How Small Businesses Can Choose",
+        "cmsMetaTitle": "Google Ads vs Meta Ads: A Practical Small-Business Guide | NearGrow Ads",
+        "cmsMetaDescription": "Compare Google Ads and Meta Ads, choose a campaign objective, plan a controlled budget, reach a relevant audience, and measure genuine enquiries.",
+        "renderedTitle": "Google Ads vs Meta Ads for Small Businesses",
+        "renderedDescription": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries.",
+        "canonical": "https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide",
+        "robots": "index, follow",
+        "focusKeywords": [
+          "Google Ads vs Meta Ads",
+          "Google Ads guide for small businesses",
+          "Meta Ads campaign planning",
+          "Google Ads vs Facebook Ads",
+          "Google Ads for small businesses",
+          "Meta Ads for small businesses",
+          "Google Ads or Meta Ads",
+          "Facebook Ads vs Google Ads",
+          "best advertising platform for small businesses",
+          "paid advertising for small businesses",
+          "Google Ads vs Instagram Ads",
+          "digital advertising for small businesses",
+          "Google Ads India",
+          "Meta Ads India",
+          "PPC advertising",
+          "online advertising strategies",
+          "Google Ads campaign management",
+          "Meta Ads campaign management",
+          "Google Ads cost for small businesses",
+          "Google Ads lead generation",
+          "Meta Ads lead generation",
+          "small business marketing strategies",
+          "performance marketing for small businesses",
+          "Google Search Ads",
+          "Facebook and Instagram advertising",
+          "online customer acquisition",
+          "paid social media advertising",
+          "digital marketing for business growth",
+          "Google Ads",
+          "Meta Ads"
+        ],
+        "excerpt": "A practical guide to comparing Google Ads and Meta Ads, planning a controlled campaign, measuring real enquiries, and choosing a channel that fits your business.",
+        "updatedAt": "2026-12-16T05:31:11.742Z",
+        "httpStatus": 200,
+        "finalUrl": "https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide",
+        "contentSections": [
+          {
+            "heading": "Start with the business outcome",
+            "paragraphs": [
+              "Google Ads and Meta Ads can both help a business reach potential customers, but they begin from different signals. Google Search ads can meet people while they are actively looking for a product or service. Meta ads can introduce a business to people as they use Facebook, Instagram, Messenger, and related placements.",
+              "Neither platform is automatically the right choice, and neither guarantees enquiries or sales. Start with the customer action you need, the audience you can serve, the creative and landing page you can provide, and the amount you can afford to test."
+            ]
+          },
+          {
+            "heading": "How Google Ads works",
+            "paragraphs": [
+              "Google Ads is a campaign platform with several campaign types and placements. A Search campaign can show an ad in response to a relevant search, while other campaign types can reach people across different Google properties and partner inventory. In Search, an ad auction determines eligibility and relative placement.",
+              "Google says Ad Rank considers factors including the bid, ad and landing-page quality, auction competitiveness, search context, and expected impact of assets. A larger bid alone does not determine every result.",
+              "This can make Google Search useful to test when customers already use specific terms to find a solution. The campaign still needs relevant settings, a clear offer, a useful landing page, and conversion measurement. A click is a visit, not proof of a qualified lead."
+            ]
+          },
+          {
+            "heading": "How Meta Ads works",
+            "paragraphs": [
+              "Meta Ads lets a business create campaigns across eligible Meta placements, including Facebook and Instagram. The campaign objective tells the platform what kind of outcome the business wants to pursue. The ad auction uses that objective and campaign settings to seek people who may take a related action.",
+              "A business can use visual, video, or written creative to introduce an offer, explain a customer problem, or invite a relevant next step. Available audience, placement, and campaign controls can change, so check the current Ads Manager options and policies before launch.",
+              "Meta may suit a business that can produce useful creative and wants to reach a defined audience before those people search for its exact service. It still needs a clear offer, suitable landing or messaging path, and a way to assess lead quality."
+            ]
+          },
+          {
+            "heading": "Key differences to consider",
+            "paragraphs": [
+              "| Consideration | Google Ads | Meta Ads |\n|---|---|---|\n| Common starting signal | A search or other campaign-specific intent and context | A campaign objective and the audience or placements selected in Ads Manager |\n| Creative starting point | Search text and assets for Search; formats vary by campaign type | Visual, video, or written creative suited to selected placements |\n| What to test | Search relevance, location, campaign type, landing page, and conversion measurement | Objective, creative, audience controls, placements, landing or messaging path, and conversion measurement |\n| Useful first question | Are people already searching for this service in the market we can serve? | Can we explain the offer with relevant creative to an audience we can serve? |",
+              "These are practical distinctions, not guarantees. Platform features and campaign controls change; choose the current setup that matches the real business outcome."
+            ]
+          },
+          {
+            "heading": "Choose an objective before building a campaign",
+            "paragraphs": [
+              "Write down what counts as a useful result before selecting campaign settings. Examples include a qualified enquiry, a completed purchase, or a visit to a useful page. Define who reviews the result and how the business will follow up.",
+              "Google Ads objectives can guide setup toward goals such as sales, leads, or website traffic; the campaign type affects where ads can appear and which controls are available. Meta also asks advertisers to select an objective aligned with their business goal. Check each platform’s current interface because labels and recommendations can change.",
+              "Do not optimize for an easy-to-count action if it is not valuable to the business. A page view or social interaction is not interchangeable with a qualified enquiry or sale."
+            ]
+          },
+          {
+            "heading": "Select an audience and prepare the destination",
+            "paragraphs": [
+              "For a Google Search test, begin with terms customers might actually use, the locations the business can serve, and a landing page that answers those searches. Review actual search terms and exclude clearly irrelevant intent where appropriate.",
+              "For Meta, make the audience and placement choices available in the current campaign setup match the people the business can serve. Prepare creative that explains the offer clearly in the formats being used. Do not rely on an assumed audience size or a single targeting trick as a substitute for useful creative and a sound offer.",
+              "For either platform, keep the ad promise, page heading, proof, and next step consistent. Check the page on mobile, make contact options clear, and ensure the business can respond to enquiries."
+            ]
+          },
+          {
+            "heading": "Plan a controlled budget",
+            "paragraphs": [
+              "There is no universal starting budget that guarantees enough data or a profitable result. Set a maximum that the business can afford to test, confirm who controls billing, and agree how much can be spent before results are reviewed.",
+              "Google Ads uses average daily budgets for campaigns, and its spending guidance explains how an average budget relates to monthly limits. Meta describes daily and lifetime budget options; delivery can vary by day. Read the current budget and billing guidance in the platform before setting limits.",
+              "Keep media spend separate from management fees in the written scope. Avoid borrowing another company’s budget or cost-per-lead as a promise: markets, offers, competition, sales cycles, and conversion rates differ."
+            ]
+          },
+          {
+            "heading": "Set up conversion tracking and lead review",
+            "paragraphs": [
+              "Agree what event represents a successful business outcome. For a lead campaign, distinguish a successfully submitted enquiry from a form view, a button click, a duplicate event, or spam. Record only the information needed for measurement and respect the site’s consent choices.",
+              "Test the full path: ad destination, page, form or call action, success response, analytics event, and follow-up process. Where available, compare aggregate platform and analytics reporting with CRM outcomes over aligned dates. Differences can arise from consent, attribution, time zones, event definitions, and reporting delays.",
+              "Keep platform metrics separate from business records. Do not treat every attributed conversion as a qualified customer or assume a missing analytics event means the business received no enquiry."
+            ]
+          },
+          {
+            "heading": "Common campaign mistakes",
+            "paragraphs": [
+              "1. Choosing a campaign objective before defining the business outcome.",
+              "2. Using the same generic message for every audience and placement.",
+              "3. Sending paid traffic to an unrelated or weak destination.",
+              "4. Changing many settings at once and drawing conclusions from a small sample.",
+              "5. Ignoring irrelevant searches, poor-quality leads, or the team’s follow-up capacity.",
+              "6. Counting every click as a conversion or allowing duplicate events.",
+              "7. Setting an uncapped budget or overlooking the platform’s current spend controls.",
+              "8. Publishing unsupported claims, prices, testimonials, or performance promises.",
+              "9. Ignoring consent settings and current advertising policies."
+            ]
+          },
+          {
+            "heading": "Which platform should a small business test?",
+            "paragraphs": [
+              "- Consider Google Search first when people already search for the service, the business can identify relevant terms, and a focused page explains the offer.",
+              "- Consider Meta first when the business can create relevant visual or educational content, knows whom it can serve, and has a clear path for messages, forms, or purchases.",
+              "- Test both only when the business has enough budget, distinct creative and landing experiences, and measurement capacity to interpret each channel separately.",
+              "- Prioritize the foundation first when the offer, service area, website, follow-up, or conversion tracking is not ready. Paying for more visits will not fix those gaps.",
+              "The answer can change by product, season, location, sales cycle, and available creative. Compare like-for-like test periods and evaluate qualified outcomes, not only platform-reported engagement."
+            ]
+          },
+          {
+            "heading": "When professional campaign management can help",
+            "paragraphs": [
+              "Professional help can be useful when an account has multiple products or markets, tracking is unclear, search terms need regular review, landing pages need work, or the team cannot maintain campaign changes and reporting. Before hiring, ask who owns the ad account, who pays media spend, how changes are approved, what counts as a lead, what is included in the management scope, and how results will be reported. Keep business access and billing under the business owner’s control.",
+              "NearGrow Ads’ current public Google Ads service describes campaign/account setup, conversion tracking, query and negative-keyword review, and landing-page recommendations. See [Google Ads & Paid Advertising](/services/google-ads) or [request a marketing consultation](/services/marketing-consultation) to discuss fit. The public service list does not establish that Meta paid campaign management is currently offered; confirm that scope before engaging."
+            ]
+          },
+          {
+            "heading": "Sources and current platform guidance",
+            "paragraphs": [
+              "Google Ads: [About campaign objectives](https://support.google.com/google-ads/answer/7450050?hl=en), [About Ad Rank and the ad auction](https://support.google.com/google-ads/answer/1722122?hl=en), and [Set and change an average daily budget](https://support.google.com/google-ads/answer/2375420?hl=en).",
+              "Meta: [Ad objectives](https://www.facebook.com/business/ads/ad-objectives) and [Budget and ad scheduling](https://www.facebook.com/business/ads/ad-budget-schedule).",
+              "Platform interfaces, objectives, policies, and documentation can change. Recheck the cited official material at publication time."
+            ]
+          }
+        ],
+        "faqs": [
+          {
+            "answer": "Neither platform is best for every business. Google Search can meet existing search intent; Meta can introduce an offer to people while they use its platforms. Compare each against your goal, audience, creative, service area, and measurement capability.",
+            "question": "Is Google Ads better than Meta Ads?"
+          },
+          {
+            "answer": "There is no universal safe or effective amount. Set a maximum the business can afford, review the platforms’ current budget controls, and choose a test that can be assessed without assuming a fixed number of leads.",
+            "question": "How much should a small business spend on ads?"
+          },
+          {
+            "answer": "No campaign setup can guarantee a particular sales result or return. Outcomes depend on the offer, market, competition, audience, page, follow-up, and measurement as well as campaign settings.",
+            "question": "Can an ad platform guarantee sales or a return?"
+          },
+          {
+            "answer": "Only if the business can fund, measure, and follow up on each test separately. Otherwise, start with the channel most closely aligned with customer behavior and business readiness.",
+            "question": "Should a small business run both platforms at once?"
+          },
+          {
+            "answer": "No. Confirm that the intended action is recorded once after it succeeds, then compare aggregate analytics reporting with business records while accounting for consent and attribution differences.",
+            "question": "Does an ad click prove conversion tracking works?"
+          }
+        ]
+      },
+      "proposed": {
+        "cmsArticleTitle": "Google Ads vs Meta Ads: How Small Businesses Can Choose",
+        "cmsMetaTitle": "Google Ads vs Meta Ads for Small Businesses",
+        "cmsMetaDescription": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries.",
+        "focusKeywords": [
+          "Google Ads vs Meta Ads for small businesses",
+          "Google Search Ads vs Meta Ads",
+          "Google Ads or Facebook and Instagram ads",
+          "ad budget and conversion tracking"
+        ],
+        "primaryKeyword": "Google Ads vs Meta Ads for small businesses",
+        "secondaryKeywords": [
+          "Google Search Ads vs Meta Ads",
+          "Google Ads or Facebook and Instagram ads",
+          "ad budget and conversion tracking"
+        ],
+        "excerpt": "A practical guide to comparing Google Ads and Meta Ads, planning a controlled campaign, measuring real enquiries, and choosing a channel that fits your business.",
+        "contentChange": "Keep the existing detailed comparison, official platform references and five FAQs. Remove broad or duplicative focus-keyword entries.",
+        "contentSource": null,
+        "faqsSource": null,
+        "renderedTitle": "Google Ads vs Meta Ads for Small Businesses",
+        "renderedDescription": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries.",
+        "articleTitle": "Google Ads vs Meta Ads: How Small Businesses Can Choose"
+      },
+      "timestampConflictWarning": {
+        "sourceUpdatedAt": "2026-12-16T05:31:11.742Z",
+        "currentUpdatedAt": "2026-12-16T05:31:11.742Z",
+        "conflict": false,
+        "warning": "Re-check the timestamp and current fields in Blog Management immediately before editing. If they differ, stop and merge; do not overwrite newer CMS content."
+      },
+      "applicationResult": {
+        "status": "excluded_untouched",
+        "updatedAt": "2026-12-16T05:31:11.742Z",
+        "allCmsBaselineFieldsUnchanged": true,
+        "publicHttpStatus": 200,
+        "rawAndHydratedMetadataUnchanged": true,
+        "canonical": "https://www.neargrowads.com/blog/how-to-run-google-meta-ads-guide",
+        "robots": "index, follow",
+        "title": "Google Ads vs Meta Ads for Small Businesses",
+        "description": "Should you reach people searching on Google or browsing Instagram and Facebook? Compare goals, budgets and ways to measure real enquiries."
+      }
+    }
+  ],
+  "verificationRequiredAfterAuthorizedRelease": [
+    "For every article, verify HTTP 200, rendered title and description, exactly one canonical and robots directive, expected canonical URL, index, follow, H1 and updated body.",
+    "Check one direct navigation and one client-side route transition with Back/Forward.",
+    "In Search Console, inspect Performance > Search results > Pages > select a blog URL > Queries for the chosen comparable date range; do not infer working keywords from on-page presence or indexing."
+  ],
+  "snapshotCheckedAt": "2026-12-20T14:00:21.258Z",
+  "conflictSummary": {
+    "articlesChecked": 8,
+    "timestampConflicts": 0,
+    "allCurrentCmsRowsFound": true
+  },
+  "application": {
+    "approvedScope": "six articles only",
+    "appliedAt": "2026-12-20T14:20:12.120Z",
+    "adminPage": "https://www.neargrowads.com/admin/blog",
+    "cmsRecordsVerified": 6,
+    "publicPagesVerified": 6,
+    "excludedArticlesVerified": 2,
+    "mismatches": 0,
+    "searchConsoleAvailable": false,
+    "searchPerformanceClaimed": false
+  }
+}

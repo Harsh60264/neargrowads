@@ -26,6 +26,7 @@ async function startLocalServer(
   mode: 'development' | 'test' | 'production',
   notificationWebhookUrl = '',
   cmsStorage?: { supabaseUrl: string; serviceRoleKey: string },
+  isolateCmsData = false,
 ): Promise<{
   baseUrl: string;
   stop: () => Promise<void>;
@@ -33,7 +34,7 @@ async function startLocalServer(
   dataDirectory?: string;
 }> {
   const port = await reservePort();
-  const dataDirectory = mode === 'production'
+  const dataDirectory = mode === 'production' || isolateCmsData
     ? await mkdtemp(path.join(os.tmpdir(), 'neargrow-audit-test-'))
     : undefined;
   const child = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
@@ -186,6 +187,50 @@ test('lead API confirms memory-mode persistence and makes retries idempotent in 
     });
     assert.equal(honeypotResponse.status, 200);
     assert.deepEqual(await honeypotResponse.json(), { success: true, leadId: 'hp-discard' });
+  } finally {
+    await server.stop();
+  }
+});
+
+test('public blog fallback serves the expanded mobile and AI articles with focused SEO fields', async () => {
+  const server = await startLocalServer('test', '', undefined, true);
+  try {
+    const response = await fetch(`${server.baseUrl}/api/blogs`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json() as { posts: Array<{
+      slug: string;
+      title: string;
+      metaTitle?: string;
+      metaDescription: string;
+      focusKeywords?: string[];
+      publishedDate: string;
+      author: { name: string };
+      contentSections: Array<{ heading: string; paragraphs: string[] }>;
+      faqs?: Array<{ question: string; answer: string }>;
+    }> };
+
+    const mobilePost = result.posts.find((post) => post.slug === 'mobile-website-conversion-mistakes');
+    const aiPost = result.posts.find((post) => post.slug === 'practical-ai-automation-for-small-business');
+    assert.ok(mobilePost);
+    assert.ok(aiPost);
+    assert.equal(mobilePost.publishedDate, 'September 14, 2026');
+    assert.equal(mobilePost.author.name, 'NearGrow Ads Engineering Team');
+    assert.equal(mobilePost.metaTitle, '5 Mobile Website Mistakes That Cost You Enquiries');
+    assert.equal(mobilePost.contentSections.filter((section) => /^\d\./.test(section.heading)).length, 5);
+    assert.equal(mobilePost.faqs?.length, 3);
+    assert.ok(mobilePost.contentSections.flatMap((section) => section.paragraphs).some((text) =>
+      text.includes('/services/website-development')));
+
+    assert.equal(aiPost.publishedDate, 'August 22, 2026');
+    assert.equal(aiPost.author.name, 'NearGrow Ads Automation Team');
+    assert.equal(aiPost.metaTitle, 'AI Automation for Small Businesses | Practical Examples');
+    assert.equal(aiPost.focusKeywords?.[0], 'AI automation for small businesses');
+    assert.equal(aiPost.faqs?.length, 3);
+    assert.ok(aiPost.contentSections.flatMap((section) => section.paragraphs).some((text) =>
+      text.includes('/services/ai-automation')));
+
   } finally {
     await server.stop();
   }

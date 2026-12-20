@@ -62,6 +62,35 @@ test('resolves browser history routes from their own path, not stale metadata', 
   );
 });
 
+test('keeps distinct metadata for every current blog article on direct and history routes', () => {
+  const blogPaths = [
+    '/blog/instagram-marketing-tips-small-business-2027',
+    '/blog/who-invented-advertising-the-fascinating-story-behind-every-ad-youve-ever-seen',
+    '/blog/google-business-profile-optimization-for-local-growth',
+    '/blog/google-business-profile-optimization-guide',
+    '/blog/local-seo-vs-google-ads-guide',
+    '/blog/mobile-website-conversion-mistakes',
+    '/blog/practical-ai-automation-for-small-business',
+    '/blog/how-to-run-google-meta-ads-guide',
+  ];
+  const resolved = blogPaths.map((pathname) => {
+    const metadata = getPublicSeoMetadata(pathname);
+    assert.ok(metadata, `Expected metadata for ${pathname}`);
+    assert.deepEqual(
+      resolvePublicSeoMetadataForPath(`${pathname}/?utm_source=review`, {
+        pathname: '/blog',
+        title: 'Stale blog-index title',
+        description: 'Stale blog-index description',
+      }),
+      { ...metadata, pathname },
+    );
+    return metadata;
+  });
+
+  assert.equal(new Set(resolved.map(({ title }) => title)).size, blogPaths.length);
+  assert.equal(new Set(resolved.map(({ description }) => description)).size, blogPaths.length);
+});
+
 test('includes policy metadata while leaving indexing policy outside the map', () => {
   assert.ok(getPublicSeoMetadata('/privacy-policy'));
   assert.ok(getPublicSeoMetadata('/terms-and-conditions'));

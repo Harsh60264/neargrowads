@@ -108,6 +108,10 @@ import {
 } from './src/data/servicePortfolio';
 import { GOOGLE_META_ADS_GUIDE } from './src/data/googleMetaAdsGuide';
 import {
+  MOBILE_WEBSITE_CONVERSION_GUIDE,
+  PRACTICAL_AI_AUTOMATION_GUIDE,
+} from './src/data/blogData';
+import {
   countPublishedBlogPostsByCategory,
   preserveBlogPublicationDate,
   reconcileFeaturedBlogPosts,
@@ -2147,20 +2151,8 @@ const defaultBlogPosts: ManagedBlogPost[] = [
     metaDescription: 'Compare Local SEO and Google Ads, including timelines, costs and the best strategy for your business.', status: 'published', updatedAt: '2026-09-28T09:00:00.000Z',
     contentSections: [{ heading: 'A strategy for your timeline', paragraphs: ['Paid search can bring visibility quickly, while organic search compounds over time. Many businesses benefit from a measured blend of both.'] }],
   },
-  {
-    slug: 'mobile-website-conversion-mistakes', title: '5 Subtle Website Flaws That Silently Kill Inquiries on Mobile Devices',
-    excerpt: 'From intrusive banners to cumbersome forms, discover why mobile visitors leave without enquiring.', category: 'Website Development', readTime: '5 min read', publishedDate: 'September 14, 2026',
-    author: { name: 'NearGrow Ads Engineering Team', role: 'Frontend & UX Architects' }, relatedServiceSlug: 'website-development',
-    metaDescription: 'Learn how to fix common mobile usability mistakes that hurt website conversions.', status: 'published', updatedAt: '2026-09-14T09:00:00.000Z',
-    contentSections: [{ heading: 'Make mobile journeys effortless', paragraphs: ['Design for small screens first. Keep navigation compact, contact options one tap away, and forms short enough to complete on a phone.'] }],
-  },
-  {
-    slug: 'practical-ai-automation-for-small-business', title: 'Pragmatic AI Automation for Small Businesses: What Actually Works Today',
-    excerpt: 'Real-world systems that save time, prevent lead drop-off, and streamline daily communication.', category: 'AI & Automation', readTime: '6 min read', publishedDate: 'August 22, 2026',
-    author: { name: 'NearGrow Ads Automation Team', role: 'Workflow Engineers' }, relatedServiceSlug: 'ai-automation',
-    metaDescription: 'Explore practical automation workflows for small businesses that reduce response times and manual work.', status: 'published', updatedAt: '2026-08-22T09:00:00.000Z',
-    contentSections: [{ heading: 'Start with a repeatable workflow', paragraphs: ['Begin with a frequent, structured task such as capturing a form enquiry, routing it to the right person, and sending a timely response.'] }],
-  },
+  MOBILE_WEBSITE_CONVERSION_GUIDE,
+  PRACTICAL_AI_AUTOMATION_GUIDE,
   GOOGLE_META_ADS_GUIDE,
 ];
 
