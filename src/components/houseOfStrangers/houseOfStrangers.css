@@ -40,6 +40,10 @@
 .hos-page .hos-order label{line-height:1.4}
 .hos-page .hos-order input{margin:2px 0 0}
 .hos-page .hos-tickets i{flex:none}
+.hos-page .hos-tickets button:disabled{cursor:not-allowed;opacity:.64}
+.hos-page .hos-tickets button:disabled:hover{color:inherit}
+.hos-page .hos-tickets button:disabled i{border-color:#718078;background:transparent}
+.hos-page .hos-tickets button:disabled b{color:#f1ce94;font-size:18px;letter-spacing:.08em}
 .hos-page .hos-tickets b, .hos-page .hos-bill strong{white-space:nowrap}
 .hos-page .hos-qty, .hos-page .hos-bill{gap:12px}
 .hos-page .hos-step{flex:none}

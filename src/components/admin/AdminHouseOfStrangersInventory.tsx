@@ -268,9 +268,10 @@ export function AdminHouseOfStrangersInventory({ currentPassword }: { currentPas
             </label>
             <label className="flex min-h-10 items-center gap-2 text-xs text-[#294B36]">
               <input aria-label={`Sales open for ${pass.name}`} type="checkbox" checked={draft.salesOpen}
-                onChange={(event) => updateDraft(pass.id, { salesOpen: event.target.checked })}
+                disabled={pass.id === 'early'}
+                onChange={(event) => updateDraft(pass.id, { salesOpen: pass.id === 'early' ? false : event.target.checked })}
                 className="accent-[#286D3B]" />
-              Sales open
+              {pass.id === 'early' ? 'Sold out — sales closed' : 'Sales open'}
             </label>
             <button type="submit" disabled={Boolean(savingPass) || !currentPassword}
               title={!currentPassword ? 'Enter the Primary Owner re-authentication password above first.' : undefined}

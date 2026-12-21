@@ -1,8 +1,8 @@
 export const HOUSE_OF_STRANGERS_PASSES = [
-  { id: 'early', code: 'HOS-EARLY', name: 'Early Bird Entry', guestsPerPass: 1, pricePaise: 49_900 },
-  { id: 'regular', code: 'HOS-REGULAR', name: 'Regular Entry', guestsPerPass: 1, pricePaise: 69_900 },
-  { id: 'duo', code: 'HOS-DUO', name: 'Duo Pass', guestsPerPass: 2, pricePaise: 119_900 },
-  { id: 'squad', code: 'HOS-SQUAD', name: 'Squad of 4', guestsPerPass: 4, pricePaise: 199_900 },
+  { id: 'early', code: 'HOS-EARLY', name: 'Early Bird Entry', guestsPerPass: 1, pricePaise: 49_900, soldOut: true },
+  { id: 'regular', code: 'HOS-REGULAR', name: 'Regular Entry', guestsPerPass: 1, pricePaise: 99_900, soldOut: false },
+  { id: 'duo', code: 'HOS-DUO', name: 'Duo Pass', guestsPerPass: 2, pricePaise: 169_900, soldOut: false },
+  { id: 'squad', code: 'HOS-SQUAD', name: 'Squad of 4', guestsPerPass: 4, pricePaise: 249_900, soldOut: false },
 ] as const;
 
 export const HOUSE_OF_STRANGERS_EVENT_CONDITIONS = [

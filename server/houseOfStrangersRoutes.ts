@@ -79,7 +79,7 @@ export function parseHouseOfStrangersPurchase(value: unknown): HouseOfStrangersP
   const duoMenCount = value.duoMenCount;
   const duo = passId === 'duo';
 
-  if (!pass || customerName.length < 2 || customerName.length > 120 ||
+  if (!pass || pass.soldOut || customerName.length < 2 || customerName.length > 120 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(customerEmail) || customerEmail.length > 255 ||
     !/^[+0-9().\s-]{7,25}$/.test(customerPhone) ||
     !Number.isInteger(quantity) || Number(quantity) < 1 || Number(quantity) > 99 ||
@@ -126,7 +126,7 @@ function isAvailable(
   quantity: number,
 ): boolean {
   const cataloguePass = getHouseOfStrangersPass(passId);
-  return Boolean(pass && cataloguePass &&
+  return Boolean(pass && cataloguePass && !cataloguePass.soldOut &&
     pass.pricePaise === cataloguePass.pricePaise &&
     pass.salesOpen &&
     (pass.unlimitedInventory ||

@@ -1008,7 +1008,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
                 onModalOpenChange={setWildcardLaunchOpen}
               />
             )}
-            {!isPartnerAuthRoute && !isBlogArticleRoute && (
+            {!isPartnerAuthRoute && !isBlogArticleRoute && currentPath !== '/houseofstrangers' && (
               <Header
                 currentPath={currentPath}
                 onNavigate={navigate}

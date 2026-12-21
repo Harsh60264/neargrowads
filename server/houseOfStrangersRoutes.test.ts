@@ -31,18 +31,20 @@ const readyProduction: CashfreeGatewayReadiness = {
 };
 
 const availablePasses: HouseOfStrangersPassInventory[] = [
-  { passId: 'early', pricePaise: 49_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
-  { passId: 'regular', pricePaise: 69_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
-  { passId: 'duo', pricePaise: 119_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
-  { passId: 'squad', pricePaise: 199_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'early', pricePaise: 49_900, capacity: null, unlimitedInventory: false, reservedPasses: 0, remainingPasses: null, salesOpen: false, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'regular', pricePaise: 99_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'duo', pricePaise: 169_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
+  { passId: 'squad', pricePaise: 249_900, capacity: 20, unlimitedInventory: false, reservedPasses: 0, remainingPasses: 20, salesOpen: true, paidBookingCount: 0, paidGuestCount: 0, paidRevenuePaise: 0 },
 ];
 
-const unlimitedPasses = availablePasses.map((pass) => ({
-  ...pass,
-  capacity: null,
-  unlimitedInventory: true,
-  remainingPasses: null,
-}));
+const unlimitedPasses = availablePasses.map((pass) => pass.passId === 'early'
+  ? pass
+  : {
+    ...pass,
+    capacity: null,
+    unlimitedInventory: true,
+    remainingPasses: null,
+  });
 
 const validDuoPurchase = {
   customerName: 'Ada Lovelace',
@@ -175,8 +177,27 @@ function makeOrderHandler(options: {
   return { handler, databaseCalls, providerCalls };
 }
 
+test('uses the exact approved ticket catalogue prices', () => {
+  assert.deepEqual(
+    availablePasses.map((pass) => [pass.passId, pass.pricePaise, pass.salesOpen]),
+    [
+      ['early', 49_900, false],
+      ['regular', 99_900, true],
+      ['duo', 169_900, true],
+      ['squad', 249_900, true],
+    ],
+  );
+});
+
 test('validates age and exact Duo counts for each pass before checkout', () => {
   assert.ok(parseHouseOfStrangersPurchase(validDuoPurchase));
+  assert.equal(parseHouseOfStrangersPurchase({
+    ...validDuoPurchase,
+    passId: 'early',
+    duoConfirmed: false,
+    duoWomenCount: 0,
+    duoMenCount: 0,
+  }), undefined);
   assert.equal(parseHouseOfStrangersPurchase({ ...validDuoPurchase, ageConfirmed: false }), undefined);
   assert.equal(parseHouseOfStrangersPurchase({ ...validDuoPurchase, duoWomenCount: 1 }), undefined);
   assert.equal(parseHouseOfStrangersPurchase({ ...validDuoPurchase, duoMenCount: 3 }), undefined);
@@ -199,14 +220,14 @@ test('creates only a sandbox Cashfree order at the server-calculated Duo price',
   assert.equal(result.statusCode, 201);
   assert.equal(providerCalls.length, 1);
   assert.equal(providerCalls[0].url, 'https://sandbox.cashfree.com/pg/orders');
-  assert.equal(providerBody.order_amount, 2398);
+  assert.equal(providerBody.order_amount, 3398);
   assert.equal(providerBody.order_currency, 'INR');
   assert.equal(reservationBody.p_pass_id, 'duo');
   assert.equal(reservationBody.p_quantity, 2);
   assert.equal(reservationBody.p_duo_women_count, 2);
   assert.equal(reservationBody.p_duo_men_count, 2);
   assert.equal(reservationBody.p_provider_mode, 'test');
-  assert.equal(reservationBody.p_amount_paise, 239_800);
+  assert.equal(reservationBody.p_amount_paise, 339_800);
   assert.equal((result.body as Record<string, unknown>).mode, 'sandbox');
   assert.equal((result.body as Record<string, unknown>).realPaymentsEnabled, false);
 });
@@ -221,13 +242,13 @@ test('creates a production-mode order through the existing Cashfree path with li
 
   assert.equal(result.statusCode, 201);
   assert.equal(production.providerCalls[0]?.url, 'https://api.cashfree.com/pg/orders');
-  assert.equal(providerBody.order_amount, 2398);
+  assert.equal(providerBody.order_amount, 3398);
   assert.equal(reservationBody.p_provider_mode, 'live');
   assert.equal((result.body as Record<string, unknown>).mode, 'production');
   assert.equal((result.body as Record<string, unknown>).realPaymentsEnabled, true);
 });
 
-test('unlimited inventory makes all four explicitly opened passes available and orderable', async () => {
+test('unlimited inventory keeps Early Bird sold out and makes purchasable passes available', async () => {
   const availability = createHouseOfStrangersAvailabilityHandler({
     getCashfreeConfig: () => ({
       mode: 'production',
@@ -251,14 +272,13 @@ test('unlimited inventory makes all four explicitly opened passes available and 
     available: pass.available,
     remainingPasses: pass.remainingPasses,
   })), [
-    { passId: 'early', unlimitedInventory: true, available: true, remainingPasses: null },
+    { passId: 'early', unlimitedInventory: false, available: false, remainingPasses: null },
     { passId: 'regular', unlimitedInventory: true, available: true, remainingPasses: null },
     { passId: 'duo', unlimitedInventory: true, available: true, remainingPasses: null },
     { passId: 'squad', unlimitedInventory: true, available: true, remainingPasses: null },
   ]);
 
   const purchases = [
-    { ...validDuoPurchase, passId: 'early', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },
     { ...validDuoPurchase, passId: 'regular', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },
     validDuoPurchase,
     { ...validDuoPurchase, passId: 'squad', quantity: 1, duoConfirmed: false, duoWomenCount: 0, duoMenCount: 0 },

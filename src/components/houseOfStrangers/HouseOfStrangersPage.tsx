@@ -152,7 +152,7 @@ export function HouseOfStrangersPage({
   const [isPlaying, setIsPlaying] = useState(false);
   const [silent, setSilent] = useState(false);
   const [soundError, setSoundError] = useState('');
-  const [selectedPass, setSelectedPass] = useState<HouseOfStrangersPassId>('early');
+  const [selectedPass, setSelectedPass] = useState<HouseOfStrangersPassId>('regular');
   const [quantity, setQuantity] = useState(1);
   const [availability, setAvailability] = useState<Availability>();
   const [availabilityError, setAvailabilityError] = useState('');
@@ -434,6 +434,10 @@ export function HouseOfStrangersPage({
   }, []);
 
   const openBooking = () => {
+    if (selectedPass === 'early' || selectedPassInfo.soldOut) {
+      setCheckoutError('Early Bird Entry is sold out and cannot be purchased.');
+      return;
+    }
     setCheckoutError('');
     setCheckoutNotice('');
     setAgeConfirmed(false);
@@ -482,6 +486,10 @@ export function HouseOfStrangersPage({
 
   const submitBooking = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (selectedPass === 'early' || selectedPassInfo.soldOut) {
+      setCheckoutError('Early Bird Entry is sold out and cannot be purchased.');
+      return;
+    }
     if (!ageConfirmed || !privacyAccepted || (selectedPass === 'duo' && !duoConfirmed)) {
       setCheckoutError('Confirm the age, Duo Pass condition and privacy consent before continuing.');
       return;
@@ -592,7 +600,7 @@ export function HouseOfStrangersPage({
               <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10H21M7 3V7M17 3V7" /></svg>{EVENT_DATE}</span>
               <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C9 19 4 14 4 9a8 8 0 1 1 16 0c0 5-5 10-8 13Z" /><circle cx="12" cy="9" r="2.5" /></svg>{LOCATION}</span>
             </div>
-            <div className="hos-action"><a className="hos-cta" href="#passes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4ZM15 5v3m0 3v2m0 3v3" /></svg>Choose your pass</a><span>From {formatHouseOfStrangersPrice(HOUSE_OF_STRANGERS_PASSES[0].pricePaise)}</span></div>
+            <div className="hos-action"><a className="hos-cta" href="#passes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4ZM15 5v3m0 3v2m0 3v3" /></svg>Choose your pass</a><span>From {formatHouseOfStrangersPrice(HOUSE_OF_STRANGERS_PASSES.find((pass) => pass.id === 'regular')?.pricePaise ?? 99_900)}</span></div>
           </div>
           <div className="hos-signature"><span>Sponsored by <b>NearGrow Ads</b></span><button type="button" className="hos-replay" onClick={replayEntrance}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>Replay entrance</button></div>
         </section>
@@ -634,11 +642,15 @@ export function HouseOfStrangersPage({
                     type="button"
                     data-ticket={pass.id}
                     aria-pressed={selected}
-                    onClick={() => setSelectedPass(pass.id)}
+                    disabled={pass.soldOut}
+                    aria-label={pass.soldOut ? `${pass.name}, sold out` : `${pass.name}, ${formatHouseOfStrangersPrice(pass.pricePaise)} for ${pass.guestsPerPass} guest${pass.guestsPerPass === 1 ? '' : 's'}`}
+                    onClick={() => {
+                      if (!pass.soldOut) setSelectedPass(pass.id);
+                    }}
                   >
                     <i aria-hidden="true" />
                     <span>{pass.name}<small>{passDescription}{pass.id === 'duo' && selected && quantity > 1 ? ` · ${duoParty(quantity)} total` : ''}{inventoryDescription}</small></span>
-                    <b>{formatHouseOfStrangersPrice(pass.pricePaise)}</b>
+                    <b>{pass.soldOut ? 'SOLD OUT' : formatHouseOfStrangersPrice(pass.pricePaise)}</b>
                   </button>;
                 })}
               </div>
@@ -690,7 +702,7 @@ export function HouseOfStrangersPage({
       </div>
     </div>
 
-    <a className={`hos-float${stickyCtaVisible ? ' hos-visible' : ''}`} href="#passes">View passes · {formatHouseOfStrangersPrice(HOUSE_OF_STRANGERS_PASSES[0].pricePaise)} onwards</a>
+    <a className={`hos-float${stickyCtaVisible ? ' hos-visible' : ''}`} href="#passes">View passes · {formatHouseOfStrangersPrice(HOUSE_OF_STRANGERS_PASSES.find((pass) => pass.id === 'regular')?.pricePaise ?? 99_900)} onwards</a>
 
     <dialog ref={bookingDialogRef} className="hos-dialog hos-order" aria-label="Booking review" onClose={() => setBookingOpen(false)} onClick={(event) => {
       if (event.target === event.currentTarget) setBookingOpen(false);
@@ -723,7 +735,7 @@ export function HouseOfStrangersPage({
           </ul>
         </>}
         {checkoutOrder && <p className="hos-order-reference">Order reference: <strong>{checkoutOrder.orderReference}</strong><br />{checkoutOrder.mode === 'production' ? 'Cashfree Production order · real payment' : 'Cashfree Sandbox order · no live payment'}</p>}
-        <button type="submit" className="hos-cta" disabled={checkoutBusy || Boolean(checkoutOrder) || !selectedAvailability?.available}>
+        <button type="submit" className="hos-cta" disabled={checkoutBusy || Boolean(checkoutOrder) || selectedPass === 'early' || selectedPassInfo.soldOut || !selectedAvailability?.available}>
           {checkoutBusy ? 'Connecting to Cashfree…' : checkoutOrder ? 'Cashfree order created' : availability?.mode === 'production' ? 'Continue to Cashfree Production' : 'Continue to Cashfree Sandbox'}
         </button>
       </form>
