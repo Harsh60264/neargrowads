@@ -93,7 +93,11 @@ test('emits unique indexable House of Strangers metadata and current Event JSON-
   assert.equal(countMatches(html, /<meta\s+name=["']twitter:image["']/g), 1);
   assert.equal(countMatches(html, /<script type="application\/ld\+json">/g), 2);
   assert.match(html, /"@type":"Event"/);
+  assert.match(html, /"performer":\{"@type":"Person","name":"Sandeep Singh","sameAs":"https:\/\/www\.instagram\.com\/sandy_singh011\/\?hl=en"\}/);
+  assert.match(html, /"organizer":\{"@type":"Organization","@id":"https:\/\/www\.neargrowads\.com\/houseofstrangers#organizer","name":"House of Strangers"/);
+  assert.match(html, /"sameAs":\["https:\/\/www\.instagram\.com\/houseofstrangers\.delhi\/"\]/);
   assert.doesNotMatch(html, /"offers":|"availability":/);
+  assert.doesNotMatch(html, /"endDate":/);
 });
 
 test('emits unique indexable Tools metadata with CollectionPage and BreadcrumbList JSON-LD', () => {

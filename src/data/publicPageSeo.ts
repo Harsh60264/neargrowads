@@ -32,13 +32,25 @@ export function buildHouseOfStrangersEventStructuredData(
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location: {
       '@type': 'Place',
-      name: 'Janakpuri, New Delhi',
+      name: 'Janakpuri, New Delhi, India',
       address: {
         '@type': 'PostalAddress',
         addressLocality: 'Janakpuri',
         addressRegion: 'Delhi',
         addressCountry: 'IN',
       },
+    },
+    performer: {
+      '@type': 'Person',
+      name: 'Sandeep Singh',
+      sameAs: 'https://www.instagram.com/sandy_singh011/?hl=en',
+    },
+    organizer: {
+      '@type': 'Organization',
+      '@id': `${canonicalUrl}#organizer`,
+      name: 'House of Strangers',
+      url: canonicalUrl,
+      sameAs: ['https://www.instagram.com/houseofstrangers.delhi/'],
     },
     image: [new URL(HOUSE_OF_STRANGERS_PAGE_SEO.image, `${origin}/`).href],
     url: canonicalUrl,

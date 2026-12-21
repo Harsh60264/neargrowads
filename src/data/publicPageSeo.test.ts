@@ -23,7 +23,14 @@ test('House of Strangers SEO uses the published event details and only emits cur
   assert.ok(event);
   assert.equal(event['@type'], 'Event');
   assert.equal(event.startDate, '2026-12-31');
-  assert.equal(event.location.name, 'Janakpuri, New Delhi');
+  assert.equal(event.location.name, 'Janakpuri, New Delhi, India');
+  assert.equal(event.location.address.addressCountry, 'IN');
+  assert.equal(event.performer['@type'], 'Person');
+  assert.equal(event.performer.name, 'Sandeep Singh');
+  assert.equal(event.performer.sameAs, 'https://www.instagram.com/sandy_singh011/?hl=en');
+  assert.equal(event.organizer['@type'], 'Organization');
+  assert.equal(event.organizer.name, 'House of Strangers');
+  assert.deepEqual(event.organizer.sameAs, ['https://www.instagram.com/houseofstrangers.delhi/']);
   assert.equal('offers' in event, false);
   assert.equal('endDate' in event, false);
   assert.equal(
