@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   GTM_NOSCRIPT_URL,
@@ -147,6 +148,16 @@ test('no-script GTM fallback requires consent and a same-origin public referrer'
   assert.equal(getGtmNoscriptRedirectLocation(cookie, `${origin}/partners/dashboard`, origin), undefined);
   assert.equal(getGtmNoscriptRedirectLocation(cookie, `${origin}/contact?token=private`, origin), undefined);
   assert.equal(getGtmNoscriptRedirectLocation(cookie, 'https://attacker.example/about', origin), undefined);
+});
+
+test('consent-gated script and no-script fallback use the same GTM container', () => {
+  const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const configuredIds = [...indexHtml.matchAll(/GTM-[A-Z0-9]+/g)].map(([id]) => id);
+  const noScriptId = new URL(GTM_NOSCRIPT_URL).searchParams.get('id');
+
+  assert.ok(noScriptId);
+  assert.ok(configuredIds.length > 0);
+  assert.ok(configuredIds.every((id) => id === noScriptId));
 });
 
 test('persists accepted and rejected consent choices for future page loads', () => {

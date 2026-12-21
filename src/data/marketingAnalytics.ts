@@ -18,7 +18,7 @@ export const MARKETING_CTA_CLICK_EVENTS = [
 
 export const MARKETING_ANALYTICS_CONSENT_KEY = 'neargrow-analytics-consent-v1';
 export const MARKETING_ANALYTICS_CONSENT_COOKIE = 'neargrow_analytics_consent';
-export const GTM_NOSCRIPT_URL = 'https://www.googletagmanager.com/ns.html?id=GTM-P6G98T5X';
+export const GTM_NOSCRIPT_URL = 'https://www.googletagmanager.com/ns.html?id=GTM-KR65WGZ2';
 const PRODUCTION_ANALYTICS_ORIGIN = 'https://www.neargrowads.com';
 
 const CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
