@@ -12,6 +12,7 @@ import {
   type HouseOfStrangersPassId,
 } from '../../data/houseOfStrangers';
 import './houseOfStrangers.css';
+import './houseOfStrangers.mobile.css';
 
 interface PassAvailability {
   passId: HouseOfStrangersPassId;
@@ -696,7 +697,27 @@ export function HouseOfStrangersPage({
           <div className="hos-gallery">
             <button type="button" aria-label="View House of Strangers logo" onClick={() => selectArtwork('/houseofstrangers/assets/logo.webp', 'House of Strangers', true)}><img src="/houseofstrangers/assets/logo.webp" alt="House of Strangers" /></button>
             <button type="button" aria-label="View full event poster" onClick={() => selectArtwork('/houseofstrangers/assets/poster.webp', 'The Last House Party', false)}><img src="/houseofstrangers/assets/poster.webp" alt="The Last House Party" /></button>
-            <button type="button" aria-label="View entry prices poster" onClick={() => selectArtwork('/houseofstrangers/assets/prices.webp', 'Price list and event details', false)}><img src="/houseofstrangers/assets/prices.webp" alt="Price list and event details" /></button>
+            <button
+              type="button"
+              aria-label="View House of Strangers entry artwork"
+              onClick={() => {
+                const mobileArtwork = window.matchMedia('(max-width: 767px)').matches;
+                selectArtwork(
+                  mobileArtwork
+                    ? '/houseofstrangers/assets/entry.png'
+                    : '/houseofstrangers/assets/prices.webp',
+                  mobileArtwork
+                    ? 'House of Strangers entry artwork'
+                    : 'Price list and event details',
+                  false,
+                );
+              }}
+            >
+              <picture>
+                <source media="(max-width: 767px)" srcSet="/houseofstrangers/assets/entry.png" />
+                <img src="/houseofstrangers/assets/prices.webp" alt="House of Strangers artwork" />
+              </picture>
+            </button>
           </div>
         </section>
       </div>
