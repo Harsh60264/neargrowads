@@ -223,6 +223,14 @@
 @media (max-width:767px) and (hover:none) {
   .hos-page .hos-tickets button:not(:disabled)[aria-pressed=false]:hover {color:var(--ivory);}
 }
+.public-website:has(.hos-page) .ng-chat-widget {
+  z-index:50;
+}
+.hos-page .hos-step {
+  position:relative;
+  z-index:70;
+  background:#fffdf4;
+}
 .hos-page .hos-gallery picture {
   display:block;
   width:100%;
