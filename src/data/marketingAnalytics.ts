@@ -19,6 +19,7 @@ export const MARKETING_CTA_CLICK_EVENTS = [
 export const MARKETING_ANALYTICS_CONSENT_KEY = 'neargrow-analytics-consent-v1';
 export const MARKETING_ANALYTICS_CONSENT_COOKIE = 'neargrow_analytics_consent';
 export const GTM_NOSCRIPT_URL = 'https://www.googletagmanager.com/ns.html?id=GTM-P6G98T5X';
+const PRODUCTION_ANALYTICS_ORIGIN = 'https://www.neargrowads.com';
 
 const CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 const CLICK_DEBOUNCE_MS = 750;
@@ -42,6 +43,8 @@ const PUBLIC_STATIC_PATHS = new Set([
   '/get-started',
   '/gmb-audit',
   '/partners/localdrop',
+  '/houseofstrangers',
+  '/tools',
   '/privacy-policy',
   '/terms-and-conditions',
   '/thank-you',
@@ -51,8 +54,16 @@ export function getPublicMarketingPagePath(pathname: string): string | undefined
   if (!pathname.startsWith('/') || pathname.includes('?') || pathname.includes('#')) return undefined;
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   if (PUBLIC_STATIC_PATHS.has(normalizedPath)) return normalizedPath;
-  if (/^\/(?:services|blog)\/[a-z0-9-]+$/.test(normalizedPath)) return normalizedPath;
+  if (/^\/(?:services|blog|catalogue|tools)\/[a-z0-9-]+$/.test(normalizedPath)) return normalizedPath;
   return undefined;
+}
+
+export function isMarketingAnalyticsEnabled(
+  origin: string | undefined,
+  isProductionBuild: boolean,
+  isCmsPreview: boolean,
+): boolean {
+  return isProductionBuild && origin === PRODUCTION_ANALYTICS_ORIGIN && !isCmsPreview;
 }
 
 export function getMarketingClickEvent(
@@ -87,7 +98,9 @@ export function getMarketingClickEvent(
 }
 
 function getTrackablePublicPath(): string | undefined {
-  if (typeof window === 'undefined' || readMarketingAnalyticsConsent() !== 'accepted') return undefined;
+  if (typeof window === 'undefined' ||
+    window.location.origin !== PRODUCTION_ANALYTICS_ORIGIN ||
+    readMarketingAnalyticsConsent() !== 'accepted') return undefined;
   return getPublicMarketingPagePath(window.location.pathname);
 }
 
@@ -156,6 +169,7 @@ export function getGtmNoscriptRedirectLocation(
   referrer: string | undefined,
   requestOrigin: string,
 ): string | undefined {
+  if (requestOrigin !== PRODUCTION_ANALYTICS_ORIGIN) return undefined;
   const consentCookie = `${MARKETING_ANALYTICS_CONSENT_COOKIE}=accepted`;
   if (!referrer || !cookieHeader?.split(';').some((part) => part.trim() === consentCookie)) return undefined;
 

@@ -86,6 +86,29 @@ test('builds page views from current metadata and the previous consented page wi
   assert.equal(createPageViewPayload(currentPage, currentPage, '', origin), undefined);
 });
 
+test('builds page views for tool and House of Strangers routes with their current path and title', () => {
+  const previousPage = {
+    path: '/tools',
+    location: 'https://www.neargrowads.com/tools',
+    title: '20 Free Business & Marketing Tools | NearGrow Ads',
+  };
+  const currentPage = {
+    path: '/houseofstrangers',
+    location: 'https://www.neargrowads.com/houseofstrangers',
+    title: 'House of Strangers | New Year’s Eve Party in Janakpuri',
+  };
+
+  assert.deepEqual(
+    createPageViewPayload(currentPage, previousPage, '', 'https://www.neargrowads.com'),
+    {
+      page_location: currentPage.location,
+      page_path: currentPage.path,
+      page_title: currentPage.title,
+      page_referrer: previousPage.location,
+    },
+  );
+});
+
 test('does not show consent controls on private routes or when analytics UI is disabled', () => {
   assert.equal(renderConsent(null, false, '/partners/dashboard'), '');
   assert.equal(renderConsent(null, false, '/admin'), '');

@@ -4,6 +4,7 @@ import {
   GTM_NOSCRIPT_URL,
   getGtmNoscriptRedirectLocation,
   getPublicMarketingPagePath,
+  isMarketingAnalyticsEnabled,
   MARKETING_ANALYTICS_CONSENT_KEY,
   MARKETING_ANALYTICS_CONSENT_COOKIE,
   getMarketingClickEvent,
@@ -14,11 +15,13 @@ import {
   trackSuccessfulLeadSubmission,
   updateGoogleConsent,
 } from './marketingAnalytics';
+import { TOOL_SEO_PAGES } from './toolSeo';
 
 function withBrowserMocks(
   run: (storage: Map<string, string>, consentEvents: unknown[][], dataLayer: unknown[]) => void,
   storageUnavailable = false,
   pathname = '/contact',
+  origin = 'https://www.neargrowads.com',
 ): void {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -75,7 +78,7 @@ function withBrowserMocks(
         },
       },
       dataLayer,
-      location: { protocol: 'https:', pathname, origin: 'https://www.neargrowads.com' },
+      location: { protocol: origin.startsWith('https:') ? 'https:' : 'http:', pathname, origin },
       gtag: (...event: unknown[]) => consentEvents.push(event),
     },
   });
@@ -95,7 +98,14 @@ test('allows public website routes and normalizes trailing slashes', () => {
   assert.equal(getPublicMarketingPagePath('/about/'), '/about');
   assert.equal(getPublicMarketingPagePath('/services/google-ads'), '/services/google-ads');
   assert.equal(getPublicMarketingPagePath('/blog/growth-guide'), '/blog/growth-guide');
+  assert.equal(getPublicMarketingPagePath('/catalogue/google-ads'), '/catalogue/google-ads');
+  assert.equal(getPublicMarketingPagePath('/tools'), '/tools');
+  assert.equal(getPublicMarketingPagePath('/tools/photo-editor'), '/tools/photo-editor');
+  assert.equal(getPublicMarketingPagePath('/houseofstrangers'), '/houseofstrangers');
   assert.equal(getPublicMarketingPagePath('/gmb-audit'), '/gmb-audit');
+  for (const tool of TOOL_SEO_PAGES) {
+    assert.equal(getPublicMarketingPagePath(`/tools/${tool.slug}`), `/tools/${tool.slug}`);
+  }
 });
 
 test('excludes admin, partner-account, authentication, and unsupported routes', () => {
@@ -115,6 +125,14 @@ test('excludes admin, partner-account, authentication, and unsupported routes', 
   }
 });
 
+test('enables the production container only on the canonical production origin', () => {
+  assert.equal(isMarketingAnalyticsEnabled('https://www.neargrowads.com', true, false), true);
+  assert.equal(isMarketingAnalyticsEnabled('http://localhost:5173', true, false), false);
+  assert.equal(isMarketingAnalyticsEnabled('https://preview.neargrowads.com', true, false), false);
+  assert.equal(isMarketingAnalyticsEnabled('https://www.neargrowads.com', false, false), false);
+  assert.equal(isMarketingAnalyticsEnabled('https://www.neargrowads.com', true, true), false);
+});
+
 test('route events cannot include query strings or fragments', () => {
   assert.equal(getPublicMarketingPagePath('/contact?email=private@example.com'), undefined);
   assert.equal(getPublicMarketingPagePath('/contact#phone'), undefined);
@@ -124,6 +142,7 @@ test('no-script GTM fallback requires consent and a same-origin public referrer'
   const cookie = `${MARKETING_ANALYTICS_CONSENT_COOKIE}=accepted`;
   const origin = 'https://www.neargrowads.com';
   assert.equal(getGtmNoscriptRedirectLocation(cookie, `${origin}/about`, origin), GTM_NOSCRIPT_URL);
+  assert.equal(getGtmNoscriptRedirectLocation(cookie, 'http://localhost:3000/about', 'http://localhost:3000'), undefined);
   assert.equal(getGtmNoscriptRedirectLocation(undefined, `${origin}/about`, origin), undefined);
   assert.equal(getGtmNoscriptRedirectLocation(cookie, `${origin}/partners/dashboard`, origin), undefined);
   assert.equal(getGtmNoscriptRedirectLocation(cookie, `${origin}/contact?token=private`, origin), undefined);
@@ -197,6 +216,12 @@ test('sends public interaction events only after analytics consent', () => {
     assert.equal(trackMarketingEvent('phone_click'), false);
     assert.deepEqual(dataLayer, []);
   }, false, '/admin');
+
+  withBrowserMocks((_storage, _consentEvents, dataLayer) => {
+    saveMarketingAnalyticsConsent('accepted');
+    assert.equal(trackMarketingEvent('phone_click'), false);
+    assert.deepEqual(dataLayer, []);
+  }, false, '/about', 'http://localhost:5173');
 });
 
 test('deduplicates rapid CTA clicks and confirmed lead events without sending lead identifiers', () => {

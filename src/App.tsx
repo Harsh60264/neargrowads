@@ -56,6 +56,7 @@ import { readAdminAuthRoute } from './components/admin/adminAuthCallback';
 import { isPartnerFlowPath } from './components/partners/partnerRoutePolicy';
 import { shouldRunPageTransition } from './data/adminNavigation';
 import {
+  isMarketingAnalyticsEnabled,
   readMarketingAnalyticsConsent,
   saveMarketingAnalyticsConsent,
   type MarketingAnalyticsConsent as MarketingConsent,
@@ -128,6 +129,11 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
 export default function App({ initialData }: { initialData?: PublicInitialRenderData } = {}) {
   const isCmsPreview = typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('ng-cms-preview') === '1';
+  const marketingAnalyticsEnabled = isMarketingAnalyticsEnabled(
+    typeof window !== 'undefined' ? window.location.origin : undefined,
+    import.meta.env.PROD,
+    isCmsPreview,
+  );
   const isServicePortfolioPreview = import.meta.env.DEV && typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('servicePreview') === '1';
   const [currentPath, setCurrentPath] = useState<string>(() => {
@@ -1020,7 +1026,7 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
             <MarketingAnalyticsConsent
               consent={marketingConsent}
               consentReady={marketingConsentReady}
-              enabled={!isCmsPreview}
+              enabled={marketingAnalyticsEnabled}
               onConsentChange={updateMarketingConsent}
               onCloseSettings={() => setCookieSettingsOpen(false)}
               pathname={currentPath}
