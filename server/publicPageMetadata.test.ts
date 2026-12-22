@@ -8,6 +8,7 @@ import {
   HOUSE_OF_STRANGERS_PAGE_SEO,
   TOOLS_PAGE_SEO,
 } from '../src/data/publicPageSeo';
+import { TOOL_SEO_PAGES } from '../src/data/toolSeo';
 import { homePageNode, homeSeo } from '../src/components/home-discovery/homeSeo';
 
 const origin = 'https://www.neargrowads.com';
@@ -117,10 +118,10 @@ test('emits unique indexable Tools metadata with CollectionPage and BreadcrumbLi
   assert.match(html, /<meta property="og:image" content="https:\/\/www\.neargrowads\.com\/neargrow-mark\.jpg"/);
   assert.match(html, /<meta name="twitter:image" content="https:\/\/www\.neargrowads\.com\/neargrow-mark\.jpg"/);
   assert.match(html, /<meta name="robots" content="index, follow"/);
-  assert.match(html, /<meta property="og:title" content="20 Free Business &amp; Media Tools/);
-  assert.match(html, /<meta\s+property="og:description"\s+content="Explore 20 free tools/);
-  assert.match(html, /<meta name="twitter:title" content="20 Free Business &amp; Media Tools/);
-  assert.match(html, /<meta\s+name="twitter:description"\s+content="Explore 20 free tools/);
+  assert.match(html, new RegExp(`<meta property="og:title" content="${TOOL_SEO_PAGES.length} Free Business &amp; Media Tools`));
+  assert.match(html, new RegExp(`<meta\\s+property="og:description"\\s+content="Explore ${TOOL_SEO_PAGES.length} free tools`));
+  assert.match(html, new RegExp(`<meta name="twitter:title" content="${TOOL_SEO_PAGES.length} Free Business &amp; Media Tools`));
+  assert.match(html, new RegExp(`<meta\\s+name="twitter:description"\\s+content="Explore ${TOOL_SEO_PAGES.length} free tools`));
   assert.equal(countMatches(html, /<title>/g), 1);
   assert.equal(countMatches(html, /<link\s+rel=["']canonical["']/g), 1);
   assert.equal(countMatches(html, /<meta\s+name=["']description["']/g), 1);

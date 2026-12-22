@@ -43,7 +43,7 @@ test('includes indexable core pages and published content using the canonical ho
   for (const page of TOOL_SEO_PAGES) {
     assert.ok(locs.includes(`${canonicalOrigin}/tools/${page.slug}`));
   }
-  assert.equal(locs.filter((loc) => loc.startsWith(`${canonicalOrigin}/tools/`)).length, 20);
+  assert.equal(locs.filter((loc) => loc.startsWith(`${canonicalOrigin}/tools/`)).length, TOOL_SEO_PAGES.length);
   assert.ok(!xml.includes('/tools?tool='));
   assert.ok(locs.includes(`${canonicalOrigin}/services/local-seo`));
   assert.ok(locs.includes(`${canonicalOrigin}/blog/published-article`));

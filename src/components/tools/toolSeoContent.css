@@ -15,12 +15,12 @@
 }
 
 .ng-tool-seo nav ol {
-  color: #64746b;
+  color: var(--brand-text-muted, #64746b);
   font-size: 0.875rem;
 }
 
 .ng-tool-seo a {
-  color: #20744c;
+  color: var(--brand-green, #20744c);
   text-underline-offset: 0.18em;
 }
 
@@ -51,7 +51,7 @@
   max-width: 70ch;
 }
 
-.ng-tool-seo header > p:first-of-type {
+.ng-tool-seo-intro > p:first-of-type {
   font-size: 1.1rem;
 }
 

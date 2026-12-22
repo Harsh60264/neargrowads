@@ -1,7 +1,11 @@
+import { getToolSeoBySlug, TOOL_SEO_PAGES } from './toolSeo';
+
 export interface PublicSeoMetadata {
   title: string;
   description: string;
 }
+
+const toolCount = TOOL_SEO_PAGES.length;
 
 export const PRESERVED_PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = {
   "/blog/how-to-run-google-meta-ads-guide": {
@@ -56,8 +60,8 @@ export const PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = 
     "description": "Join The Last House Party in Janakpuri, New Delhi, on 31 December 2026. Compare passes for ages 18–35 with live music, games, food and soft drinks."
   },
   "/tools": {
-    "title": "20 Free Business & Marketing Tools | NearGrow Ads",
-    "description": "Edit photos and videos, make invoices and QR codes, plan ad spend or calculate GST and profit. Choose from 20 free tools for your business."
+    "title": `${toolCount} Free Business & Media Tools | NearGrow Ads`,
+    "description": `Edit photos and videos, make invoices and QR codes, plan ad spend or calculate GST and profit. Choose from ${toolCount} free tools for your business.`
   },
   "/tools/photo-editor": {
     "title": "Free Online Photo Editor | NearGrow Ads",
@@ -136,8 +140,8 @@ export const PUBLIC_SEO_METADATA: Readonly<Record<string, PublicSeoMetadata>> = 
     "description": "Estimate tax deducted at source, monthly salary TDS or late interest using your figures. Review the inputs before using the estimate."
   },
   "/tools/marketplace-profit": {
-    "title": "Marketplace Seller Profit Calculator | NearGrow Ads",
-    "description": "Compare seller payouts after fees and returns. Use your costs and marketplace assumptions to see what each sale could leave you in profit."
+    "title": "Marketplace Profit Calculator | Meesho, Flipkart & Amazon | NearGrow Ads",
+    "description": "Compare estimated Meesho, Flipkart and Amazon payouts using selling price, costs, shipping, GST and return assumptions in the NearGrow Ads Marketplace Profit tool."
   },
   "/services/google-business-profile": {
     "title": "Google Business Profile Management | NearGrow Ads",
@@ -660,6 +664,10 @@ export function normalizePublicSeoPath(pathname: string): string {
 
 export function getPublicSeoMetadata(pathname: string): PublicSeoMetadata | undefined {
   const normalizedPath = normalizePublicSeoPath(pathname);
+  if (normalizedPath.startsWith('/tools/')) {
+    const tool = getToolSeoBySlug(normalizedPath.slice('/tools/'.length));
+    if (tool) return { title: tool.title, description: tool.description };
+  }
   return PUBLIC_SEO_METADATA[normalizedPath] ?? PRESERVED_PUBLIC_SEO_METADATA[normalizedPath];
 }
 

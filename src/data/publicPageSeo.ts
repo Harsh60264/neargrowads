@@ -1,3 +1,5 @@
+import { TOOL_SEO_PAGES } from './toolSeo';
+
 export const HOUSE_OF_STRANGERS_PAGE_SEO = {
   title: 'House of Strangers: The Last House Party | NYE 2027',
   description:
@@ -5,10 +7,12 @@ export const HOUSE_OF_STRANGERS_PAGE_SEO = {
   image: '/houseofstrangers/assets/poster.webp',
 } as const;
 
+const toolCount = TOOL_SEO_PAGES.length;
+
 export const TOOLS_PAGE_SEO = {
-  title: '20 Free Business & Media Tools | NearGrow Ads',
+  title: `${toolCount} Free Business & Media Tools | NearGrow Ads`,
   description:
-    'Explore 20 free tools for business, design and marketing: edit photos and videos, make cards, posters and QR codes, create invoices, and calculate GST, margins and ad metrics.',
+    `Explore ${toolCount} free tools for business, design and marketing: edit photos and videos, make cards, posters and QR codes, create invoices, and calculate GST, margins and ad metrics.`,
   image: '/neargrow-mark.jpg',
 } as const;
 

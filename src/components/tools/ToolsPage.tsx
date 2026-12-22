@@ -1,5 +1,5 @@
 import { createElement, useEffect, useState } from 'react'
-import { getToolPathById, getToolSeoBySlug, type ToolSeoPage } from '../../data/toolSeo'
+import { getToolPathById, getToolSeoBySlug, TOOL_SEO_PAGES, type ToolSeoPage } from '../../data/toolSeo'
 import './toolSeoContent.css'
 
 const path = '/nga-tools/tools.js'
@@ -8,6 +8,28 @@ function ToolSeoContent({ page }: { page: ToolSeoPage }) {
   const related = page.related
     .map((id) => getToolPathById(id))
     .filter((href): href is string => href !== undefined);
+  if (page.id !== 'market') {
+    return (
+      <article className="ng-tool-seo">
+        <nav aria-label="Breadcrumb">
+          <ol>
+            <li><a href="/">Home</a></li>
+            <li><a href="/tools">Tools</a></li>
+            <li aria-current="page">{page.name}</li>
+          </ol>
+        </nav>
+        <div className="ng-tool-seo-intro">
+          <h1>{page.h1}</h1>
+        </div>
+        <section>
+          <h2>{page.seoHeading ?? page.name}</h2>
+          <p>{page.introduction}</p>
+          <p>{page.useCase}</p>
+          <ul>{page.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+        </section>
+      </article>
+    );
+  }
   return (
     <article className="ng-tool-seo">
       <nav aria-label="Breadcrumb">
@@ -17,11 +39,14 @@ function ToolSeoContent({ page }: { page: ToolSeoPage }) {
           <li aria-current="page">{page.name}</li>
         </ol>
       </nav>
-      <header>
+      <div className="ng-tool-seo-intro">
         <h1>{page.h1}</h1>
         <p>{page.introduction}</p>
+      </div>
+      <section>
+        <h2>Benefits and use cases</h2>
         <p>{page.useCase}</p>
-      </header>
+      </section>
       <section>
         <h2>How to use {page.name}</h2>
         {page.instructions.map((instruction, index) => (
@@ -32,7 +57,7 @@ function ToolSeoContent({ page }: { page: ToolSeoPage }) {
         ))}
       </section>
       <section>
-        <h2>Features</h2>
+        <h2>Key features</h2>
         <ul>{page.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
         <h3>Example</h3>
         <p>{page.example}</p>
@@ -166,6 +191,7 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
     )
   return (
     <>
+      {page && <ToolSeoContent page={page} />}
       {createElement(
         'nga-tools',
         { key: toolSlug },
@@ -175,33 +201,14 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
           ) : (
             <noscript>
               <section>
-                <h1>20 free tools for business, design and marketing</h1>
+                <h1>{TOOL_SEO_PAGES.length} free tools for business, design and marketing</h1>
                 <p>
                   NearGrow Ads offers photo and video editing, business cards, posters, QR codes,
                   invoices, sales tools, and business and marketing calculators.
                 </p>
                 <p>Categories: Design &amp; media, QR &amp; sharing, Calculators, Business, and Marketing.</p>
                 <ul>
-                  <li>Photo Studio</li>
-                  <li>Video Editor</li>
-                  <li>Business Card Studio</li>
-                  <li>Offer Poster</li>
-                  <li>Invoice &amp; Quote</li>
-                  <li>GST Calculator</li>
-                  <li>WhatsApp QR</li>
-                  <li>Review QR Maker</li>
-                  <li>Image Resizer</li>
-                  <li>Video to GIF</li>
-                  <li>Profit Calculator</li>
-                  <li>Discount &amp; Margin</li>
-                  <li>Ad Budget Planner</li>
-                  <li>Campaign Metrics</li>
-                  <li>Reminders</li>
-                  <li>Margin &amp; Markup</li>
-                  <li>Sales Incentives</li>
-                  <li>Daily Sales Report</li>
-                  <li>TDS Calculator</li>
-                  <li>Marketplace Profit</li>
+                  {TOOL_SEO_PAGES.map((tool) => <li key={tool.id}>{tool.name}</li>)}
                 </ul>
               </section>
             </noscript>
@@ -209,7 +216,6 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
           {page && !toolReady && <p role="status">Opening tools…</p>}
         </>,
       )}
-      {page && <ToolSeoContent page={page} />}
     </>
   )
 }

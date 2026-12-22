@@ -7,6 +7,7 @@ import {
   PUBLIC_SEO_METADATA,
   resolvePublicSeoMetadataForPath,
 } from './publicSeoMetadata';
+import { TOOL_SEO_PAGES } from './toolSeo';
 
 test('contains complete proposed metadata for the 159 in-scope mapped paths', () => {
   assert.equal(Object.keys(PUBLIC_SEO_METADATA).length, 159);
@@ -40,6 +41,20 @@ test('normalizes query strings and trailing slashes without changing route keys'
   assert.equal(normalizePublicSeoPath('/services/local-seo/?utm_source=test'), '/services/local-seo');
   assert.equal(normalizePublicSeoPath('/?utm_source=test'), '/');
   assert.equal(getPublicSeoMetadata('/services/?utm_source=test')?.title, PUBLIC_SEO_METADATA['/services'].title);
+});
+
+test('uses tool-specific metadata for every installed tool route and derives the listing count', () => {
+  for (const page of TOOL_SEO_PAGES) {
+    assert.deepEqual(getPublicSeoMetadata(`/tools/${page.slug}`), {
+      title: page.title,
+      description: page.description,
+    });
+  }
+
+  const toolsPage = getPublicSeoMetadata('/tools');
+  assert.ok(toolsPage);
+  assert.match(toolsPage.title, new RegExp(String(TOOL_SEO_PAGES.length)));
+  assert.match(toolsPage.description, new RegExp(`from ${TOOL_SEO_PAGES.length} free tools`));
 });
 
 test('resolves browser history routes from their own path, not stale metadata', () => {
