@@ -1,4 +1,3 @@
-import { ToolsPage } from './components/tools/ToolsPage';
 import {
   getPublicSeoMetadata,
   normalizePublicSeoPath,
@@ -12,6 +11,7 @@ import { HomePage } from './components/home/HomePage';
 import { WildCardLaunchAnnouncement } from './components/home/WildCardLaunchAnnouncement';
 const AdminPage = React.lazy(() => import('./components/admin/AdminPage').then((module) => ({ default: module.AdminPage })));
 const AdminAuthAction = React.lazy(() => import('./components/admin/AdminAuthAction').then((module) => ({ default: module.AdminAuthAction })));
+const ToolsPage = React.lazy(() => import('./components/tools/ToolsPage').then((module) => ({ default: module.ToolsPage })));
 const ServicesIndexPage = React.lazy(() => import('./components/services/ServicesIndexPage').then((module) => ({ default: module.ServicesIndexPage })));
 const ServiceDetailPage = React.lazy(() => import('./components/services/ServiceDetailPage').then((module) => ({ default: module.ServiceDetailPage })));
 const ManagedWebsiteServiceDetailPage = React.lazy(() => import('./components/services/ServiceDetailPage').then((module) => ({ default: module.ManagedWebsiteServiceDetailPage })));
@@ -962,6 +962,9 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
   const isPartnerAuthRoute = isPartnerFlowPath(normalizedCurrentPath);
   const isPublicPage = !isCmsPreview && !isPartnerAuthRoute;
   const hidePartnerAuthAssistants = isPartnerAuthRoute;
+  const currentView = (
+    <RouteErrorBoundary key={currentPath}>{renderCurrentView()}</RouteErrorBoundary>
+  );
 
   return (
     <>
@@ -1038,9 +1041,13 @@ export default function App({ initialData }: { initialData?: PublicInitialRender
               data-mascot-avoid-content={isPublicPage && !isBlogArticleRoute ? '' : undefined}
               tabIndex={-1}
             >
-              <React.Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
-                <RouteErrorBoundary key={currentPath}>{renderCurrentView()}</RouteErrorBoundary>
-              </React.Suspense>
+              {currentPath === '/' || currentPath === ''
+                ? currentView
+                : (
+                  <React.Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
+                    {currentView}
+                  </React.Suspense>
+                )}
             </main>
             {!isPartnerAuthRoute && !isBlogArticleRoute && (
               <Footer

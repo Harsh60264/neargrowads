@@ -125,7 +125,7 @@ function Reel({
     let systemPaused = false;
     let autoplayReady = false;
     let idleCallbackId: number | undefined;
-    let fallbackTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    let autoplayDelayTimeoutId: number | undefined;
     function visibility() {
       if (!v) return;
       systemPaused = document.hidden || motion.matches;
@@ -137,11 +137,13 @@ function Reel({
         autoplayReady = true;
         visibility();
       };
-      if ("requestIdleCallback" in window) {
-        idleCallbackId = window.requestIdleCallback(startAutoplay, { timeout: 1500 });
-      } else {
-        fallbackTimeoutId = setTimeout(startAutoplay, 1200);
-      }
+      autoplayDelayTimeoutId = window.setTimeout(() => {
+        if ("requestIdleCallback" in window) {
+          idleCallbackId = window.requestIdleCallback(startAutoplay, { timeout: 1500 });
+        } else {
+          startAutoplay();
+        }
+      }, 8000);
     };
     const remember = () => {
       if (!systemPaused && !document.hidden) manuallyPaused = true;
@@ -160,7 +162,7 @@ function Reel({
     return () => {
       window.removeEventListener("load", startAutoplayWhenIdle);
       if (idleCallbackId !== undefined) window.cancelIdleCallback(idleCallbackId);
-      if (fallbackTimeoutId !== undefined) clearTimeout(fallbackTimeoutId);
+      if (autoplayDelayTimeoutId !== undefined) window.clearTimeout(autoplayDelayTimeoutId);
       document.removeEventListener("visibilitychange", visibility);
       motion.removeEventListener("change", visibility);
       v.removeEventListener("pause", remember);
