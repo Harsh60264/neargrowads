@@ -1,4 +1,5 @@
 import { createElement, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { getToolPathById, getToolSeoBySlug, TOOL_SEO_PAGES, type ToolSeoPage } from '../../data/toolSeo'
 import './toolSeoContent.css'
 
@@ -85,16 +86,51 @@ function ToolSeoContent({ page }: { page: ToolSeoPage }) {
   );
 }
 
+function ToolSeoPanel({ page }: { page: ToolSeoPage }) {
+  return (
+    <section
+      aria-label={`About ${page.name}`}
+      style={{
+        boxSizing: 'border-box',
+        maxWidth: '72rem',
+        margin: '0 auto',
+        padding: '18px 22px',
+        borderTop: '1px solid rgba(127, 127, 127, 0.28)',
+        color: 'inherit',
+        fontFamily: 'inherit',
+        lineHeight: 1.6,
+      }}
+    >
+      <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem', lineHeight: 1.3 }}>
+        {page.seoHeading ?? `About ${page.name}`}
+      </h2>
+      <p style={{ maxWidth: '70ch', margin: '0 0 10px' }}>{page.introduction}</p>
+      <details>
+        <summary style={{ cursor: 'pointer' }}>Features and use cases</summary>
+        <p style={{ maxWidth: '70ch' }}>{page.useCase}</p>
+        <ul>
+          {page.features.map((feature) => <li key={feature}>{feature}</li>)}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
 export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
   const page = toolSlug ? getToolSeoBySlug(toolSlug) : undefined
   const [error, setError] = useState(false)
   const [toolReady, setToolReady] = useState(!page)
+  const [seoPanelMount, setSeoPanelMount] = useState<HTMLElement | null>(null)
   useEffect(() => {
     let active = true
     let openObserver: MutationObserver | undefined
     let openTimeout: number | undefined
+    let seoPanelElement: HTMLElement | undefined
+    let seoPanelSurface: HTMLElement | undefined
+    let seoPanelOverflow = ''
     setError(false)
     setToolReady(!page)
+    setSeoPanelMount(null)
     const alreadyDefined = Boolean(customElements.get('nga-tools'))
     const clearToolState = () => {
       if (!page) return
@@ -151,6 +187,19 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
             (frame) => frame.title.trim().toLocaleLowerCase().includes(toolName),
           )
           if (!dialogOpen && !matchingHeading && !matchingFrame) return
+          const toolSurface = dialogOpen
+            ? shadowRoot.querySelector<HTMLElement>('dialog[open]')
+            : shadowRoot.querySelector<HTMLElement>('.detail')
+          if (!toolSurface) return
+          seoPanelSurface = toolSurface
+          seoPanelElement = document.createElement('div')
+          seoPanelElement.dataset.ngToolSeoPanel = page.id
+          if (dialogOpen) {
+            seoPanelOverflow = toolSurface.style.overflowY
+            toolSurface.style.overflowY = 'auto'
+          }
+          toolSurface.append(seoPanelElement)
+          setSeoPanelMount(seoPanelElement)
           openObserver?.disconnect()
           if (openTimeout !== undefined) window.clearTimeout(openTimeout)
           clearToolState()
@@ -179,6 +228,12 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
       active = false
       openObserver?.disconnect()
       if (openTimeout !== undefined) window.clearTimeout(openTimeout)
+      if (seoPanelSurface && seoPanelElement) {
+        if (seoPanelSurface instanceof HTMLDialogElement) {
+          seoPanelSurface.style.overflowY = seoPanelOverflow
+        }
+        seoPanelElement.remove()
+      }
       script.removeEventListener('error', fail)
       clearToolState()
     }
@@ -191,7 +246,6 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
     )
   return (
     <>
-      {page && <ToolSeoContent page={page} />}
       {createElement(
         'nga-tools',
         { key: toolSlug },
@@ -216,6 +270,8 @@ export function ToolsPage({ toolSlug }: { toolSlug?: string }) {
           {page && !toolReady && <p role="status">Opening tools…</p>}
         </>,
       )}
+      {page && seoPanelMount && createPortal(<ToolSeoPanel page={page} />, seoPanelMount)}
+      {page && <ToolSeoContent page={page} />}
     </>
   )
 }
