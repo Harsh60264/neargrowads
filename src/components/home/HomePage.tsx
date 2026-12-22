@@ -437,6 +437,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                         alt=""
                         aria-hidden="true"
                         loading="lazy"
+                        width={760}
+                        height={570}
                         className="pointer-events-none absolute inset-0 z-0 h-full w-full"
                         style={{
                           objectFit: serviceVisuals[index % serviceVisuals.length].backgroundFit,
@@ -450,7 +452,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <div className="relative z-10 flex flex-1 flex-col">
                     <div className="home-service-card-image relative h-36 overflow-hidden">
                       {!serviceVisuals[index % serviceVisuals.length].backgroundEnabled && (
-                        <img src={serviceVisuals[index % serviceVisuals.length].image} alt={serviceVisuals[index % serviceVisuals.length].label} loading="lazy" style={{ objectPosition: `${serviceVisuals[index % serviceVisuals.length].focalX}% ${serviceVisuals[index % serviceVisuals.length].focalY}%` }} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                        <img src={serviceVisuals[index % serviceVisuals.length].image} alt={serviceVisuals[index % serviceVisuals.length].label} loading="lazy" width={760} height={570} style={{ objectPosition: `${serviceVisuals[index % serviceVisuals.length].focalX}% ${serviceVisuals[index % serviceVisuals.length].focalY}%` }} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#07100F]/80 via-[#07100F]/10 to-transparent" />
                       <span className="home-image-overlay-label absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/40 px-2.5 py-1 text-[9px] font-semibold text-white backdrop-blur">
@@ -1020,6 +1022,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     alt={study.imageAlt || serviceVisuals[[0, 4, 2][index % 3]].label}
                     loading="lazy"
                     decoding="async"
+                    width={760}
+                    height={570}
                     style={{
                       objectPosition: `${study.imagePositionX ?? serviceVisuals[[0, 4, 2][index % 3]].focalX}% ${study.imagePositionY ?? serviceVisuals[[0, 4, 2][index % 3]].focalY}%`,
                       objectFit: study.imageSize === 'contain' ? 'contain' : 'cover',

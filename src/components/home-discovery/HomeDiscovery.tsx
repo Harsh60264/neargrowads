@@ -123,12 +123,26 @@ function Reel({
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let manuallyPaused = false;
     let systemPaused = false;
+    let autoplayReady = false;
+    let idleCallbackId: number | undefined;
+    let fallbackTimeoutId: ReturnType<typeof setTimeout> | undefined;
     function visibility() {
       if (!v) return;
       systemPaused = document.hidden || motion.matches;
-      if (systemPaused || manuallyPaused) v.pause();
+      if (systemPaused || manuallyPaused || !autoplayReady) v.pause();
       else void v.play().catch(() => setPaused(true));
     }
+    const startAutoplayWhenIdle = () => {
+      const startAutoplay = () => {
+        autoplayReady = true;
+        visibility();
+      };
+      if ("requestIdleCallback" in window) {
+        idleCallbackId = window.requestIdleCallback(startAutoplay, { timeout: 1500 });
+      } else {
+        fallbackTimeoutId = setTimeout(startAutoplay, 1200);
+      }
+    };
     const remember = () => {
       if (!systemPaused && !document.hidden) manuallyPaused = true;
     };
@@ -141,7 +155,12 @@ function Reel({
     document.addEventListener("visibilitychange", visibility);
     motion.addEventListener("change", visibility);
     visibility();
+    if (document.readyState === "complete") startAutoplayWhenIdle();
+    else window.addEventListener("load", startAutoplayWhenIdle, { once: true });
     return () => {
+      window.removeEventListener("load", startAutoplayWhenIdle);
+      if (idleCallbackId !== undefined) window.cancelIdleCallback(idleCallbackId);
+      if (fallbackTimeoutId !== undefined) clearTimeout(fallbackTimeoutId);
       document.removeEventListener("visibilitychange", visibility);
       motion.removeEventListener("change", visibility);
       v.removeEventListener("pause", remember);
@@ -164,7 +183,7 @@ function Reel({
             loop
             poster={poster}
             style={style}
-            preload="metadata"
+            preload="none"
             ref={ref}
             src={src}
             onPlay={() => setPaused(false)}

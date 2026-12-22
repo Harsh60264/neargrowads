@@ -6815,22 +6815,39 @@ async function loadPublicInitialRenderData(
     (normalized.startsWith('/tools/') && Boolean(getToolSeoBySlug(normalized.slice('/tools/'.length))));
   if (!publicRoute) return undefined;
 
+  const shouldLoadBlogPosts = normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/') ||
+    normalized.startsWith('/services/');
+  const shouldLoadWebsiteServices = normalized === '/' || normalized === '/services' || normalized.startsWith('/services/');
+  const shouldLoadCaseStudies = normalized === '/' || normalized === '/work' ||
+    (normalized.startsWith('/services/') && staticServices.some((service) =>
+      service.slug === normalized.slice('/services/'.length)));
+  const shouldLoadCatalogue = normalized === '/catalogue' || normalized === '/gmb-audit' || normalized.startsWith('/catalogue/');
+  const [siteContent, blogPosts, websiteData, caseStudies, catalogueData] = await Promise.all([
+    readSiteContent(),
+    shouldLoadBlogPosts ? readBlogPosts() : undefined,
+    shouldLoadWebsiteServices
+      ? Promise.all([readWebsiteServices(false), readWebsiteServiceCategories()])
+      : undefined,
+    shouldLoadCaseStudies ? readCaseStudies(true) : undefined,
+    shouldLoadCatalogue
+      ? Promise.all([
+        readServicePackages(true),
+        readCatalogueCategories().then((items) => items.filter((category) => category.active && category.showInCatalogue)),
+      ])
+      : undefined,
+  ]);
   const initialData: PublicInitialRenderData = {
     pathname: normalized,
-    siteContent: await readSiteContent(),
+    siteContent,
   };
 
-  if (normalized === '/' || normalized === '/blog' || normalized.startsWith('/blog/') ||
-    normalized.startsWith('/services/')) {
+  if (blogPosts) {
     initialData.blogPosts = sortBlogPostsByPublicationDate(
-      (await readBlogPosts()).filter((post) => post.status === 'published'),
+      blogPosts.filter((post) => post.status === 'published'),
     );
   }
-  if (normalized === '/' || normalized === '/services' || normalized.startsWith('/services/')) {
-    const [managedServices, serviceCategories] = await Promise.all([
-      readWebsiteServices(false),
-      readWebsiteServiceCategories(),
-    ]);
+  if (websiteData) {
+    const [managedServices, serviceCategories] = websiteData;
     initialData.websiteServices = managedServices
       .map((service) => ({
         ...service,
@@ -6838,16 +6855,11 @@ async function loadPublicInitialRenderData(
       }));
     initialData.serviceCategories = serviceCategories;
   }
-  if (normalized === '/' || normalized === '/work' ||
-    (normalized.startsWith('/services/') && staticServices.some((service) =>
-      service.slug === normalized.slice('/services/'.length)))) {
-    initialData.caseStudies = (await readCaseStudies(true)).filter((study) => study.status === 'published');
+  if (caseStudies) {
+    initialData.caseStudies = caseStudies.filter((study) => study.status === 'published');
   }
-  if (normalized === '/catalogue' || normalized === '/gmb-audit' || normalized.startsWith('/catalogue/')) {
-    const [packages, categories] = await Promise.all([
-      readServicePackages(true),
-      readCatalogueCategories().then((items) => items.filter((category) => category.active && category.showInCatalogue)),
-    ]);
+  if (catalogueData) {
+    const [packages, categories] = catalogueData;
     const configuredWhatsApp = (process.env.WHATSAPP_NUMBER || '919289810149').replace(/\D/g, '');
     initialData.catalogue = {
       packages,
